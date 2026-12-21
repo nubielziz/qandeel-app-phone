@@ -10,6 +10,7 @@ import 'package:imei_hub/core/environment.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/storage/json_store.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
+import 'package:imei_hub/features/notifications/application/notification_feed.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -40,7 +41,10 @@ Future<ProviderContainer> bootstrap({AppEnvironment? environment}) async {
     },
     onExitRequested: () async => AppExitResponse.exit,
   );
-  container.read(sessionControllerProvider);
+  container
+    ..read(sessionControllerProvider)
+    // The one reader of the account's live events: orders and the wallet refresh from it while no inbox is open.
+    ..listen(notificationFeedProvider, (_, _) {});
   return container;
 }
 
