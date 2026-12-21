@@ -58,10 +58,10 @@ final class OrderExportController extends ActionNotifier<DownloadedFile> {
     return const ActionIdle();
   }
 
-  Future<void> export() async {
-    if (ref.read(accountScopeOrNullProvider)?.isMerchant != true) return;
-    await perform(() => ref.read(ordersRepositoryProvider).export(ref.read(merchantOrderFilterProvider)));
-  }
+  Future<DownloadedFile?> export() => perform(() {
+    ref.requireFamily(AccountFamily.client);
+    return ref.read(ordersRepositoryProvider).export(ref.read(merchantOrderFilterProvider));
+  });
 }
 
 final orderExportProvider = NotifierProvider.autoDispose<OrderExportController, ActionState<DownloadedFile>>(

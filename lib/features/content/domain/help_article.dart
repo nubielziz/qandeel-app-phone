@@ -1,4 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:imei_hub/core/format/text.dart';
 
 part 'help_article.freezed.dart';
 
@@ -36,7 +37,4 @@ List<HelpArticle> articlesIn(String? category, List<HelpArticle> articles) => ca
       ]);
 
 /// What was typed in the search box, cut to what the API takes.
-String helpSearchText(String typed) {
-  final text = typed.trim();
-  return text.length > 200 ? text.substring(0, 200) : text;
-}
+String helpSearchText(String typed) => cutText(typed.trim(), 200);

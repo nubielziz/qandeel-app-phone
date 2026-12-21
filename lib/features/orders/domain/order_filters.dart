@@ -1,4 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:imei_hub/core/format/text.dart';
 import 'package:imei_hub/core/network/query.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
@@ -38,12 +39,11 @@ abstract class MerchantOrderFilter with _$MerchantOrderFilter {
 
   /// The query of one page of the list.
   Query query({required int start, required int limit}) {
-    final text = search.trim();
     return listQuery(
       start: start,
       limit: limit,
       sort: [(sort._field, sort._direction)],
-      search: text.length > _maxSearch ? text.substring(0, _maxSearch) : text,
+      search: cutText(search.trim(), _maxSearch),
       filters: {
         'status': status?.wire,
         'type': type?.wire,

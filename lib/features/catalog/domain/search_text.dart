@@ -1,3 +1,4 @@
+import 'package:imei_hub/core/format/text.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/validation/imei.dart';
 
@@ -12,12 +13,6 @@ const _entities = {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'"};
 
 /// A value of a filter or a typed text as it may be sent: without control characters and without spaces at either end.
 String cleanText(String text) => text.replaceAll(_controls, '').trim();
-
-/// The first [length] code units of [text], never half of a character that takes two.
-String cutText(String text, int length) {
-  if (text.length <= length) return text;
-  return text.substring(0, (text.codeUnitAt(length - 1) & 0xfc00) == 0xd800 ? length - 1 : length);
-}
 
 /// What is sent for a text that is being typed: at most 100 characters, without the control characters the API cannot
 /// take, and nothing for an empty box. A space at the end stays, because it asks for the next word.

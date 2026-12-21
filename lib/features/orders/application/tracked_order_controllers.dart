@@ -79,9 +79,7 @@ final class ReceiptController extends ActionNotifier<DownloadedFile> {
     return const ActionIdle();
   }
 
-  Future<void> download() async {
-    await perform(() => ref.read(ordersRepositoryProvider).receipt(token));
-  }
+  Future<DownloadedFile?> download() => perform(() => ref.read(ordersRepositoryProvider).receipt(token));
 }
 
 final receiptProvider = NotifierProvider.autoDispose.family<ReceiptController, ActionState<DownloadedFile>, String>(

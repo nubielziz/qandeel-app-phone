@@ -60,13 +60,12 @@ final class OrderActionController extends ActionNotifier<void> {
   /// Asks the team to verify the result.
   Future<void> verify() => _act((repository) => repository.verify(orderId));
 
-  Future<void> _act(Future<void> Function(OrdersRepository repository) action) async {
-    if (ref.read(accountScopeOrNullProvider)?.isMerchant != true) return;
-    final repository = ref.read(ordersRepositoryProvider);
+  Future<void> _act(Future<void> Function(OrdersRepository repository) action) {
     final bus = ref.read(liveBusProvider);
-    await perform(() async {
+    return perform(() async {
+      ref.requireFamily(AccountFamily.client);
       try {
-        await action(repository);
+        await action(ref.read(ordersRepositoryProvider));
       } on ApiFailure catch (failure) {
         if (_movedOn.contains(failure.code)) bus.add(ordersChanged);
         rethrow;

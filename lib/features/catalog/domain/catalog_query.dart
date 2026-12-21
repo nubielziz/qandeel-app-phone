@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:imei_hub/core/format/text.dart';
 import 'package:imei_hub/core/json/json.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_category.dart';
