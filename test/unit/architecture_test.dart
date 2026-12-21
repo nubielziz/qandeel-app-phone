@@ -21,13 +21,36 @@ void main() {
           if (refused(file.path, import)) '${file.path} imports $import',
   ];
 
+  bool isScreen(String path) =>
+      path.startsWith('lib/app/') ||
+      path.startsWith('lib/ui/') ||
+      path.contains('/presentation/') ||
+      path == 'lib/main.dart';
+
   test('nothing below the UI imports widgets', () {
     final found = offenders(
-      (path) => !path.startsWith('lib/app/') && path != 'lib/main.dart',
+      (path) => !isScreen(path),
       (_, import) =>
           import.startsWith('package:flutter/') &&
           import != 'package:flutter/foundation.dart' &&
           import != 'package:flutter/services.dart',
+    );
+    expect(found, isEmpty);
+  });
+
+  test('nothing below the UI knows the UI', () {
+    final found = offenders(
+      (path) => !isScreen(path),
+      (_, import) => isScreen(import.replaceFirst('package:imei_hub/', 'lib/')),
+    );
+    expect(found, isEmpty);
+  });
+
+  test('a screen takes everything from the domain and the providers, and shared widgets know no feature', () {
+    final found = offenders(
+      isScreen,
+      (path, import) =>
+          import.contains('imei_hub/features/') && (import.contains('/data/') || path.startsWith('lib/ui/')),
     );
     expect(found, isEmpty);
   });

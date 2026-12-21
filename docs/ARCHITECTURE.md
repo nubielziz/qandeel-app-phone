@@ -13,6 +13,7 @@ lib/
     format/ validation/     what is shown (numbers, money, dates, phones, countries) and what is checked before sending
     json/ money/ paging/ cache/ storage/ state/ time/ files/ idempotency/ launch/ antibot/ lifecycle/
   features/<name>/{domain,data,application}
+  ui/ and features/<name>/presentation/   the screens (docs/UI-HANDOFF.md)
 ```
 
 ## A request
@@ -51,5 +52,5 @@ A failed refresh keeps what is on screen and returns the `Failure`.
 other feature listens to the bus with `refreshOnLive`. `LiveResync` means that events may have been missed: read again.
 
 ## What the UI phase adds
-A folder `presentation/` per feature, the app widget in `main.dart`, a router that reads `sessionControllerProvider`, and the view of the anti-bot check on the six
-protected forms. Nothing below changes.
+`lib/ui` (theme, shared widgets), a folder `presentation/` per feature, the app widget and a router in `lib/app`, and the view of the anti-bot check on the six protected forms. Nothing below
+changes. `docs/UI-HANDOFF.md` says what each screen takes.

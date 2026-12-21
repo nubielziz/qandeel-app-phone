@@ -1,0 +1,127 @@
+# From the logic to the screens
+
+For whoever builds the screens. What each screen takes from the code, and the traps that no signature shows. The logic is still growing: a feature is
+described here when it is merged (`PROGRESS.md` says which are). The doc comments of the controllers are the reference; this file only says where to look.
+
+## Where the screens live
+
+| Folder | Holds | May import |
+|---|---|---|
+| `lib/ui/` | theme, shared widgets | `core` (no feature) |
+| `lib/features/<name>/presentation/` | screens and widgets of one feature | `lib/ui`, `core`, the `domain` and `application` of any feature; never `data` |
+| `lib/app/` | app widget, router, navigation shell | everything above |
+| `test/ui/` | widget tests | `test/support` |
+
+`test/unit/architecture_test.dart` checks this. `lib/main.dart` changes in one line: the empty box becomes the app widget.
+
+## Rules for every screen
+
+- **Values.** A provider hands out an `AsyncValue`. After a failed refresh the last value stays and `refresh()` returns the `Failure`: show it as a message, keep the content.
+- **Lists.** `PagedState`: `items`, `total`, `hasMore`, `isLoadingMore`, `loadMoreFailure`. Call `loadMore()` near the end and as "try again" of a failed page; calling it twice does no harm.
+- **Actions.** `ActionState`: idle, running, done, failed. A second call while one runs does nothing, but the button must still look busy. Call `reset()` when the message was read.
+- **Words of the API.** `failureText(failure)`, `fieldText(field)`, `issueText(code, line: …)`, and `failureReference(failure)` as the small print for support. Never show `detail` or an exception.
+- **Numbers and dates.** Only `formatMoney`, `formatNumber`, `formatPercent`, `formatDate`, `formatDateTime`, `formatRelativeTime`, `formatMinutes`. An amount is never a `double`.
+- **Links.** `appLinksProvider` turns every address into an `AppDestination`; the router maps each destination to one screen. Notification links: `fromPath`. Banners, home sections and the navigation row: `fromStaffLink`. A pasted link of
+  an email: `fromEmailedLink`. Never open an address that did not pass through it, `externalLauncherProvider` or a controller.
+- **Pictures of the API.** Only a path that passed `mediaPath`, shown at `mediaAddress(apiBaseUrl, path)`. They never change, so they may be cached.
+- **Tokens.** The token of a guest's order, a ticket or a checkout is its password: never in a text, a log, an analytics event or an error message. "Copy the link" is the only way it leaves the app.
+- **Sign-out in the middle.** Private providers start again empty when the account changes. A screen keeps no copy of account data in its own state, except what the person is typing.
+
+## Start and session
+
+`sessionControllerProvider` decides the big areas of the app:
+
+| State | Screen |
+|---|---|
+| `SessionRestoring` | the splash; the public shop may already show |
+| `SignedOut(endedBy)` | the public shop; with `endedBy`, say once why the session ended |
+| `SignInPending(newPassword)` / `(code)` | the forced new password / the two-step code; the API gives ten minutes |
+| `SignedIn(account)` | everything; `account.family` picks retail or merchant screens |
+| `SessionUnreachable(failure)` | "cannot reach the shop" with `restore()` as "try again"; nothing is lost |
+
+What an account may see comes from its getters: `canUseInvoices`, `canSeeApiKeys`, `canSetNotificationPreferences`, `canUseTwoFactor`, `canRequestErasure`, `isEmailVerified`. `signOut()` ends the session.
+
+**Anti-bot check.** Six forms need it: sign in, forgot password, sign-in link, sign up, open a checkout, ticket without an account. The controllers fetch the token themselves. The form has to
+1. call `ref.read(turnstileCheckProvider).prepare()` when it opens, and again when `state` returns to `idle`;
+2. hold `WebViewWidget(controller: check.controller)`, at least 300 wide and 65 high, laid out all the time and visible while `state` is `needsPerson`; read `controller` again whenever `state` changes.
+
+There is no WebView in a widget test: put the box behind a provider or a builder of your own, so a test can leave it out.
+
+## Shop settings
+
+| Need | Take |
+|---|---|
+| Settings (service types, contact, legal documents, payment methods, navigation row, categories) | `shopConfigProvider` |
+| Currency of public prices; choose another | `currencyProvider`, `.notifier.choose(code)` |
+| Countries of a form | `offeredCountriesProvider`; search with `searchCountries`, dial codes with `dialCountries` |
+
+`navigation: null` means the shop's own row. A `ServiceType.unknown` or `NavItemKind.unknown` is something newer than the app: leave it out.
+
+## Content and help
+
+| Screen | Take | Notes |
+|---|---|---|
+| List of pages | `sitePagesProvider` | legal documents are not in it; they come from `ShopConfig.legalDocuments` |
+| A page or legal document | `sitePageProvider(slug)` | null = does not exist; the text is Markdown |
+| Help centre | `helpCenterProvider`, `helpFilterProvider.notifier.choose / search` | `HelpOff` = the shop keeps it off: hide its entries too (`helpCenterOnProvider`) |
+| Article, vote | `helpArticleProvider(slug)`, `helpVoteProvider(article.id).notifier.vote(slug, helpful: …)` | an accepted vote stays for as long as the app runs |
+
+## Seeing a screen without a phone
+
+`flutter test` can draw a real screen, with the real providers on the contract's examples, into a PNG. This recipe was tried in a cloud session (fonts, icons, dark theme, 320 px with double text size, a live stream):
+
+```dart
+/// Loads the fonts of pubspec.yaml: without this a test draws every letter as a box.
+Future<void> loadAppFonts() async {
+  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List<dynamic>;
+  for (final family in manifest.cast<Map<String, dynamic>>()) {
+    final loader = FontLoader(family['family'] as String);
+    for (final font in (family['fonts'] as List<dynamic>).cast<Map<String, dynamic>>()) {
+      loader.addFont(rootBundle.load(font['asset'] as String));
+    }
+    await loader.load();
+  }
+}
+
+testWidgets('wallet', (tester) async {
+  final app = TestApp();
+  app.api.reply('GET', '/store/v1/me/wallet', contractRoute('GET', '/store/v1/me/wallet').example);
+  await tester.runAsync(loadAppFonts);
+  await tester.runAsync(() => app.signIn(AccountFamily.store));
+  tester.view
+    ..devicePixelRatio = 2
+    ..physicalSize = const Size(360, 800) * 2;
+  addTearDown(tester.view.reset);
+  final key = GlobalKey();
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: app.container,
+      child: RepaintBoundary(key: key, child: /* the app's MaterialApp with the screen */),
+    ),
+  );
+  // Not pumpAndSettle: it never ends while a skeleton or a spinner moves.
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  await tester.runAsync(() async {
+    final image = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    File('build/pictures/wallet.png')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+  // Stops what the providers still run (live streams, timers) before the test ends.
+  await tester.pumpWidget(const SizedBox());
+  app.container.dispose();
+});
+```
+
+- Every call of `TestApp` that waits (`signIn`, an action) goes through `tester.runAsync`.
+- A text or a box that does not fit fails the test by itself. That is the check for small phones and large text.
+- `Image.network` gets no picture in a test: give the image widget a provider that a test can replace, and look at the placeholder too.
+- `build/` is not in Git: the pictures stay out of the repository.
+
+## Files the person picks or gets
+
+An upload is an `UploadFile(name, mimeType, bytes)`, a download a `DownloadedFile(name, mimeType, bytes)` in memory. Picking a file, and saving, opening or sharing one, belong to the screens: they need a package and, for photos and the camera, its lines in `Info.plist` and
+`AndroidManifest.xml`.

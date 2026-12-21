@@ -1,6 +1,6 @@
 # Progress
 
-Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 568 tests pass.
+Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 570 tests pass.
 
 | Task of `docs/TASKS.md` | State |
 |---|---|
@@ -14,6 +14,7 @@ Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 568 tests pass
 | Shared code of the B tasks: service and wallet entities, the account's live stream, profile changes, guests' access tokens, a private state that forgets its account | done |
 | B1 Sign-in, B2 Account, B3 Catalog, B5 Checkout, B6 Orders, B7 Wallet and files, B8 Notifications, B8 Support | open |
 | C Integration tests, final review, documents | open |
+| Screens | another session, on the branch `feat/ui`; a feature's screens can start when its row here says done (`docs/UI-HANDOFF.md` then describes it) |
 
 **Next step:** B1 to B8 together (support after the files part of B7), then C.
 
