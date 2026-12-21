@@ -124,4 +124,11 @@ testWidgets('wallet', (tester) async {
 ## Files the person picks or gets
 
 An upload is an `UploadFile(name, mimeType, bytes)`, a download a `DownloadedFile(name, mimeType, bytes)` in memory. Picking a file, and saving, opening or sharing one, belong to the screens: they need a package and, for photos and the camera, its lines in `Info.plist` and
-`AndroidManifest.xml`.
+`AndroidManifest.xml`. Give the type the system names, or an empty text: the extension then decides.
+
+| Need | Take | Notes |
+|---|---|---|
+| A place for one file (a receipt, the file of an order) | `fileUploadProvider((name: 'receipt', use: FileUse.document))` | `upload(file)`, `remove()`. Idle, running (`sent` of `total`), done (`file.id` goes into the form), refused (`issueText(issue.code)`), failed (`failureText`). Another file only after `remove()`. The slot ends when nobody watches it |
+| What a use takes | `FileUse.document` (5 MB), `merchantReceipt` (25 MB), `orderInput` (any type, 25 MB) | `checkFile` tells before the upload |
+| Size as text | `formatFileSize(bytes)` | |
+| Download a merchant's file | `fileDownloadProvider(id).notifier.download()` | gives the file, or null when it failed (the state says why) |
