@@ -22,6 +22,13 @@ final class _Send extends ActionNotifier<String> {
   }
 
   Future<String?> send(Future<String> Function() request) => perform(request);
+
+  /// An action that tells another controller what the answer said.
+  Future<String?> sendAndTell(Future<String> Function() request) => performToEnd(() async {
+    final value = await request();
+    ref.read(_accountProvider.notifier).change();
+    return value;
+  });
 }
 
 void main() {
@@ -57,6 +64,20 @@ void main() {
     expect(state().failure, isA<NetworkFailure>());
     await action().send(() async => throw const CancelledFailure());
     expect(state(), isA<ActionIdle<String>>());
+  });
+
+  test('an action with a follow-up ends it although its screen is closed, and is gone afterwards', () async {
+    final closing = NotifierProvider.autoDispose<_Send, ActionState<String>>(_Send.new);
+    final screen = container.listen(closing, (_, _) {});
+    final answer = Completer<String>();
+    final running = container.read(closing.notifier).sendAndTell(() => answer.future);
+    screen.close();
+    await pumpEventQueue();
+    answer.complete('done');
+    expect(await running, 'done');
+    expect(container.read(_accountProvider), 2);
+    await pumpEventQueue();
+    expect(container.read(closing), isA<ActionIdle<String>>());
   });
 
   test('an answer for the account before is not shown to the next one', () async {

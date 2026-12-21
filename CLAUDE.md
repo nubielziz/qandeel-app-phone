@@ -1,9 +1,14 @@
 # IMEI-HUB phone app (Flutter)
 
-Read `PROGRESS.md` first, then the parts of `docs/` your task needs. This phase builds everything **except the UI**.
+Read `PROGRESS.md` first, then the parts of `docs/` your task needs.
+
+Two sessions build the app at the same time:
+- **Logic** (everything below the screens), on `main`.
+- **Screens**, on the branch `feat/ui`: `lib/ui`, `lib/app` (not `bootstrap.dart`), `lib/features/*/presentation`, `assets`, `test/ui`, the one line in `lib/main.dart`, and what the screens need in `pubspec.yaml`, `android`
+  and `ios`. Start with `docs/UI-HANDOFF.md`. What is missing or wrong below the screens goes into `docs/UI-REQUESTS.md` on that branch while the logic session runs; it is not changed there.
 
 ## Limits from the owner
-- No screens, widgets, themes, layouts or visual components. `lib/main.dart` keeps its empty root.
+- The logic session builds no screens, widgets, themes, layouts or visual components, and leaves the empty root in `lib/main.dart`.
 - Never change the backend or the shop: their repositories are read-only references.
 - Never invent an endpoint, a rule or a fake implementation. No placeholders, no unfinished features, no TODO.
 - Business logic knows nothing of the presentation layer. No overengineering, no new package without need.
@@ -23,6 +28,7 @@ Read `PROGRESS.md` first, then the parts of `docs/` your task needs. This phase 
   has `toDomain()`. A key that is always sent is `required`, also when it can be null.
 - **application**: Riverpod providers and controllers, no code generation.
 - A feature uses another feature only through its domain or its providers. `core` knows no feature. Dio stays in `core/network`.
+- **presentation**, `lib/ui` and `lib/app` are the screens: they take everything from `domain`, `application` and `core`, never from `data`, and nothing below knows them.
 
 ## Building blocks (use them, do not write a second one)
 | Need | Use |
@@ -68,5 +74,5 @@ Read `PROGRESS.md` first, then the parts of `docs/` your task needs. This phase 
 - Done = `dart run build_runner build`, `dart format .`, `flutter analyze` with zero issues, `flutter test` all green. Never weaken a lint or a test.
 - Look up a library's current documentation (Context7) before using an API of it that is not in this code yet.
 - One branch per task (`feat/<task>`), merged by the lead. Conventional commits. Stage explicit paths. No force-push, no `--no-verify`.
-- Update `PROGRESS.md` with every merge. Report what was not run as not run.
+- Update `PROGRESS.md` with every merge, and `docs/UI-HANDOFF.md` when a feature is merged. Report what was not run as not run.
 - Comments: what a public symbol is for and why, in one or two lines. No comment that repeats the code.
