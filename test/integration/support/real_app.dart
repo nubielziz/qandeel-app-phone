@@ -8,10 +8,11 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:imei_hub/core/antibot/human_check.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
-import 'package:imei_hub/core/network/api_client.dart';
+import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/network/dio_api_client.dart';
 import 'package:imei_hub/core/storage/json_store.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
+import 'package:imei_hub/features/auth/application/auth_controllers.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 
@@ -48,20 +49,21 @@ final class RealApp {
 
   SessionState get session => container.read(sessionControllerProvider);
 
+  /// Signs in with the form's action. What comes next shows in [session].
+  Future<void> submitPassword(String email, String password) async {
+    await waitFor(sessionControllerProvider, (state) => state is SignedOut);
+    watch(passwordSignInProvider);
+    await container.read(passwordSignInProvider.notifier).submit(email, password);
+  }
+
   /// Signs in and waits until the account is there.
   Future<void> signIn(TestAccount account) async {
-    await waitFor(sessionControllerProvider, (state) => state is SignedOut);
-    await container
-        .read(apiClientProvider)
-        .write(
-          WriteMethod.post,
-          '/client/auth/sign-in',
-          body: {'email': account.email, 'password': account.password},
-          options: const WriteOptions(humanToken: LocalBackend.humanToken, endsSession: false),
-          decode: (_) {},
-        );
-    await container.read(sessionControllerProvider.notifier).opened();
+    await submitPassword(account.email, account.password);
+    if (session is! SignedIn) throw StateError('Not signed in: ${container.read(passwordSignInProvider)}');
   }
+
+  /// The token of the emailed [link], read as the app reads a pasted one.
+  T pasted<T extends AppDestination>(String link) => container.read(appLinksProvider).fromEmailedLink(link)! as T;
 
   /// Keeps [provider] alive for the test, as a screen would, and returns its value now.
   T watch<T>(ProviderListenable<T> provider) => container.listen(provider, (_, _) {}).read();
