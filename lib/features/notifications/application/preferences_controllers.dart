@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/state/refreshable_notifier.dart';
 import 'package:imei_hub/features/notifications/application/notification_controllers.dart';
@@ -10,10 +11,7 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 final class NotificationPreferencesController extends RefreshableNotifier<NotificationPreferences> {
   @override
   Read<NotificationPreferences> source() {
-    ref.watchAccountScope();
-    if (!ref.watch(accountProvider.select((account) => account?.canSetNotificationPreferences ?? false))) {
-      throw const ApiFailure(status: 403, code: ApiCodes.rankNotAllowed);
-    }
+    ref.watchFamily(AccountFamily.client);
     final repository = ref.watch(notificationsRepositoryProvider);
     return (cancellation) => repository.preferences(cancellation: cancellation);
   }

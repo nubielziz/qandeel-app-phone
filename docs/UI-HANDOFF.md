@@ -111,6 +111,38 @@ What comes after a successful step is never in the controller: watch the session
 
 The names of categories and events are words of the screens; the API sends only `category` and `event`.
 
+## Wallet, adding funds and invoices
+
+Every amount here is in US dollars. The website may add an estimate in the shop's currency next to a balance: `approximateIn(amount, currency)`, null when there is none to show.
+
+| Need | Take | Notes |
+|---|---|---|
+| Balance on the home screen | `homeBalanceProvider` | null = not known yet; else `HomeSignedOut`, `HomeNoWallet` or `HomeAvailable(available, canAddFunds)` |
+| The balance | `walletProvider` | `RetailWallet` or `MerchantWallet`; it follows live events. What a retail one allows: `walletCapabilitiesProvider` (null for a merchant): `show`, `canAddFunds`, `canPay`, and the notices `frozenAt` (say only since when), `isNegative`, `isSwitchedOff` |
+| Statement | `statementProvider` (`PagedState`) | the name of a line: `statementKindName(family, line.kind)`; `line.orderName` names its order. Customers only: `statementRangeProvider.notifier.choose(from:, to:)` with `YYYY-MM-DD`; it returns the problem of a range it does not take. Merchants only: `statementExportProvider.notifier.export()` |
+| Payment methods | `paymentMethodsProvider` | for both families; `preselectedMethod(methods, walletOnHold:)`; picture `logoPath`, else an icon by `iconKind` |
+
+**Customers** add funds with a top-up:
+
+| Need | Take | Notes |
+|---|---|---|
+| The form | `topUpFormProvider.notifier.send(wallet:, method:, amount:)` | fee and what arrives while typing: `topUpEstimate`. Result: `TopUpCreated` (go to the top-up, which shows the transfer details), `TopUpPaymentOpened` (the payment page is open), `TopUpPaymentNotOpened` (go to the top-up and offer the page again) |
+| Sentences of a refusal | `topUpRefusals(failure, TopUpAction.…, method:, limits:)` | each has a `field`, or null for the whole form. Show them after the first try to send, not while typing |
+| Lists and one top-up | `latestTopUpsProvider` (ten), `topUpsProvider` (`PagedState`), `topUpProvider(id)` | `awaitsReceipt` = offer receipt and cancel; `instructionsToShow`; `paymentPage` = offer to continue the payment (`externalLauncherProvider.openInBrowserTab`); `rejectionReason` is plain text |
+| Receipt, cancel | `topUpReceiptProvider(id)`, `topUpCancelProvider(id)` | the file first goes up with `fileUploadProvider`, which gives the `fileId` |
+| Back from the payment page | `returnCheckProvider(id)` | watch it when `AppDestination.wallet` names a `returnedTopUp`, and after `TopUpPaymentOpened`. It asks by itself and stops at an answer or after two minutes in front (`CheckTimedOut`) |
+
+**Merchants** add funds by paying an invoice:
+
+| Need | Take | Notes |
+|---|---|---|
+| List and filter | `invoicesProvider` (`PagedState`), `invoiceFilterProvider.notifier.choose(InvoiceFilter(…))` | wait for a pause in typing before you choose a new `search`. Numbers for the tabs: `invoiceCountsProvider`; null = could not be read |
+| One invoice | `invoiceProvider(id)` | `paymentPage`, `canSendReceipt`, `receiptNeedsMethod`, `isAwaitingReview`, `instructionsToShow`; `pdfFileId` and a payment's `receiptFileId` open with `fileDownloadProvider` |
+| The form | `invoiceFormProvider.notifier.send(method:, amount:)` | `InvoiceCreated`, `InvoicePaymentOpened`, `InvoicePaymentNotOpened`; sentences: `invoiceCreateRefusals(failure, method:)` |
+| Receipt | `invoiceReceiptProvider(id).notifier.send(invoice, fileId:, reference:, methodId:)` | `methodId` only with `receiptNeedsMethod`, from `receiptMethods(methods)`; sentences: `invoiceReceiptRefusals(failure)` |
+
+The providers of one family answer the other with `RANK_NOT_ALLOWED` and send nothing: choose the screen by `accountProvider`.
+
 ## Seeing a screen without a phone
 
 `flutter test` can draw a real screen, with the real providers on the contract's examples, into a PNG. This recipe was tried in a cloud session (fonts, icons, dark theme, 320 px with double text size, a live stream):
