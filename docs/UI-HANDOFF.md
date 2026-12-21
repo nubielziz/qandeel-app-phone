@@ -97,6 +97,20 @@ What comes after a successful step is never in the controller: watch the session
 | API keys of a merchant | `apiKeysProvider`, `key.stateAt(now)` | Only with `account.canSeeApiKeys`. Read only: the team makes and revokes them |
 | Privacy | `dataRequestProvider.notifier.requestExport() / requestErasure()` | Erasure only with `account.canRequestErasure`, after a question. The answer says how the request stands and by when the team answers (`dueAt`) |
 
+## Notifications
+
+| Need | Take | Notes |
+|---|---|---|
+| Badge | `unreadCountProvider`, text from `unreadBadge(count)` | null = not known yet: no badge. It asks the API only while something listens to it |
+| The list and its unread view | `notificationListProvider(NotificationView.all / unread)` | `PagedState`; it changes by itself with live items and reads. Title and body are plain text. `link` goes through `appLinksProvider.fromPath` |
+| Price notice | `item.prices`: `direction`, `changePercent`, `link`; `item.moreServices` | |
+| Mark one read | `notificationReaderProvider.markRead(item)` | shows at once; a returned `Failure` is a message. Following an item: `opened(item)` |
+| Mark all read | `markAllReadProvider.notifier.markAll(items on screen)` | |
+| Toasts | `ref.listen(notificationToastProvider, …)` in the app's shell, without `fireImmediately` | each state that is not null is shown once: `ItemToast` or `SummaryToast(count)`. The inbox screen calls `screenOpened()` and `screenClosed()` on its notifier |
+| A merchant's emails | `notificationPreferencesProvider`, `saveNotificationPreferencesProvider.notifier.save(threshold:, email:)` | only with `account.canSetNotificationPreferences`. A refused switch: `eventFailures` of the notifier; a wrong amount: the field `lowBalanceThreshold` |
+
+The names of categories and events are words of the screens; the API sends only `category` and `event`.
+
 ## Seeing a screen without a phone
 
 `flutter test` can draw a real screen, with the real providers on the contract's examples, into a PNG. This recipe was tried in a cloud session (fonts, icons, dark theme, 320 px with double text size, a live stream):
