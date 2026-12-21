@@ -103,7 +103,11 @@ abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
       if (!running.isCancelled) {
         _shown = running;
         state = AsyncData(
-          PagedState(items: List.unmodifiable(page.items), total: page.total, nextStart: page.items.length),
+          PagedState(
+            items: List.unmodifiable(page.items),
+            total: page.total,
+            nextStart: page.nextStart ?? page.items.length,
+          ),
         );
       }
       return null;
@@ -136,8 +140,8 @@ abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
               if (known.add(idOf(item))) item,
           ]),
           // An empty page means the list got shorter meanwhile: this is the end, whatever the total says.
-          total: page.items.isEmpty ? before.nextStart : page.total,
-          nextStart: before.nextStart + page.items.length,
+          total: page.items.isEmpty && page.nextStart == null ? before.nextStart : page.total,
+          nextStart: page.nextStart ?? before.nextStart + page.items.length,
         ),
       );
     } on Failure catch (failure) {

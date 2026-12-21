@@ -136,6 +136,7 @@ const _fieldSentences = {
   'full_name_length': 'Enter your name, from 2 to 120 characters.',
   'country_unsupported': 'We do not sell to this country yet.',
   'code_shape': 'Enter the 6 digits.',
+  'amount_shape': 'Enter an amount like 50 or 12.50, with at most 4 decimals.',
 };
 
 /// The problems of a list of IMEIs that name their line.

@@ -64,6 +64,26 @@ void main() {
     expect(state().items, hasLength(5));
   });
 
+  test('a list that says where its next page starts may send short and empty pages', () async {
+    final starts = <int>[];
+    fetch = (start, limit, _) async {
+      starts.add(start);
+      return switch (start) {
+        0 => const Page(items: [1, 2], total: 8, nextStart: 3),
+        3 => const Page(items: [], total: 8, nextStart: 6),
+        _ => const Page(items: [7], total: 8, nextStart: 8),
+      };
+    };
+    await list().refresh();
+    await list().loadMore();
+    expect(state().hasMore, isTrue, reason: 'the empty page is not the end');
+    await list().loadMore();
+    expect(state().items, [1, 2, 7]);
+    expect(state().total, 8);
+    expect(state().hasMore, isFalse);
+    expect(starts, [0, 3, 6]);
+  });
+
   test('shows a row once when rows moved to the next page', () async {
     await pumpEventQueue();
     fetch = (start, limit, _) async => slice([0, 1, 2, 3, 4, 5], start, limit);

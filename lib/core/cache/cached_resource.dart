@@ -72,8 +72,8 @@ final class CachedResource<T> {
 
 /// Shows the copy on disk at once and refreshes it in the background; without a copy it waits for the API.
 abstract class CachedNotifier<T> extends AsyncNotifier<T> {
-  /// The API lets its public answers be kept for 30 seconds.
-  static const maxAge = Duration(seconds: 30);
+  /// How old a copy may be before it is read again. The API lets its public answers be kept for 30 seconds.
+  Duration get maxAge => const Duration(seconds: 30);
 
   /// What to show. Watch everything it depends on here.
   CachedResource<T> resource();
