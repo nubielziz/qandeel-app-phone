@@ -49,10 +49,20 @@ final class CachedResource<T> {
     }
   }
 
-  /// Reads from the API and keeps a copy.
+  /// Reads from the API and keeps a copy. An answer that does not fit is a failure and is not kept.
   Future<T> refresh() async {
     final json = await _load();
-    final value = _decode(json);
+    final T value;
+    try {
+      value = _decode(json);
+    } on FormatException catch (error) {
+      // Only its message: the text of the exception can quote the answer.
+      throw InvalidResponseFailure(reason: error.message);
+      // A key that is missing or has another type.
+      // ignore: avoid_catching_errors
+    } on TypeError catch (error) {
+      throw InvalidResponseFailure(reason: error.toString());
+    }
     unawaited(_store.write(key, {'savedAt': _now().toUtc().toIso8601String(), 'data': json}));
     return value;
   }

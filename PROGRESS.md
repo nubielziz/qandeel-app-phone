@@ -1,6 +1,6 @@
 # Progress
 
-Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 424 tests pass.
+Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 465 tests pass.
 
 | Task of `docs/TASKS.md` | State |
 |---|---|
@@ -10,13 +10,13 @@ Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 424 tests pass
 | A3 Links and error sentences | done |
 | A4 Live connection | done |
 | A5 Anti-bot check | in work |
-| B4 Content (needs no A task) | in work |
+| B4 Content (needs no A task) | done |
 | B1 Sign-in, B2 Account, B3 Catalog, B5 Checkout, B6 Orders, B7 Wallet and files, B8 Notifications, B8 Support | open |
 | C Integration tests, final review, documents | open |
 
 **Next step:** the rest of A1 to A5 and B4, then B1 to B8 together (support after the files part of B7), then C.
 
-Routes used so far: 5 of 107 (`GET /client/auth/me`, `GET` and `PATCH /store/v1/me`, `POST /client/auth/logout`, `GET /store/v1/config`).
+Routes used so far: 10 of 107 (the session, the shop settings, and the five of B4).
 
 Known gap until A5 is merged: `bootstrap()` does not give `humanCheckProvider` a value, so a real app would throw at the first protected
 form. Tests use `FakeHumanCheck`.
