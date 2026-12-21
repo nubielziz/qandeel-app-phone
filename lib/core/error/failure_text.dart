@@ -6,6 +6,8 @@ const _generalFieldSentence = 'Check this field.';
 /// One sentence per code of a whole refusal: the API's codes and the app's own failures.
 const _codeSentences = {
   'UNAUTHORIZED': 'Please sign in to continue.',
+  'WRONG_CREDENTIALS': 'The email or password is incorrect.',
+  'SIGN_UP_TOO_OLD': 'Ask for a new sign-in link, open it and finish within an hour.',
   'INSUFFICIENT_FUNDS': 'Your balance is too low for this order. Add funds and try again.',
   'ACCOUNT_SUSPENDED': 'This account cannot be used right now. Please contact support.',
   'RANK_NOT_ALLOWED': 'This part is not available for your account.',

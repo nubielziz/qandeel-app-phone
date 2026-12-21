@@ -47,6 +47,25 @@ What an account may see comes from its getters: `canUseInvoices`, `canSeeApiKeys
 
 There is no WebView in a widget test: put the box behind a provider or a builder of your own, so a test can leave it out.
 
+## Sign-in and sign-up
+
+What comes after a successful step is never in the controller: watch the session. All of these are actions; the typed values stay in the screen.
+
+| Screen | Take | Notes |
+|---|---|---|
+| Sign in with a password | `passwordSignInProvider.notifier.submit(email, password)` | needs the anti-bot check. Then the session is signed in, or waits for one of the next two steps |
+| Two-step code | `signInCodeProvider.notifier.submit(typed)` | for `SignInPending(code)`; a wrong code is the field `code`. "Back to sign in" is the session's `signOut()` |
+| New password in place of a temporary one | `newPasswordProvider.notifier.submit(password, confirmation)` | for `SignInPending(newPassword)`; fields `password` and `confirm` |
+| "Email me a sign-in link", "Forgot password" | `signInLinkRequestProvider`, `passwordLinkRequestProvider`: `submit(email)` | need the anti-bot check. Done holds the address; the answer is the same for every address, so never say that an account exists. `reset()` = another address |
+| Sign up | `signUpProvider.notifier.submit(details, email:, password:)` with `PersonDetails` | needs the anti-bot check. The failure lists the wrong boxes in the order they are drawn: focus the first. Choosing a country: `details.choosingCountry(code)` |
+| Emailed links | `appLinksProvider.fromEmailedLink(pasted)` gives the destination with its token | An email opens the website, so every one of the next three screens needs a box to paste the link |
+| Sign-in link | `linkSignInProvider.notifier.submit(token, claimGuestOrders: true)` | A link works once: ask "sign in?" with a button, never run it by itself. Done is a `LinkExchange`: claimed orders, `claimBusy`, `openedFor` ("You are signed in as …. Not you? Sign out"), `unfinished`. Call `reset()` when the result was shown, and before another link |
+| Finish a sign-up | `finishSignUpProvider.notifier.submit(details, password)` | when `unfinished` is not null: the form starts with these details. `alreadyFinished` = it was finished elsewhere and what was typed is not saved |
+| Set a password by link | `setPasswordProvider.notifier.submit(token, password, confirmation)` | signs nobody in: lead to the sign-in |
+| Verify an address | `verifyEmailProvider.notifier.submit(token)` | with a button too. While signed out, say afterwards that the address is confirmed and offer the sign-in |
+| "Send the verification email again" | `verificationResendOfferedProvider`, `resendVerificationProvider.notifier.submit()` | `alreadyVerified` is a success too |
+| Apply for a merchant account | `merchantWhatsAppProvider`, `merchantApplicationProvider.notifier.submit(details, email:)` | opens WhatsApp with the message typed in. Done(false) = it did not open: show the number. No number = lead to support |
+
 ## Shop settings
 
 | Need | Take |
