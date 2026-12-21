@@ -47,6 +47,25 @@ What an account may see comes from its getters: `canUseInvoices`, `canSeeApiKeys
 
 There is no WebView in a widget test: put the box behind a provider or a builder of your own, so a test can leave it out.
 
+## Sign-in and sign-up
+
+What comes after a successful step is never in the controller: watch the session. All of these are actions; the typed values stay in the screen.
+
+| Screen | Take | Notes |
+|---|---|---|
+| Sign in with a password | `passwordSignInProvider.notifier.submit(email, password)` | needs the anti-bot check. Then the session is signed in, or waits for one of the next two steps |
+| Two-step code | `signInCodeProvider.notifier.submit(typed)` | for `SignInPending(code)`; a wrong code is the field `code`. "Back to sign in" is the session's `signOut()` |
+| New password in place of a temporary one | `newPasswordProvider.notifier.submit(password, confirmation)` | for `SignInPending(newPassword)`; fields `password` and `confirm` |
+| "Email me a sign-in link", "Forgot password" | `signInLinkRequestProvider`, `passwordLinkRequestProvider`: `submit(email)` | need the anti-bot check. Done holds the address; the answer is the same for every address, so never say that an account exists. `reset()` = another address |
+| Sign up | `signUpProvider.notifier.submit(details, email:, password:)` with `PersonDetails` | needs the anti-bot check. The failure lists the wrong boxes in the order they are drawn: focus the first. Choosing a country: `details.choosingCountry(code)` |
+| Emailed links | `appLinksProvider.fromEmailedLink(pasted)` gives the destination with its token | An email opens the website, so every one of the next three screens needs a box to paste the link |
+| Sign-in link | `linkSignInProvider.notifier.submit(token, claimGuestOrders: true)` | A link works once: ask "sign in?" with a button, never run it by itself. Done is a `LinkExchange`: claimed orders, `claimBusy`, `openedFor` ("You are signed in as …. Not you? Sign out"), `unfinished`. Call `reset()` when the result was shown, and before another link |
+| Finish a sign-up | `finishSignUpProvider.notifier.submit(details, password)` | when `unfinished` is not null: the form starts with these details. `alreadyFinished` = it was finished elsewhere and what was typed is not saved |
+| Set a password by link | `setPasswordProvider.notifier.submit(token, password, confirmation)` | signs nobody in: lead to the sign-in |
+| Verify an address | `verifyEmailProvider.notifier.submit(token)` | with a button too. While signed out, say afterwards that the address is confirmed and offer the sign-in |
+| "Send the verification email again" | `verificationResendOfferedProvider`, `resendVerificationProvider.notifier.submit()` | `alreadyVerified` is a success too |
+| Apply for a merchant account | `merchantWhatsAppProvider`, `merchantApplicationProvider.notifier.submit(details, email:)` | opens WhatsApp with the message typed in. Done(false) = it did not open: show the number. No number = lead to support |
+
 ## Shop settings
 
 | Need | Take |
@@ -65,6 +84,32 @@ There is no WebView in a widget test: put the box behind a provider or a builder
 | A page or legal document | `sitePageProvider(slug)` | null = does not exist; the text is Markdown |
 | Help centre | `helpCenterProvider`, `helpFilterProvider.notifier.choose / search` | `HelpOff` = the shop keeps it off: hide its entries too (`helpCenterOnProvider`) |
 | Article, vote | `helpArticleProvider(slug)`, `helpVoteProvider(article.id).notifier.vote(slug, helpful: …)` | an accepted vote stays for as long as the app runs |
+
+## Account
+
+| Screen | Take | Notes |
+|---|---|---|
+| Profile | `ProfileForm.of(account)`, `profileSaveProvider.notifier.save(form, from: started)`, `profileCountriesProvider` | Two forms: `RetailProfileForm`, `MerchantProfileForm`. Keep `started`, the form the boxes were filled with; fill both again after a save. `NothingChanged` = there was nothing to save; `ChangesSaved(pricesNowIn: 'USD')` = say that prices are now shown in this currency |
+| Preferences of a customer | `preferencesFormProvider`, `preferencesSaveProvider.notifier.save(form, from: started)` | Fill the boxes again when the currency of the provider changes. Null for a merchant |
+| Password | `passwordChangeProvider.notifier.change(current:, next:, confirmation:)` | Only with `account.hasPassword`; without one offer the emailed link. Other devices are signed out |
+| Two-step sign-in | `twoFactorProvider`: `setUp()` gives `setup` (`secret`, `otpauthUrl` opens an authenticator app, `qrSvg`), then `enable(code)`; `disable(code)`; `cancel()` | Only with `account.canUseTwoFactor`; it is on when `account.twoFactorEnabled`. The secret is shown and copied, never logged |
+| Telegram | `telegramProvider`, `telegramActionProvider.notifier.connect() / disconnect()` | Leave the card out on `TelegramUnavailable`. On `TelegramWaiting` open `link.url` with `externalLauncherProvider.openOutside`; "I have connected" is `telegramProvider.notifier.refresh()`, and still waiting afterwards means "not connected yet". Ask before disconnecting |
+| API keys of a merchant | `apiKeysProvider`, `key.stateAt(now)` | Only with `account.canSeeApiKeys`. Read only: the team makes and revokes them |
+| Privacy | `dataRequestProvider.notifier.requestExport() / requestErasure()` | Erasure only with `account.canRequestErasure`, after a question. The answer says how the request stands and by when the team answers (`dueAt`) |
+
+## Notifications
+
+| Need | Take | Notes |
+|---|---|---|
+| Badge | `unreadCountProvider`, text from `unreadBadge(count)` | null = not known yet: no badge. It asks the API only while something listens to it |
+| The list and its unread view | `notificationListProvider(NotificationView.all / unread)` | `PagedState`; it changes by itself with live items and reads. Title and body are plain text. `link` goes through `appLinksProvider.fromPath` |
+| Price notice | `item.prices`: `direction`, `changePercent`, `link`; `item.moreServices` | |
+| Mark one read | `notificationReaderProvider.markRead(item)` | shows at once; a returned `Failure` is a message. Following an item: `opened(item)` |
+| Mark all read | `markAllReadProvider.notifier.markAll(items on screen)` | |
+| Toasts | `ref.listen(notificationToastProvider, …)` in the app's shell, without `fireImmediately` | each state that is not null is shown once: `ItemToast` or `SummaryToast(count)`. The inbox screen calls `screenOpened()` and `screenClosed()` on its notifier |
+| A merchant's emails | `notificationPreferencesProvider`, `saveNotificationPreferencesProvider.notifier.save(threshold:, email:)` | only with `account.canSetNotificationPreferences`. A refused switch: `eventFailures` of the notifier; a wrong amount: the field `lowBalanceThreshold` |
+
+The names of categories and events are words of the screens; the API sends only `category` and `event`.
 
 ## Seeing a screen without a phone
 
