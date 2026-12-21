@@ -1,0 +1,148 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/icons/app_icon.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/app/ui/theme/app_type.dart';
+
+/// Shows one short message at a time over the lower edge of every page. A new one takes the place of the old one.
+class NoticeHost extends StatefulWidget {
+  const NoticeHost({required this.child, super.key});
+
+  final Widget child;
+
+  static NoticeHostState of(BuildContext context) => context.getInheritedWidgetOfExactType<_NoticeScope>()!.state;
+
+  @override
+  State<NoticeHost> createState() => NoticeHostState();
+}
+
+@immutable
+class _Notice {
+  const _Notice(this.text, this.icon);
+
+  final String text;
+  final LucideIcon icon;
+}
+
+class NoticeHostState extends State<NoticeHost> {
+  _Notice? _notice;
+  Timer? _end;
+
+  /// Something worked, such as "Profile updated".
+  void done(String text) => _show(_Notice(text, LucideIcons.circleCheck));
+
+  /// Something did not work, and what is on screen stays as it was.
+  void problem(String text) => _show(_Notice(text, LucideIcons.triangleAlert));
+
+  void _show(_Notice notice) {
+    _end?.cancel();
+    setState(() => _notice = notice);
+    // Reading by ear takes longer.
+    final slow = MediaQuery.accessibleNavigationOf(context) ? 2 : 1;
+    _end = Timer(Motion.notice * slow, _hide);
+  }
+
+  void _hide() {
+    _end?.cancel();
+    if (mounted) setState(() => _notice = null);
+  }
+
+  @override
+  void dispose() {
+    _end?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final view = MediaQuery.of(context);
+    final below = view.viewInsets.bottom > 0 ? view.viewInsets.bottom : view.viewPadding.bottom;
+    return _NoticeScope(
+      state: this,
+      child: Stack(
+        children: [
+          widget.child,
+          Positioned(
+            left: 16,
+            right: 16,
+            // Over the navigation of the tabs and the main button of a page.
+            bottom: below + (view.viewInsets.bottom > 0 ? 12 : 80),
+            child: AnimatedSwitcher(
+              duration: context.motion(Motion.enter),
+              reverseDuration: context.motion(Motion.exit),
+              switchInCurve: Motion.enterCurve,
+              switchOutCurve: Motion.exitCurve,
+              transitionBuilder: (child, shown) => FadeTransition(
+                opacity: shown,
+                child: AnimatedBuilder(
+                  animation: shown,
+                  builder: (context, child) =>
+                      Transform.translate(offset: Offset(0, Motion.rise * (1 - shown.value)), child: child),
+                  child: child,
+                ),
+              ),
+              child: _notice == null
+                  ? const SizedBox(width: double.infinity)
+                  : Dismissible(
+                      key: ObjectKey(_notice),
+                      direction: DismissDirection.down,
+                      onDismissed: (_) => _hide(),
+                      child: Notice(_notice!.text, icon: _notice!.icon),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoticeScope extends InheritedWidget {
+  const _NoticeScope({required this.state, required super.child});
+
+  final NoticeHostState state;
+
+  @override
+  bool updateShouldNotify(_NoticeScope old) => false;
+}
+
+/// The look of one message.
+class Notice extends StatelessWidget {
+  const Notice(this.text, {super.key, this.icon = LucideIcons.circleCheck});
+
+  final String text;
+  final LucideIcon icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 50),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: colors.notice,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: colors.floatShadow,
+        ),
+        child: Row(
+          children: [
+            AppIcon(icon, size: 20, color: colors.noticeIcon),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: AppType.bodyStrong.copyWith(color: colors.onNotice, decoration: TextDecoration.none),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

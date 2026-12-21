@@ -1,0 +1,221 @@
+import 'package:flutter/physics.dart';
+import 'package:flutter/semantics.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/app/ui/theme/app_theme.dart';
+import 'package:imei_hub/app/ui/theme/app_type.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Opens a sheet from the lower edge. It follows the finger, settles on a spring and closes with a fling; the back gesture and a
+/// tap beside it close it too.
+Future<T?> showSheet<T>(BuildContext context, {required WidgetBuilder builder, String label = 'Sheet'}) =>
+    Navigator.of(context, rootNavigator: true).push<T>(_SheetRoute<T>(builder, label));
+
+class _SheetRoute<T> extends PopupRoute<T> {
+  _SheetRoute(this.builder, this.label);
+
+  final WidgetBuilder builder;
+  final String label;
+
+  /// The speed of the finger that let go, in sheets per second.
+  double _speed = 0;
+  bool _still = false;
+
+  @override
+  Color get barrierColor => AppColors.scrim;
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String get barrierLabel => 'Close';
+
+  @override
+  Duration get transitionDuration => _still ? Motion.exit : Motion.enter;
+
+  @override
+  void install() {
+    _still = MediaQuery.disableAnimationsOf(navigator!.context);
+    super.install();
+  }
+
+  @override
+  Simulation? createSimulation({required bool forward}) {
+    if (_still) return null;
+    return SpringSimulation(
+      forward ? Motion.settle : Motion.leave,
+      controller!.value,
+      forward ? 1 : 0,
+      _speed,
+      snapToEnd: true,
+    );
+  }
+
+  void drag(double part) => controller!.value += part;
+
+  /// The finger let go with [speed], upwards positive.
+  void release(double speed) {
+    if (!isCurrent) return;
+    _speed = speed;
+    if (speed < -_flingSpeed || (speed <= _flingSpeed && controller!.value < 0.5)) {
+      navigator!.pop();
+    } else if (_still) {
+      controller!.value = 1;
+    } else {
+      controller!.springTo(1, Motion.settle, velocity: speed);
+    }
+  }
+
+  static const _flingSpeed = 1.2;
+
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) => _Sheet(
+    route: this,
+    label: label,
+    child: Builder(builder: builder),
+  );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => _still
+      ? FadeTransition(opacity: animation, child: child)
+      : Align(
+          alignment: Alignment.bottomCenter,
+          child: SlideTransition(
+            position: animation.drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
+            child: child,
+          ),
+        );
+}
+
+class _Sheet extends StatefulWidget {
+  const _Sheet({required this.route, required this.label, required this.child});
+
+  final _SheetRoute<Object?> route;
+  final String label;
+  final Widget child;
+
+  @override
+  State<_Sheet> createState() => _SheetState();
+}
+
+class _SheetState extends State<_Sheet> {
+  final _key = GlobalKey();
+
+  double get _height => (_key.currentContext!.findRenderObject()! as RenderBox).size.height;
+
+  void _drag(double down) => widget.route.drag(-down / _height);
+
+  void _release(DragEndDetails end) => widget.route.release(-(end.primaryVelocity ?? 0) / _height);
+
+  /// A list inside the sheet that is already at its top hands the rest of the pull to the sheet.
+  bool _onScroll(ScrollNotification note) {
+    if (note.metrics.axis != Axis.vertical) return false;
+    switch (note) {
+      case OverscrollNotification(:final overscroll, :final dragDetails?) when overscroll < 0:
+        _drag(dragDetails.primaryDelta ?? 0);
+      case ScrollEndNotification(:final dragDetails?) when widget.route.animation!.value < 1:
+        _release(dragDetails);
+      default:
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final view = MediaQuery.of(context);
+    return AnnotatedRegion(
+      value: systemBars(overDark: Theme.of(context).brightness == Brightness.dark),
+      sized: true,
+      child: Padding(
+        padding: EdgeInsets.only(top: view.viewPadding.top + 24),
+        child: GestureDetector(
+          onVerticalDragUpdate: (details) => _drag(details.delta.dy),
+          onVerticalDragEnd: _release,
+          onVerticalDragCancel: () => widget.route.release(0),
+          child: Semantics(
+            scopesRoute: true,
+            namesRoute: true,
+            explicitChildNodes: true,
+            label: widget.label,
+            customSemanticsActions: {const CustomSemanticsAction(label: 'Close'): () => Navigator.maybePop(context)},
+            child: Container(
+              key: _key,
+              width: double.infinity,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: colors.over,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              padding: EdgeInsets.only(
+                top: 10,
+                bottom: view.viewInsets.bottom > 0 ? view.viewInsets.bottom + 16 : view.viewPadding.bottom + 10,
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: DefaultTextStyle.merge(
+                  style: AppType.body.copyWith(color: colors.ink),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 4,
+                        decoration: BoxDecoration(color: colors.lineStrong, borderRadius: BorderRadius.circular(2)),
+                      ),
+                      Flexible(
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _onScroll,
+                          child: ScrollConfiguration(
+                            behavior: ScrollConfiguration.of(context)
+                                .copyWith(overscroll: false, physics: const ClampingScrollPhysics()),
+                            child: widget.child,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The content of a sheet that asks or tells one thing: a title, a text and its buttons. It scrolls when the text is large.
+class SheetMessage extends StatelessWidget {
+  const SheetMessage({required this.title, required this.actions, super.key, this.text, this.child});
+
+  final String title;
+  final String? text;
+
+  /// More than words, for example a field.
+  final Widget? child;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(header: true, child: Text(title, style: AppType.title)),
+        if (text case final text?) ...[
+          const SizedBox(height: 8),
+          Text(text, style: AppType.body.copyWith(color: context.colors.inkSoft)),
+        ],
+        if (child case final child?) ...[const SizedBox(height: 18), child],
+        const SizedBox(height: 22),
+        for (final (index, action) in actions.indexed) ...[if (index > 0) const SizedBox(height: 10), action],
+      ],
+    ),
+  );
+}

@@ -1,0 +1,220 @@
+import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/icons/app_icon.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/pressable.dart';
+import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
+import 'package:imei_hub/app/ui/parts/surfaces.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/app/ui/theme/app_type.dart';
+
+/// One service in a grid: its picture, name, delivery time and price. All texts come ready to show.
+class ServiceCard extends StatelessWidget {
+  const ServiceCard({
+    required this.name,
+    required this.price,
+    required this.picture,
+    required this.onTap,
+    super.key,
+    this.time,
+    this.fills = false,
+    this.heroTag,
+    this.available = true,
+  });
+
+  static const pictureHeight = 108.0;
+
+  final String name;
+  final String price;
+  final String? time;
+  final Widget picture;
+
+  /// Whether [picture] is a photo that covers the head of the card; a logo stands in its middle.
+  final bool fills;
+  final VoidCallback? onTap;
+
+  /// Lets the picture fly to the page of the service.
+  final Object? heroTag;
+
+  /// False while the shop is out of reach or the service is sold out: the cart is then grey.
+  final bool available;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final head = Container(
+      height: pictureHeight,
+      width: double.infinity,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.08),
+          radius: 0.9,
+          colors: [colors.pictureCentre, colors.pictureMid, colors.pictureEdge],
+          stops: const [0, 0.52, 1],
+        ),
+        border: Border(bottom: BorderSide(color: colors.line)),
+      ),
+      child: fills
+          ? SizedBox.expand(child: picture)
+          : FractionallySizedBox(widthFactor: 0.62, heightFactor: 0.56, child: picture),
+    );
+    return Pressable(
+      onTap: onTap,
+      radius: BorderRadius.circular(18),
+      child: Surface(
+        radius: 18,
+        clips: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (heroTag case final tag?) Hero(tag: tag, child: head) else head,
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ConstrainedBox(
+                    // Three lines, so that the prices of two cards stand side by side.
+                    constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(54)),
+                    child: Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: AppType.service),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (time case final time?) ...[
+                        AppIcon(LucideIcons.clock, size: 13, color: colors.inkFaint),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            time,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppType.caption.copyWith(color: colors.inkFaint),
+                          ),
+                        ),
+                      ] else
+                        const Text('', style: AppType.caption),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(price, style: AppType.price.tabular),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        width: 36,
+                        height: 36,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: available ? colors.primary : colors.sunken,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: AppIcon(
+                          LucideIcons.shoppingCart,
+                          size: 17,
+                          stroke: 2.2,
+                          color: available ? AppColors.onPrimary : colors.inkFaint,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// An order that is on its way, with its ring.
+class RunningOrderCard extends StatelessWidget {
+  const RunningOrderCard({
+    required this.stage,
+    required this.status,
+    required this.title,
+    required this.picture,
+    required this.onTap,
+    super.key,
+    this.note,
+    this.fills = false,
+    this.large = false,
+  });
+
+  final OrbitStage stage;
+  final String status;
+  final String title;
+  final String? note;
+  final Widget picture;
+  final bool fills;
+  final VoidCallback? onTap;
+
+  /// The card on the head of the home page: a little higher, and it lies on a stage instead of being one.
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final ring = large ? 98.0 : 84.0;
+    final row = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: large ? 118 : 96),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
+        child: Row(
+          children: [
+            OrderOrbit(size: ring, stage: stage, fills: fills, child: picture),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(status, style: AppType.captionStrong.copyWith(color: AppColors.gold)),
+                  SizedBox(height: large ? 4 : 2),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.cardTitle.copyWith(color: AppColors.onStage, fontSize: large ? 15 : null),
+                  ),
+                  if (note case final note?) ...[
+                    SizedBox(height: large ? 4 : 2),
+                    Text(
+                      note,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: (large ? AppType.small : AppType.caption).copyWith(color: colors.stageInkSoft),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final corners = BorderRadius.circular(22);
+    return Pressable(
+      onTap: onTap,
+      radius: corners,
+      child: large
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.stageRaised,
+                borderRadius: corners,
+                border: Border.all(color: colors.stageLine),
+              ),
+              child: row,
+            )
+          : Stage(radius: corners, glowHeight: 58, edge: false, child: row),
+    );
+  }
+}

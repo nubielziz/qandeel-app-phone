@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- These three follow lib/app/ui/theme/app_colors.dart, so that nothing changes when Flutter draws its first frame. -->
+    <color name="launch">#111111</color>
+    <color name="page">#F4F4F5</color>
+    <color name="icon_background">#FFFFFF</color>
+</resources>
