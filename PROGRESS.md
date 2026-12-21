@@ -1,19 +1,20 @@
 # Progress
 
-Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 60 tests pass.
+Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 161 tests pass.
 
-| Phase of `docs/PLAN.md` | State |
+| Task of `docs/TASKS.md` | State |
 |---|---|
-| 1 Setup | done |
-| 2 Core | network, session cookies, errors, money, paging, cache, stores, idempotency, action state, refresh scheduler, environment: done. **Missing: tasks A1 to A5 of `docs/TASKS.md`** |
-| 3 Sign-in and account | only the stored session: restore, sign-out, session end |
-| 4 Catalog and content | only the shop settings and the currency |
-| 5 Checkout and orders | open |
-| 6 Wallet and files | open |
-| 7 Notifications, live updates, support | only the bus other features listen to |
-| 8 Final check and handover | open |
+| Base: network, session, errors, money, paging, cache, stores, shop settings, the bus of live events | done |
+| A1 Checks and display formats | done |
+| A2 Phones and countries | in work |
+| A3 Links and error sentences | in work |
+| A4 Live connection | in work |
+| A5 Anti-bot check | in work |
+| B4 Content (needs no A task) | in work |
+| B1 Sign-in, B2 Account, B3 Catalog, B5 Checkout, B6 Orders, B7 Wallet and files, B8 Notifications, B8 Support | open |
+| C Integration tests, final review, documents | open |
 
-**Next step:** tasks A1 to A5 together, then B1 to B8 together, then C.
+**Next step:** the rest of A1 to A5 and B4, then B1 to B8 together (support after the files part of B7), then C.
 
 Routes used so far: 5 of 107 (`GET /client/auth/me`, `GET` and `PATCH /store/v1/me`, `POST /client/auth/logout`, `GET /store/v1/config`).
 
