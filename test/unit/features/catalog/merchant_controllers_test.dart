@@ -162,6 +162,15 @@ void main() {
       expect(state(), isA<ActionDone<Object>>());
     });
 
+    test('sends nothing for an account of the other kind', () async {
+      await app.signIn(AccountFamily.store);
+      app.watch(priceExportProvider);
+      final file = await app.container.read(priceExportProvider.notifier).export(MerchantPriceQuery());
+      expect(file, isNull);
+      expect(state().failure?.code, ApiCodes.rankNotAllowed);
+      expect(app.api.sent('GET', _export), isEmpty);
+    });
+
     test('that ends after a sign-out shows nothing to the next visitor', () async {
       final late = Completer<FakeReply>();
       app.api.on('GET', _export, (_) => late.future);
@@ -173,7 +182,7 @@ void main() {
       await app.container.read(sessionControllerProvider.notifier).signOut();
       await pumpEventQueue();
       late.complete(FakeReply(200, 'id,price\n', {'content-type': 'text/csv'}));
-      await export;
+      expect(await export, isNull);
       expect(state(), isA<ActionIdle<Object>>());
     });
   });

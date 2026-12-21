@@ -1,7 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/domain/service.dart';
-import 'package:imei_hub/features/shop/domain/shop_config.dart';
+import 'package:imei_hub/features/shop/domain/shop_label.dart';
 
 part 'home.freezed.dart';
 
@@ -119,13 +119,6 @@ Uri? botAddress(String link) {
       address.userInfo.isEmpty &&
       address.port == 443;
   return isBot ? address : null;
-}
-
-/// The label staff gave a section: 1 to 16 characters on a `#rrggbb` colour, else none.
-ShopLabel? homeLabel(String text, String color) {
-  final word = text.trim();
-  if (word.isEmpty || word.runes.length > 16 || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(color)) return null;
-  return ShopLabel(text: word, color: color.toLowerCase());
 }
 
 /// Where "view all" of a services section leads: its one category, else the list in the order the section is made of.

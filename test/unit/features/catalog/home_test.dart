@@ -6,7 +6,7 @@ import 'package:imei_hub/features/catalog/data/home_dto.dart';
 import 'package:imei_hub/features/catalog/data/service_dto.dart';
 import 'package:imei_hub/features/catalog/domain/home.dart';
 import 'package:imei_hub/features/catalog/domain/overview.dart';
-import 'package:imei_hub/features/shop/domain/shop_config.dart';
+import 'package:imei_hub/features/shop/domain/shop_label.dart';
 
 import 'catalog_fixtures.dart';
 
@@ -156,7 +156,7 @@ void main() {
       'cardSize': 'compact',
     });
     expect(all.subtitle, 'Until Sunday');
-    expect(all.label, const ShopLabel(text: 'NEW', color: '#16a34a'));
+    expect(all.label, ShopLabel.of('NEW', '#16a34a'));
     expect((all.highlighted, all.rows, all.cardSize), (true, 3, HomeCardSize.compact));
 
     final damaged = _servicesOf({

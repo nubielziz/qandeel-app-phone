@@ -245,7 +245,6 @@ final class InvoiceReceiptController extends ActionNotifier<InvoicePayment> {
             .read(invoicesRepositoryProvider)
             .sendReceipt(id, fileId: fileId!, reference: note, methodId: needsMethod ? methodId : null);
         views.refresh(id);
-        if (!ref.mounted) throw const CancelledFailure();
         return payment;
       } on ApiFailure catch (failure) {
         // The invoice moved on: what is on screen is old.

@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
+import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/merchant_price_query.dart';
@@ -22,9 +22,7 @@ final class MerchantPriceListController extends PagedNotifier<MerchantService> {
 
   @override
   ReadPage<MerchantService> source() {
-    if (!ref.watchAccountScope().isMerchant) {
-      throw const ApiFailure(status: 403, code: ApiCodes.rankNotAllowed);
-    }
+    ref.watchFamily(AccountFamily.client);
     ref.refreshOnLive({'price'}, () => unawaited(refresh()));
     final repository = ref.watch(catalogRepositoryProvider);
     return (start, limit, cancellation) =>
@@ -49,8 +47,10 @@ final class PriceExportController extends ActionNotifier<DownloadedFile> {
   }
 
   /// The file holds the type and category the list shows; the route takes no search text and no order.
-  Future<DownloadedFile?> export(MerchantPriceQuery query) =>
-      perform(() => ref.read(catalogRepositoryProvider).exportPrices(query));
+  Future<DownloadedFile?> export(MerchantPriceQuery query) => perform(() {
+    ref.requireFamily(AccountFamily.client);
+    return ref.read(catalogRepositoryProvider).exportPrices(query);
+  });
 }
 
 final priceExportProvider = NotifierProvider.autoDispose<PriceExportController, ActionState<DownloadedFile>>(

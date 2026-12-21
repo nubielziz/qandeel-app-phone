@@ -174,6 +174,8 @@ void main() {
   test('the price list takes a text of 200 characters, a numeric category and a known type', () {
     final query = MerchantPriceQuery(search: ' ${'x' * 250} ', type: ServiceType.unknown, categoryId: 0);
     expect(query.search, hasLength(200));
+    // The last character takes two code units, and half of it is no text.
+    expect(MerchantPriceQuery(search: '${'x' * 199}🔥').search, 'x' * 199);
     expect((query.type, query.categoryId, query.sort), (null, null, PriceListSort.category));
     expect(MerchantPriceQuery(categoryId: 10000000000000000).categoryId, isNull);
     expect(MerchantPriceQuery(search: 'frp'), MerchantPriceQuery(search: ' frp '));

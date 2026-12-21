@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_query.dart';
@@ -285,6 +287,47 @@ void main() {
       app.watch(catalogCategoriesProvider);
       await pumpEventQueue();
       expect(app.jsonStore.read('catalog.categories'), completion(isNotNull));
+    });
+  });
+
+  group('the query of a link', () {
+    const link = ServicesDestination(categories: ['1-old-name'], sort: 'newest');
+
+    test('without a category asks for nothing', () async {
+      const link = ServicesDestination(search: 'frp', sort: 'popular');
+      expect(
+        await app.container.read(linkedQueryProvider(link).future),
+        CatalogQuery(search: 'frp', sort: ServiceSort.popular),
+      );
+      expect(app.api.requests, isEmpty);
+    });
+
+    test('names its categories by the listed ones', () async {
+      app.api.reply('GET', '/store/v1/categories', {
+        'categories': [
+          {'id': 1, 'slug': '1-apple', 'name': 'Apple', 'type': 'imei', 'serviceCount': 12},
+        ],
+      });
+      expect(
+        await app.container.read(linkedQueryProvider(link).future),
+        CatalogQuery(categories: [(id: 1, name: 'Apple')], sort: ServiceSort.newest),
+      );
+    });
+
+    test('is no list of everything when the categories cannot be read, and is right once they can', () async {
+      app.api
+        ..problem('GET', '/store/v1/categories', 500, 'INTERNAL_ERROR')
+        ..reply('GET', '/store/v1/categories', {
+          'categories': [
+            {'id': 1, 'slug': '1-apple', 'name': 'Apple', 'type': 'imei', 'serviceCount': 12},
+          ],
+        });
+      app.watch(linkedQueryProvider(link));
+      await pumpEventQueue();
+      expect(app.container.read(linkedQueryProvider(link)).error, isA<ApiFailure>());
+      await app.container.read(catalogCategoriesProvider.notifier).refresh();
+      await pumpEventQueue();
+      expect(app.container.read(linkedQueryProvider(link)).requireValue.categories.single.name, 'Apple');
     });
   });
 

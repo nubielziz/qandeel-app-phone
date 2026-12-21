@@ -14,9 +14,8 @@ final class MerchantPriceQuery {
     int? categoryId,
     PriceListSort sort = PriceListSort.category,
   }) {
-    final text = cleanText(search);
     return MerchantPriceQuery._(
-      search: text.length > 200 ? text.substring(0, 200) : text,
+      search: cutText(cleanText(search), 200),
       type: type == ServiceType.unknown ? null : type,
       // The route takes 1 to 16 digits.
       categoryId: categoryId != null && categoryId > 0 && categoryId < 10000000000000000 ? categoryId : null,

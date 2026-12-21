@@ -3,10 +3,7 @@ import 'package:imei_hub/features/catalog/domain/search_text.dart';
 const _most = 8;
 const _longest = 100;
 
-String _tidy(String text) {
-  final single = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-  return single.length > _longest ? single.substring(0, _longest) : single;
-}
+String _tidy(String text) => cutText(text.replaceAll(RegExp(r'\s+'), ' ').trim(), _longest);
 
 /// The kept searches of a stored value; anything damaged is left out.
 List<String> readRecentSearches(Object? stored) => [

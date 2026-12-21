@@ -4,6 +4,7 @@ import 'package:imei_hub/core/links/media_path.dart';
 import 'package:imei_hub/features/catalog/data/service_dto.dart';
 import 'package:imei_hub/features/catalog/domain/home.dart';
 import 'package:imei_hub/features/catalog/domain/service.dart';
+import 'package:imei_hub/features/shop/domain/shop_label.dart';
 import 'package:json_annotation/json_annotation.dart';
 
 part 'home_dto.g.dart';
@@ -141,7 +142,7 @@ final class HomeSectionDto {
     final note = subtitle;
     final line = note is String && note.trim().isNotEmpty ? note.trim() : null;
     final tag = _one(label, HomeLabelDto.fromJson);
-    final shownLabel = tag == null ? null : homeLabel(tag.text, tag.color);
+    final shownLabel = tag == null ? null : ShopLabel.of(tag.text, tag.color);
     final highlighted = style == 'highlight';
     final cards = _cards(services);
     final pictures = _pictures(images, links);

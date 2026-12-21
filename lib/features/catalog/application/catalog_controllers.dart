@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/cache/cached_resource.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/core/state/refreshable_notifier.dart';
 import 'package:imei_hub/features/catalog/data/api_catalog_repository.dart';
@@ -102,6 +103,15 @@ final class CatalogCategoriesController extends CachedNotifier<List<CatalogCateg
 final catalogCategoriesProvider = AsyncNotifierProvider.autoDispose<CatalogCategoriesController, List<CatalogCategory>>(
   CatalogCategoriesController.new,
 );
+
+/// The query of a link to the list. A link names its categories by their address, so one with a category waits for them, and
+/// fails when they cannot be read.
+final linkedQueryProvider = FutureProvider.autoDispose.family<CatalogQuery, ServicesDestination>((ref, link) async {
+  final listed = link.categories.isEmpty
+      ? const <CatalogCategory>[]
+      : await ref.watch(catalogCategoriesProvider.future);
+  return CatalogQuery.fromDestination(link, listed);
+});
 
 /// The Categories menu of one list.
 final categoryMenuProvider = Provider.autoDispose.family<AsyncValue<List<CategoryRow>>, CatalogQuery>((ref, query) {

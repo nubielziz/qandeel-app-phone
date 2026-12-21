@@ -1,7 +1,10 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:imei_hub/core/json/json.dart';
 import 'package:imei_hub/core/money/decimal_value.dart';
+import 'package:imei_hub/features/shop/domain/contact_link.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
+import 'package:imei_hub/features/shop/domain/shop_label.dart';
+import 'package:imei_hub/features/shop/domain/shop_menu.dart';
 
 part 'shop_config.freezed.dart';
 
@@ -28,15 +31,17 @@ abstract class ShopConfig with _$ShopConfig {
     /// Whether the shop shows its help centre.
     required bool helpCenter,
 
-    /// The service types on show, in their order.
+    /// The service types on show, in their order; never empty.
     required List<ServiceType> serviceTypes,
-    required ShopContact contact,
 
-    /// The navigation row staff arranged, or null for the shop's own.
-    required List<NavItem>? navigation,
+    /// The ways to reach the shop, in their order.
+    required List<ContactLink> contact,
 
-    /// The rows of the home page's category card; empty means automatic.
-    required List<TopCategory> topCategories,
+    /// The items of the menu, in their order: staff's, or the shop's own row.
+    required List<ShopMenuItem> menu,
+
+    /// The categories staff put first, in their order; empty means automatic.
+    required List<ChosenCategory> chosenCategories,
   }) = _ShopConfig;
 
   const ShopConfig._();
@@ -113,63 +118,14 @@ abstract class LegalDocument with _$LegalDocument {
   }) = _LegalDocument;
 }
 
+/// A category staff chose to put first.
 @freezed
-abstract class ShopContact with _$ShopContact {
-  const factory ShopContact({
-    required Uri? telegram,
-    required String? email,
-    required String? phone,
-    required Uri? facebook,
-  }) = _ShopContact;
-}
-
-enum NavItemKind implements WireEnum {
-  serviceType('type'),
-  orders('orders'),
-  help('help'),
-  support('support'),
-  link('link'),
-  unknown('');
-
-  const NavItemKind(this.wire);
-
-  @override
-  final String wire;
-}
-
-/// A small coloured word next to a row (`HOT`).
-@freezed
-abstract class ShopLabel with _$ShopLabel {
-  const factory ShopLabel({
-    required String text,
-
-    /// `#rrggbb`.
-    required String color,
-  }) = _ShopLabel;
-}
-
-@freezed
-abstract class NavItem with _$NavItem {
-  const factory NavItem({
-    required NavItemKind kind,
-    required ServiceType? serviceType,
-
-    /// Staff's own words, or null for the app's.
-    required String? text,
-
-    /// Where a [NavItemKind.link] leads: a site path or an https address.
-    required String? href,
-    required ShopLabel? label,
-  }) = _NavItem;
-}
-
-@freezed
-abstract class TopCategory with _$TopCategory {
-  const factory TopCategory({
+abstract class ChosenCategory with _$ChosenCategory {
+  const factory ChosenCategory({
     required int categoryId,
 
-    /// Null for the category's own name.
+    /// Staff's name for it, or null for the category's own.
     required String? title,
     required ShopLabel? label,
-  }) = _TopCategory;
+  }) = _ChosenCategory;
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/features/catalog/application/home_controllers.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 
@@ -68,6 +69,58 @@ void main() {
       expect(await app.container.read(homeSectionsProvider.notifier).refresh(), isNull);
       await pumpEventQueue();
       expect(app.container.read(homeSectionsProvider).requireValue, isNotEmpty);
+    });
+  });
+
+  group('the categories staff chose', () {
+    Map<String, Object> category(int id, String name, int count) => {
+      'id': id,
+      'slug': '$id-group',
+      'name': name,
+      'type': 'imei',
+      'serviceCount': count,
+    };
+
+    setUp(() {
+      app.api.reply('GET', '/store/v1/categories', {
+        'categories': [category(1, 'Apple', 12), category(4, 'Carrier unlock', 3)],
+      });
+    });
+
+    Future<(List<int>, List<int>)> rows() async {
+      app
+        ..watch(topCategoriesProvider)
+        ..watch(categoriesChosenFirstProvider);
+      await pumpEventQueue();
+      final card = app.container.read(topCategoriesProvider).requireValue;
+      final menu = app.container.read(categoriesChosenFirstProvider).requireValue;
+      return ([for (final row in card) row.category.id], [for (final row in menu) row.category.id]);
+    }
+
+    test('make the card and come first in the menu', () async {
+      // The contract's example chooses category 4.
+      final (card, menu) = await rows();
+      expect(card, [4]);
+      expect(menu, [4, 1]);
+    });
+
+    test('fail with the categories', () async {
+      app = catalogApp()..api.problem('GET', '/store/v1/categories', 500, 'INTERNAL_ERROR');
+      app.watch(topCategoriesProvider);
+      await pumpEventQueue();
+      expect(app.container.read(topCategoriesProvider).error, isA<ApiFailure>());
+    });
+
+    test('are none while the settings cannot be read: the biggest ones show', () async {
+      final offline = TestApp()
+        ..api.problem('GET', '/store/v1/config', 500, 'INTERNAL_ERROR')
+        ..api.reply('GET', '/store/v1/categories', {
+          'categories': [category(4, 'Carrier unlock', 3), category(1, 'Apple', 12)],
+        });
+      app = offline;
+      final (card, menu) = await rows();
+      expect(card, [1, 4]);
+      expect(menu, [4, 1]);
     });
   });
 
