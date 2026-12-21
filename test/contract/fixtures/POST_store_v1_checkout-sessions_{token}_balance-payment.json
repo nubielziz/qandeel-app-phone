@@ -1,0 +1,806 @@
+{
+  "method": "POST",
+  "path": "/store/v1/checkout-sessions/{token}/balance-payment",
+  "summary": "Pay a checkout from the store balance",
+  "description": "Pays an open checkout from the signed-in retail account's store balance (USD) and creates the order **at once**, in one transaction: no gateway, no webhook, no polling. Besides the checkout token in the path, the request needs the account session cookie and its `X-CSRF-Token`: `401 UNAUTHORIZED` means \"sign in to pay from the balance\" (not an ended checkout). The checkout must belong to that account **and** have been opened while signed in (`balancePayable` on the checkout), else `403 FORBIDDEN`. The account must hold the retail rank when the payment is made (checked under the account's row lock), else `403 RANK_NOT_ALLOWED` and nothing is paid. A paid, expired or no-longer-sold checkout is `409 INVALID_TRANSITION`, an account that may not act `403 ACCOUNT_SUSPENDED`, missing consents `422` on `consent`, a balance below the gross `402 INSUFFICIENT_FUNDS`, a balance on hold `409 WALLET_FROZEN`, the store balance switched off `409 WALLET_DISABLED`. `Idempotency-Key` is required: a retry with the same key answers the same payment and order (header `idempotency-replayed: true`, the wallet as it is now); a key a `/pay` call already used on this checkout is `409 IDEMPOTENCY_KEY_REUSED`. The ledger posts Dr customer wallet / Cr customer funds / Cr VAT payable (VAT at spend, at the rate the checkout locked).",
+  "parameters": [
+    {
+      "name": "token",
+      "required": true,
+      "in": "path",
+      "description": "The checkout token.",
+      "schema": {
+        "type": "string",
+        "minLength": 16,
+        "maxLength": 128,
+        "description": "The checkout token."
+      }
+    },
+    {
+      "name": "idempotency-key",
+      "in": "header",
+      "description": "Required. A retry with the same key and the same body answers the same payment and page (also after it was captured: its status says so); another body with the key is `409 IDEMPOTENCY_KEY_REUSED`, a call still opening its page `409 IDEMPOTENCY_IN_PROGRESS`.",
+      "required": true,
+      "schema": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "pattern": "^[\\x21-\\x7e]+$",
+        "description": "Required. A retry with the same key and the same body answers the same payment and page (also after it was captured: its status says so); another body with the key is `409 IDEMPOTENCY_KEY_REUSED`, a call still opening its page `409 IDEMPOTENCY_IN_PROGRESS`."
+      }
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "201": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "payment": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-gsm-alias": "Id",
+                    "description": "Numeric record id.",
+                    "examples": [
+                      42
+                    ]
+                  },
+                  "reference": {
+                    "type": "string",
+                    "description": "`PAY-<id>`."
+                  },
+                  "status": {
+                    "type": "string",
+                    "description": "`captured`; a replay says what refunds made of it since (`refunded`, `partial_refund`)."
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "balance"
+                    ]
+                  },
+                  "currency": {
+                    "type": "string",
+                    "description": "The checkout's currency."
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "The gross in the checkout's currency, as the checkout showed it.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  },
+                  "amountUsd": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "The gross in USD: what left the store balance.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "reference",
+                  "status",
+                  "method",
+                  "currency",
+                  "amount",
+                  "amountUsd"
+                ],
+                "additionalProperties": false
+              },
+              "order": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-gsm-alias": "Id",
+                    "description": "Numeric record id.",
+                    "examples": [
+                      42
+                    ]
+                  },
+                  "trackingToken": {
+                    "type": "string",
+                    "description": "The public tracking token of the new order."
+                  }
+                },
+                "required": [
+                  "id",
+                  "trackingToken"
+                ],
+                "additionalProperties": false
+              },
+              "wallet": {
+                "type": "object",
+                "properties": {
+                  "balance": {
+                    "type": "string",
+                    "pattern": "^-?\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "The store balance after the payment (USD).",
+                    "examples": [
+                      "-12.4900"
+                    ]
+                  },
+                  "available": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "What can be spent now: `0.0000` while on hold or switched off.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  }
+                },
+                "required": [
+                  "balance",
+                  "available"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "payment",
+              "order",
+              "wallet"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "payment": {
+              "id": 9002,
+              "reference": "PAY-9002",
+              "status": "captured",
+              "method": "balance",
+              "currency": "GBP",
+              "amount": "3.8400",
+              "amountUsd": "4.8000"
+            },
+            "order": {
+              "id": 70012,
+              "trackingToken": "q8Zr2LwT5mKx9PvA"
+            },
+            "wallet": {
+              "balance": "45.2000",
+              "available": "45.2000"
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "UNAUTHORIZED: Authentication failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 401
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAUTHORIZED": {
+              "summary": "Authentication failed.",
+              "value": {
+                "type": "https://errors.gsm.example/unauthorized",
+                "title": "Authentication failed.",
+                "status": 401,
+                "code": "UNAUTHORIZED",
+                "detail": "Authentication failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "402": {
+      "description": "INSUFFICIENT_FUNDS: The wallet balance is too low for this order.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 402
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INSUFFICIENT_FUNDS"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "INSUFFICIENT_FUNDS": {
+              "summary": "The wallet balance is too low for this order.",
+              "value": {
+                "type": "https://errors.gsm.example/insufficient-funds",
+                "title": "The wallet balance is too low for this order.",
+                "status": 402,
+                "code": "INSUFFICIENT_FUNDS",
+                "detail": "The wallet balance is too low for this order.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "CSRF_FAILED: The security check for this request failed.\nFORBIDDEN: You do not have permission to do this.\nRANK_NOT_ALLOWED: This is not available for this account.\nACCOUNT_SUSPENDED: This account is suspended.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "CSRF_FAILED",
+                  "FORBIDDEN",
+                  "RANK_NOT_ALLOWED",
+                  "ACCOUNT_SUSPENDED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "CSRF_FAILED": {
+              "summary": "The security check for this request failed.",
+              "value": {
+                "type": "https://errors.gsm.example/csrf-failed",
+                "title": "The security check for this request failed.",
+                "status": 403,
+                "code": "CSRF_FAILED",
+                "detail": "The security check for this request failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "FORBIDDEN": {
+              "summary": "You do not have permission to do this.",
+              "value": {
+                "type": "https://errors.gsm.example/forbidden",
+                "title": "You do not have permission to do this.",
+                "status": 403,
+                "code": "FORBIDDEN",
+                "detail": "You do not have permission to do this.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "RANK_NOT_ALLOWED": {
+              "summary": "This is not available for this account.",
+              "value": {
+                "type": "https://errors.gsm.example/rank-not-allowed",
+                "title": "This is not available for this account.",
+                "status": 403,
+                "code": "RANK_NOT_ALLOWED",
+                "detail": "This is not available for this account.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "ACCOUNT_SUSPENDED": {
+              "summary": "This account is suspended.",
+              "value": {
+                "type": "https://errors.gsm.example/account-suspended",
+                "title": "This account is suspended.",
+                "status": 403,
+                "code": "ACCOUNT_SUSPENDED",
+                "detail": "This account is suspended.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "404": {
+      "description": "NOT_FOUND: The requested item was not found.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 404
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "NOT_FOUND"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "NOT_FOUND": {
+              "summary": "The requested item was not found.",
+              "value": {
+                "type": "https://errors.gsm.example/not-found",
+                "title": "The requested item was not found.",
+                "status": 404,
+                "code": "NOT_FOUND",
+                "detail": "The requested item was not found.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "409": {
+      "description": "INVALID_TRANSITION: This status change is not allowed.\nWALLET_FROZEN: This wallet is on hold.\nWALLET_DISABLED: The store balance is switched off.\nIDEMPOTENCY_KEY_REUSED: This idempotency key was already used with a different request.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 409
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INVALID_TRANSITION",
+                  "WALLET_FROZEN",
+                  "WALLET_DISABLED",
+                  "IDEMPOTENCY_KEY_REUSED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "INVALID_TRANSITION": {
+              "summary": "This status change is not allowed.",
+              "value": {
+                "type": "https://errors.gsm.example/invalid-transition",
+                "title": "This status change is not allowed.",
+                "status": 409,
+                "code": "INVALID_TRANSITION",
+                "detail": "This status change is not allowed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "WALLET_FROZEN": {
+              "summary": "This wallet is on hold.",
+              "value": {
+                "type": "https://errors.gsm.example/wallet-frozen",
+                "title": "This wallet is on hold.",
+                "status": 409,
+                "code": "WALLET_FROZEN",
+                "detail": "This wallet is on hold.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "WALLET_DISABLED": {
+              "summary": "The store balance is switched off.",
+              "value": {
+                "type": "https://errors.gsm.example/wallet-disabled",
+                "title": "The store balance is switched off.",
+                "status": 409,
+                "code": "WALLET_DISABLED",
+                "detail": "The store balance is switched off.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "IDEMPOTENCY_KEY_REUSED": {
+              "summary": "This idempotency key was already used with a different request.",
+              "value": {
+                "type": "https://errors.gsm.example/idempotency-key-reused",
+                "title": "This idempotency key was already used with a different request.",
+                "status": 409,
+                "code": "IDEMPOTENCY_KEY_REUSED",
+                "detail": "This idempotency key was already used with a different request.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

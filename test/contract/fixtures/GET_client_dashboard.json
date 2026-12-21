@@ -1,0 +1,657 @@
+{
+  "method": "GET",
+  "path": "/client/dashboard",
+  "summary": "My dashboard",
+  "description": "The signed-in merchant's wallet figures (`balance`, `reserved`, `creditLimit`, `available`), the number of its orders in each status, the number still open and its five latest orders. Only orders placed through the portal and the Dhru API count: an order the same account paid first in the shop is not part of the portal's figures. Never cached.",
+  "parameters": [],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "wallet": {
+                "type": "object",
+                "properties": {
+                  "balance": {
+                    "type": "string",
+                    "pattern": "^-?\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "The wallet balance; negative while credit is in use.",
+                    "examples": [
+                      "-12.4900"
+                    ]
+                  },
+                  "reserved": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "Held for open orders.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  },
+                  "creditLimit": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  },
+                  "available": {
+                    "type": "string",
+                    "pattern": "^-?\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "Spendable now: balance plus credit limit.",
+                    "examples": [
+                      "-12.4900"
+                    ]
+                  }
+                },
+                "required": [
+                  "balance",
+                  "reserved",
+                  "creditLimit",
+                  "available"
+                ],
+                "additionalProperties": false
+              },
+              "counts": {
+                "type": "object",
+                "properties": {
+                  "pending": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "processing": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "completed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "rejected": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "pending",
+                  "processing",
+                  "completed",
+                  "rejected"
+                ],
+                "additionalProperties": false
+              },
+              "openOrders": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "`pending` plus `processing`."
+              },
+              "latestOrders": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "x-gsm-alias": "Id",
+                      "description": "The order id, also the Dhru REFERENCEID.",
+                      "examples": [
+                        42
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "processing",
+                        "completed",
+                        "rejected"
+                      ]
+                    },
+                    "imei": {
+                      "type": "string",
+                      "description": "The order's main input; `''` when it has none."
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "inputs": {
+                      "x-gsm-alias": "JsonObject",
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "Free-form JSON object."
+                    },
+                    "unitPrice": {
+                      "type": "string",
+                      "pattern": "^\\d{1,14}\\.\\d{4}$",
+                      "x-gsm-alias": "Money",
+                      "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                      "examples": [
+                        "12.4900"
+                      ]
+                    },
+                    "totalPrice": {
+                      "type": "string",
+                      "pattern": "^\\d{1,14}\\.\\d{4}$",
+                      "x-gsm-alias": "Money",
+                      "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                      "examples": [
+                        "12.4900"
+                      ]
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "`USD`."
+                    },
+                    "service": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "x-gsm-alias": "Id",
+                          "description": "Numeric record id.",
+                          "examples": [
+                            42
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "imei",
+                            "server",
+                            "remote",
+                            "file",
+                            "rent"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "dhru",
+                        "v1",
+                        "portal",
+                        "store",
+                        "admin"
+                      ]
+                    },
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "comment": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "fileId": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "x-gsm-alias": "Id",
+                              "description": "Numeric record id.",
+                              "examples": [
+                                42
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The result file: `GET /admin/files/:id` (staff) or `GET /client/files/:id` (merchant)."
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "comment",
+                        "fileId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "verificationStatus": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "requested",
+                            "accepted",
+                            "refunded"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "inputFileId": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "x-gsm-alias": "Id",
+                          "description": "Numeric record id.",
+                          "examples": [
+                            42
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "canCancel": {
+                      "type": "boolean",
+                      "description": "`POST /client/orders/:id/cancel` would be accepted now."
+                    },
+                    "cancelUntil": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-gsm-alias": "IsoDateTime",
+                          "description": "ISO 8601 UTC time with milliseconds.",
+                          "examples": [
+                            "2026-03-01T09:30:00.000Z"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Until when the order waits before it is sent, so it can still be cancelled (decision 075): an order placed on the website for a service that allows cancellation is sent 2 minutes after it was placed. Set only while `canCancel` is true and the order is inside that window; `null` otherwise (a cancellable manual or held order has no deadline)."
+                    },
+                    "cancelBlocked": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "closed",
+                            "not_allowed",
+                            "already_sent",
+                            "in_progress"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the order cannot be cancelled now, `null` exactly when `canCancel` is true. The first that applies: `closed` (completed or rejected), `not_allowed` (the service does not allow cancellation), `already_sent` (sent to a supplier, or claimed for a send, at least once: the cancel would be `409 ALREADY_SENT`), `in_progress` (anything else: staff are working on it)."
+                    },
+                    "canVerify": {
+                      "type": "boolean",
+                      "description": "`POST /client/orders/:id/verify` would be accepted now."
+                    },
+                    "verifyUntil": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-gsm-alias": "IsoDateTime",
+                          "description": "ISO 8601 UTC time with milliseconds.",
+                          "examples": [
+                            "2026-03-01T09:30:00.000Z"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Until when a verification can be asked for: `completedAt` plus the service's `verify_window_h` hours. Set only while `canVerify` is true, `null` otherwise."
+                    },
+                    "verifyBlocked": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "already_requested",
+                            "not_allowed",
+                            "not_completed",
+                            "window_passed"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why a verification cannot be asked for now, `null` exactly when `canVerify` is true. The first that applies: `already_requested` (asked once already), `not_allowed` (the service does not allow verification), `not_completed` (the order is not completed), `window_passed` (the window has passed, or the service has a window of 0 hours)."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-gsm-alias": "IsoDateTime",
+                      "description": "ISO 8601 UTC time with milliseconds.",
+                      "examples": [
+                        "2026-03-01T09:30:00.000Z"
+                      ]
+                    },
+                    "completedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-gsm-alias": "IsoDateTime",
+                          "description": "ISO 8601 UTC time with milliseconds.",
+                          "examples": [
+                            "2026-03-01T09:30:00.000Z"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "imei",
+                    "quantity",
+                    "inputs",
+                    "unitPrice",
+                    "totalPrice",
+                    "currency",
+                    "service",
+                    "source",
+                    "result",
+                    "verificationStatus",
+                    "inputFileId",
+                    "canCancel",
+                    "cancelUntil",
+                    "cancelBlocked",
+                    "canVerify",
+                    "verifyUntil",
+                    "verifyBlocked",
+                    "createdAt",
+                    "completedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "wallet",
+              "counts",
+              "openOrders",
+              "latestOrders"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "wallet": {
+              "balance": "1209.7500",
+              "reserved": "71.2300",
+              "creditLimit": "2000.0000",
+              "available": "3209.7500"
+            },
+            "counts": {
+              "pending": 2,
+              "processing": 1,
+              "completed": 48,
+              "rejected": 3
+            },
+            "openOrders": 3,
+            "latestOrders": [
+              {
+                "id": 48101,
+                "status": "completed",
+                "imei": "352905112490861",
+                "quantity": 1,
+                "inputs": {},
+                "unitPrice": "16.2600",
+                "totalPrice": "16.2600",
+                "currency": "USD",
+                "service": {
+                  "id": 5,
+                  "name": "AT&T USA Premier Unlock",
+                  "type": "imei"
+                },
+                "source": "portal",
+                "result": {
+                  "code": "Unlocked: code 8842 1113",
+                  "comment": null,
+                  "fileId": null
+                },
+                "verificationStatus": null,
+                "inputFileId": null,
+                "canCancel": false,
+                "cancelUntil": null,
+                "cancelBlocked": "closed",
+                "canVerify": false,
+                "verifyUntil": null,
+                "verifyBlocked": "not_allowed",
+                "createdAt": "2026-10-02T06:23:25.000Z",
+                "completedAt": "2026-10-02T07:01:10.000Z"
+              }
+            ]
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "UNAUTHORIZED: Authentication failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 401
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAUTHORIZED": {
+              "summary": "Authentication failed.",
+              "value": {
+                "type": "https://errors.gsm.example/unauthorized",
+                "title": "Authentication failed.",
+                "status": 401,
+                "code": "UNAUTHORIZED",
+                "detail": "Authentication failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "RANK_NOT_ALLOWED: This is not available for this account.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "RANK_NOT_ALLOWED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "RANK_NOT_ALLOWED": {
+              "summary": "This is not available for this account.",
+              "value": {
+                "type": "https://errors.gsm.example/rank-not-allowed",
+                "title": "This is not available for this account.",
+                "status": 403,
+                "code": "RANK_NOT_ALLOWED",
+                "detail": "This is not available for this account.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

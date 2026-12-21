@@ -1,0 +1,10 @@
+targets:
+  $default:
+    builders:
+      json_serializable:
+        generate_for: ["lib/features/**/data/**.dart"]
+        options:
+          create_to_json: false
+          explicit_to_json: true
+      freezed:
+        generate_for: ["lib/**.dart"]

@@ -1,0 +1,237 @@
+{
+  "method": "POST",
+  "path": "/store/v1/help/{slug}/vote",
+  "summary": "Vote on a help article",
+  "description": "Counts one \"helpful\" (`true`) or \"not helpful\" (`false`) vote on a published article, found by the id that starts the slug (as `GET /store/v1/help/:slug`). One vote per visitor address and article per day counts; a repeat is accepted and ignored with the same `204`, so the answer never tells whether it counted. Voting does not change the article's `updatedAt`. An unknown or unpublished article is `404`; so is every article while staff keep the Help Center off (decision 088).",
+  "parameters": [
+    {
+      "name": "slug",
+      "required": true,
+      "in": "path",
+      "schema": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    }
+  ],
+  "requestBody": {
+    "required": true,
+    "content": {
+      "application/json": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "helpful": {
+              "type": "boolean",
+              "description": "`true` for \"yes, it helped\", `false` for \"no\"."
+            }
+          },
+          "required": [
+            "helpful"
+          ]
+        },
+        "examples": {
+          "example": {
+            "value": {
+              "helpful": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "responses": {
+    "204": {
+      "description": "Done. No body.",
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "404": {
+      "description": "NOT_FOUND: The requested item was not found.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 404
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "NOT_FOUND"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "NOT_FOUND": {
+              "summary": "The requested item was not found.",
+              "value": {
+                "type": "https://errors.gsm.example/not-found",
+                "title": "The requested item was not found.",
+                "status": 404,
+                "code": "NOT_FOUND",
+                "detail": "The requested item was not found.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

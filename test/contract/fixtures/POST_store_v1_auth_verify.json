@@ -1,0 +1,773 @@
+{
+  "method": "POST",
+  "path": "/store/v1/auth/verify",
+  "summary": "Exchange a sign-in link for a session",
+  "description": "Spends the link (single use), marks the email verified on first use, turns a guest of that email into an account holder and opens a session: the cookies and the `X-CSRF-Token` header come with the answer, which is the account (`AccountMe`) plus `requestedHere`, `maskedEmail`, `next`, `claimedOrders`, `claimSkipped` and, for a link of a sign-up, `passwordSet` and `pendingDetails`. A link mailed by `POST /store/v1/auth/sign-up` (decision 079) that makes the account applies its form (name, country, phone and password) only when it is opened in the browser that sent the form (`passwordSet: true`); opened elsewhere it applies nothing and answers `passwordSet: false` with the details as typed (`pendingDetails`, never the password) for `POST /store/v1/auth/sign-up/finish`. Every waiting form of the address is deleted whatever happens, and an address that already had an account keeps what it has (a plain sign-in: neither key). `next` is `totp` when the account has two-step sign-in on (the session is then a `pending_totp` one, finished by `POST /client/auth/2fa`) and `done` otherwise. `claimGuestOrders: true` asks to move the orders and records of the guest row of the same email onto the account (the mailbox is proven by this link, only the retail rank is offered it): `claimedOrders` says how many moved, and `claimSkipped: busy` says the claim gave up because another request holds one of the rows (the sign-in itself still succeeded; ask for a new link later). In the browser that asked for the link (the cookie of `POST /store/v1/auth/magic-link`) it signs in as before (`requestedHere` true). Anywhere else, while the browser holds a live session of another account, it is `409 CONFLICT` (sign out first): that session stays and the link is not spent; in a browser without such a session it signs in with `requestedHere` false, and the shop shows whose account was opened. A link that is unknown, used, expired or replaced, or belongs to an account that may not act, or whose email gained a login account since the mail was sent, is `410 TOKEN_INVALID`; so is a link of a merchant rank, and so is a verification link: that one is answered by `POST /client/auth/verify-email`, which never opens a session (decision 052). Accepted only with an `Origin` header that is one of the shop’s origins, like the public `/client` sign-in routes (`403 CSRF_FAILED` otherwise).",
+  "parameters": [],
+  "requestBody": {
+    "required": true,
+    "content": {
+      "application/json": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "token": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "claimGuestOrders": {
+              "description": "Move the orders of the guest row of this email onto the account (offered after the mailbox was proven); default false.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "token"
+          ]
+        },
+        "examples": {
+          "example": {
+            "value": {
+              "token": "k3Jx9Qd7mT2vN8bR5yHc1WzA4uLsE6oPgF0iVtXnDqM",
+              "claimGuestOrders": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "x-gsm-alias": "Id",
+                "description": "Numeric record id.",
+                "examples": [
+                  42
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "suspended",
+                  "blocked",
+                  "anonymized"
+                ]
+              },
+              "rank": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-gsm-alias": "Id",
+                    "description": "Numeric record id.",
+                    "examples": [
+                      42
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "retail",
+                      "merchant"
+                    ]
+                  },
+                  "discountPercent": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^-?\\d+(\\.\\d+)?$",
+                    "x-gsm-alias": "Decimal",
+                    "description": "Exact decimal number as a string.",
+                    "examples": [
+                      "19.0000"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "kind",
+                  "discountPercent"
+                ],
+                "additionalProperties": false
+              },
+              "hasPassword": {
+                "type": "boolean",
+                "description": "True once the account has a password; false for an account that signs in by link."
+              },
+              "mustChangePassword": {
+                "type": "boolean"
+              },
+              "twofaEnabled": {
+                "type": "boolean"
+              },
+              "currency": {
+                "description": "The ISO code of the currency prices are shown in; null when none is chosen.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "marketingOptIn": {
+                "type": "boolean"
+              },
+              "company": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string",
+                "description": "The Dhru username of a merchant rank; empty for a retail account."
+              },
+              "phone": {
+                "type": "string"
+              },
+              "country": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "taxId": {
+                "type": "string"
+              },
+              "emailVerifiedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-gsm-alias": "IsoDateTime",
+                    "description": "ISO 8601 UTC time with milliseconds.",
+                    "examples": [
+                      "2026-03-01T09:30:00.000Z"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "x-gsm-alias": "IsoDateTime",
+                "description": "ISO 8601 UTC time with milliseconds.",
+                "examples": [
+                  "2026-03-01T09:30:00.000Z"
+                ]
+              },
+              "requestedHere": {
+                "type": "boolean",
+                "description": "True when this browser asked for the link (it carries the cookie of `POST /store/v1/auth/magic-link`); false for a link asked for in another browser or sent by the shop: the shop then shows whose account was opened (`maskedEmail`)."
+              },
+              "maskedEmail": {
+                "type": "string",
+                "description": "The address of the account the link opened, masked (`da•••@example.com`)."
+              },
+              "next": {
+                "type": "string",
+                "enum": [
+                  "totp",
+                  "done"
+                ],
+                "description": "`totp` when two-step sign-in still wants a code (a `pending_totp` session: finish with `POST /client/auth/2fa`), `done` otherwise."
+              },
+              "claimedOrders": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "How many guest orders (and their records) moved onto the account; 0 when the box was not ticked or nothing matched."
+              },
+              "claimSkipped": {
+                "description": "`busy` when the claim gave up because another request holds a row it needs: the sign-in still succeeded, ask for a new link later.",
+                "type": "string",
+                "const": "busy"
+              },
+              "passwordSet": {
+                "description": "Only for a link mailed by `POST /store/v1/auth/sign-up` that made the account (decision 079): true when the form was applied (the name, country, phone and password), which happens when the link is opened in the browser that sent the form; false when it was opened in another browser: the account exists and is signed in, but nothing of the form was applied (no name, country, phone or password), and `pendingDetails` shows what was typed so the person can confirm or correct it with `POST /store/v1/auth/sign-up/finish`. Absent for every other link, and for a sign-up link of an address that already had an account (then it was a plain sign-in and nothing was applied).",
+                "type": "boolean"
+              },
+              "pendingDetails": {
+                "description": "Only with `passwordSet: false`: the details of the sign-up form as typed (never the password), shown only to the person who proved the mailbox. Nothing of them was applied; send them back, corrected if need be, with a password to `POST /store/v1/auth/sign-up/finish`.",
+                "type": "object",
+                "properties": {
+                  "firstName": {
+                    "type": "string"
+                  },
+                  "lastName": {
+                    "type": "string"
+                  },
+                  "country": {
+                    "type": "string",
+                    "description": "ISO 3166 alpha-2, upper case."
+                  },
+                  "phone": {
+                    "type": "string",
+                    "description": "The cleaned form: an optional leading `+` and 7 to 15 digits."
+                  }
+                },
+                "required": [
+                  "firstName",
+                  "lastName",
+                  "country",
+                  "phone"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "email",
+              "status",
+              "rank",
+              "hasPassword",
+              "mustChangePassword",
+              "twofaEnabled",
+              "currency",
+              "marketingOptIn",
+              "company",
+              "username",
+              "phone",
+              "country",
+              "address",
+              "taxId",
+              "emailVerifiedAt",
+              "createdAt",
+              "requestedHere",
+              "maskedEmail",
+              "next",
+              "claimedOrders"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "id": 114,
+            "name": "Daniel Whitmore",
+            "email": "daniel.whitmore@example.com",
+            "status": "active",
+            "rank": {
+              "id": 4,
+              "name": "Storefront retail",
+              "kind": "retail",
+              "discountPercent": "0.0000"
+            },
+            "hasPassword": true,
+            "mustChangePassword": false,
+            "twofaEnabled": false,
+            "currency": "GBP",
+            "marketingOptIn": true,
+            "company": "",
+            "username": "",
+            "phone": "",
+            "country": "GB",
+            "address": "",
+            "taxId": "",
+            "emailVerifiedAt": "2026-10-12T09:30:00.000Z",
+            "createdAt": "2026-10-12T09:30:00.000Z",
+            "requestedHere": true,
+            "maskedEmail": "da•••@example.com",
+            "next": "done",
+            "claimedOrders": 2
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "IP_NOT_ALLOWED: Access from this network address is not allowed.\nCSRF_FAILED: The security check for this request failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "IP_NOT_ALLOWED",
+                  "CSRF_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "IP_NOT_ALLOWED": {
+              "summary": "Access from this network address is not allowed.",
+              "value": {
+                "type": "https://errors.gsm.example/ip-not-allowed",
+                "title": "Access from this network address is not allowed.",
+                "status": 403,
+                "code": "IP_NOT_ALLOWED",
+                "detail": "Access from this network address is not allowed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "CSRF_FAILED": {
+              "summary": "The security check for this request failed.",
+              "value": {
+                "type": "https://errors.gsm.example/csrf-failed",
+                "title": "The security check for this request failed.",
+                "status": 403,
+                "code": "CSRF_FAILED",
+                "detail": "The security check for this request failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "409": {
+      "description": "CONFLICT: The request conflicts with the current state.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 409
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "CONFLICT"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "CONFLICT": {
+              "summary": "The request conflicts with the current state.",
+              "value": {
+                "type": "https://errors.gsm.example/conflict",
+                "title": "The request conflicts with the current state.",
+                "status": 409,
+                "code": "CONFLICT",
+                "detail": "The request conflicts with the current state.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "410": {
+      "description": "TOKEN_INVALID: This link is invalid or has expired.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 410
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "TOKEN_INVALID"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "TOKEN_INVALID": {
+              "summary": "This link is invalid or has expired.",
+              "value": {
+                "type": "https://errors.gsm.example/token-invalid",
+                "title": "This link is invalid or has expired.",
+                "status": 410,
+                "code": "TOKEN_INVALID",
+                "detail": "This link is invalid or has expired.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "429": {
+      "description": "RATE_LIMITED: You are sending requests too quickly.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 429
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "RATE_LIMITED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "RATE_LIMITED": {
+              "summary": "You are sending requests too quickly.",
+              "value": {
+                "type": "https://errors.gsm.example/rate-limited",
+                "title": "You are sending requests too quickly.",
+                "status": 429,
+                "code": "RATE_LIMITED",
+                "detail": "You are sending requests too quickly.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        "retry-after": {
+          "description": "Seconds to wait before the next request.",
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

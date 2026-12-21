@@ -1,0 +1,535 @@
+{
+  "method": "GET",
+  "path": "/client/tickets",
+  "summary": "My support tickets",
+  "description": "The signed-in merchant’s own tickets, newest activity first (`updatedAt` descending); sort by `updatedAt` or `createdAt`; filter by `status` (repeat the key for IN; `pending` means the team waits for the merchant); at most 50 a page; there is no search. A merchant's ticket has no link token: the rows carry the `id` the other routes take. A row is `hasUnread` while support wrote a message the portal has not marked as seen (`POST /client/tickets/:id/read`). A merchant waiting for approval may call it (B153). Never cached.",
+  "parameters": [
+    {
+      "name": "_start",
+      "required": false,
+      "in": "query",
+      "description": "First row to return (0-based, inclusive). Default 0.",
+      "schema": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000000
+      }
+    },
+    {
+      "name": "_end",
+      "required": false,
+      "in": "query",
+      "description": "Row after the last one to return (exclusive). Default _start + 25; a page holds at most 50 rows.",
+      "schema": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    {
+      "name": "_sort",
+      "required": false,
+      "in": "query",
+      "description": "Comma-separated sort fields. Allowed: updatedAt, createdAt. Default: updatedAt desc.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "_order",
+      "required": false,
+      "in": "query",
+      "description": "Comma-separated directions (asc or desc), one per sort field in the same order.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "status",
+      "required": false,
+      "in": "query",
+      "description": "Keep rows where status equals (repeat the key for IN) the value.",
+      "schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "new",
+            "open",
+            "pending",
+            "resolved"
+          ]
+        }
+      },
+      "style": "form",
+      "explode": true
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "string",
+                  "description": "The ticket number to quote, 'T-1042' style."
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string",
+                  "enum": [
+                    "refund",
+                    "delay",
+                    "failed_unlock",
+                    "billing",
+                    "wrong_imei",
+                    "howto",
+                    "presale",
+                    "other"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "new",
+                    "open",
+                    "pending",
+                    "resolved"
+                  ],
+                  "description": "`pending` means the team waits for the customer."
+                },
+                "orderId": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "x-gsm-alias": "Id",
+                      "description": "Numeric record id.",
+                      "examples": [
+                        42
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The order the ticket is about, when it has one."
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "x-gsm-alias": "IsoDateTime",
+                  "description": "ISO 8601 UTC time with milliseconds.",
+                  "examples": [
+                    "2026-03-01T09:30:00.000Z"
+                  ]
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "x-gsm-alias": "IsoDateTime",
+                  "description": "ISO 8601 UTC time with milliseconds.",
+                  "examples": [
+                    "2026-03-01T09:30:00.000Z"
+                  ]
+                },
+                "lastMessageAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-gsm-alias": "IsoDateTime",
+                      "description": "ISO 8601 UTC time with milliseconds.",
+                      "examples": [
+                        "2026-03-01T09:30:00.000Z"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "When the newest message of the conversation was written, or null."
+                },
+                "lastMessageFrom": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "you",
+                        "support"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Who wrote it: `you` or `support`; null for a ticket without a message. Notes never count."
+                },
+                "hasUnread": {
+                  "type": "boolean",
+                  "description": "True while support wrote a message the page has not marked as seen yet."
+                },
+                "id": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "x-gsm-alias": "Id",
+                  "description": "What the ticket routes of the portal take.",
+                  "examples": [
+                    42
+                  ]
+                }
+              },
+              "required": [
+                "number",
+                "subject",
+                "category",
+                "status",
+                "orderId",
+                "createdAt",
+                "updatedAt",
+                "lastMessageAt",
+                "lastMessageFrom",
+                "hasUnread",
+                "id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "example": [
+            {
+              "id": 1043,
+              "number": "T-1043",
+              "subject": "Invoice question",
+              "category": "billing",
+              "status": "pending",
+              "orderId": null,
+              "createdAt": "2026-11-08T09:30:00.000Z",
+              "updatedAt": "2026-11-08T10:12:00.000Z",
+              "lastMessageAt": "2026-11-08T10:12:00.000Z",
+              "lastMessageFrom": "support",
+              "hasUnread": true
+            }
+          ]
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        "x-total-count": {
+          "description": "Rows that match the filters, before the range is applied.",
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "UNAUTHORIZED: Authentication failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 401
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAUTHORIZED": {
+              "summary": "Authentication failed.",
+              "value": {
+                "type": "https://errors.gsm.example/unauthorized",
+                "title": "Authentication failed.",
+                "status": 401,
+                "code": "UNAUTHORIZED",
+                "detail": "Authentication failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "ACCOUNT_SUSPENDED: This account is suspended.\nIP_NOT_ALLOWED: Access from this network address is not allowed.\nRANK_NOT_ALLOWED: This is not available for this account.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "ACCOUNT_SUSPENDED",
+                  "IP_NOT_ALLOWED",
+                  "RANK_NOT_ALLOWED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "ACCOUNT_SUSPENDED": {
+              "summary": "This account is suspended.",
+              "value": {
+                "type": "https://errors.gsm.example/account-suspended",
+                "title": "This account is suspended.",
+                "status": 403,
+                "code": "ACCOUNT_SUSPENDED",
+                "detail": "This account is suspended.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "IP_NOT_ALLOWED": {
+              "summary": "Access from this network address is not allowed.",
+              "value": {
+                "type": "https://errors.gsm.example/ip-not-allowed",
+                "title": "Access from this network address is not allowed.",
+                "status": 403,
+                "code": "IP_NOT_ALLOWED",
+                "detail": "Access from this network address is not allowed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "RANK_NOT_ALLOWED": {
+              "summary": "This is not available for this account.",
+              "value": {
+                "type": "https://errors.gsm.example/rank-not-allowed",
+                "title": "This is not available for this account.",
+                "status": 403,
+                "code": "RANK_NOT_ALLOWED",
+                "detail": "This is not available for this account.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

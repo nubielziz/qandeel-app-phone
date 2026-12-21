@@ -1,0 +1,222 @@
+{
+  "method": "GET",
+  "path": "/store/v1/media/{name}",
+  "summary": "Download a service picture",
+  "description": "The picture of a storefront service, as the `imageUrl` of a service card names it (`/store/v1/media/<sha256>.<jpg|png|webp>`). The name is the SHA-256 of the bytes, so the answer never changes: `Cache-Control: public, max-age=31536000, immutable`, `ETag` the SHA-256, `Content-Type` the real type of the picture (`image/jpeg`, `image/png` or `image/webp`), `Content-Disposition: inline` and `Cross-Origin-Resource-Policy: cross-origin` (the site may show it from another origin). The picture was checked and cleaned when it was uploaded (no metadata). A name of another form, or one that names no picture, is `404`. Public, no Turnstile; limited per address by its own budget (1200 a minute), apart from the API budget.",
+  "parameters": [
+    {
+      "name": "name",
+      "required": true,
+      "in": "path",
+      "description": "`<sha256>.<jpg|png|webp>`.",
+      "schema": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "`<sha256>.<jpg|png|webp>`."
+      }
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "image/*": {
+          "schema": {
+            "type": "string",
+            "format": "binary"
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "404": {
+      "description": "NOT_FOUND: The requested item was not found.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 404
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "NOT_FOUND"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "NOT_FOUND": {
+              "summary": "The requested item was not found.",
+              "value": {
+                "type": "https://errors.gsm.example/not-found",
+                "title": "The requested item was not found.",
+                "status": 404,
+                "code": "NOT_FOUND",
+                "detail": "The requested item was not found.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "503": {
+      "description": "UNAVAILABLE: The service is temporarily unavailable.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 503
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAVAILABLE"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAVAILABLE": {
+              "summary": "The service is temporarily unavailable.",
+              "value": {
+                "type": "https://errors.gsm.example/unavailable",
+                "title": "The service is temporarily unavailable.",
+                "status": 503,
+                "code": "UNAVAILABLE",
+                "detail": "The service is temporarily unavailable.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

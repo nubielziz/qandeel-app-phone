@@ -1,0 +1,522 @@
+{
+  "method": "GET",
+  "path": "/store/v1/config",
+  "summary": "Storefront configuration",
+  "description": "What the storefront needs to start: the currencies on offer with their exchange rate (the markup included), the tax windows in force today (a country without one has no tax), the payment methods that are on, the policy switches (`guestCheckout`, `withdrawalWaiver`), the current version of each legal document, and the shop settings of decision 088: `helpCenter` (off: hide the Help Center, its routes answer nothing), `serviceTypes` (the service types on show, in the order of the type list: all of them unless staff hid some; the catalog and search reads never show a hidden type) and `contact` (the Telegram link, email, phone and Facebook page of the footer, each `null` when staff left it empty). Decision 097 adds the layout staff set: `nav` (the items of the menu row in order; `null` when staff set none and the shop draws its own row; an item of a hidden service type, and the Help Center item while the Help Center is off, are left out, so a list may be `[]`) and `topCategories` (the rows of the Top Categories card in order, each a group with an optional name and label; `[]`: automatic). Public; answers may be cached by the browser for 30 seconds. A currency whose rate is older than `fx.max_rate_age_hours` (default 48), or held by a refresh, is not on offer (decision 049).",
+  "parameters": [],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "baseCurrency": {
+                "type": "string"
+              },
+              "currencies": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "decimals": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4
+                    },
+                    "fxRate": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "pattern": "^-?\\d+(\\.\\d+)?$",
+                      "x-gsm-alias": "Decimal",
+                      "description": "Units per 1 USD with the markup, 8 decimals.",
+                      "examples": [
+                        "19.0000"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "name",
+                    "decimals",
+                    "fxRate"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "taxRates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "country": {
+                      "type": "string"
+                    },
+                    "region": {
+                      "type": "string",
+                      "description": "Empty for the whole country."
+                    },
+                    "ratePercent": {
+                      "type": "string",
+                      "maxLength": 40,
+                      "pattern": "^-?\\d+(\\.\\d+)?$",
+                      "x-gsm-alias": "Decimal",
+                      "description": "Exact decimal number as a string.",
+                      "examples": [
+                        "19.0000"
+                      ]
+                    },
+                    "taxType": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "country",
+                    "region",
+                    "ratePercent",
+                    "taxType",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "paymentMethods": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "supports3ds": {
+                      "type": "boolean"
+                    },
+                    "preset": {
+                      "description": "The key of the ready-made method it was made from; null for a custom method (feature 32).",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "logoUrl": {
+                      "description": "The public path of the logo staff uploaded; null when none, then show the bundled logo of `preset` (feature 32).",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "name",
+                    "supports3ds",
+                    "preset",
+                    "logoUrl"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "policies": {
+                "type": "object",
+                "properties": {
+                  "guestCheckout": {
+                    "type": "boolean"
+                  },
+                  "withdrawalWaiver": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "guestCheckout",
+                  "withdrawalWaiver"
+                ],
+                "additionalProperties": false
+              },
+              "legalDocuments": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "terms",
+                        "privacy",
+                        "refund",
+                        "cookies"
+                      ]
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "effectiveFrom": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-gsm-alias": "IsoDateTime",
+                          "description": "ISO 8601 UTC time with milliseconds.",
+                          "examples": [
+                            "2026-03-01T09:30:00.000Z"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "version",
+                    "effectiveFrom"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "helpCenter": {
+                "type": "boolean",
+                "description": "Off: hide the Help Center (its public routes answer `[]` and `404`)."
+              },
+              "serviceTypes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "imei",
+                    "server",
+                    "remote",
+                    "file",
+                    "rent"
+                  ]
+                },
+                "description": "The service types on show, in the order of the type list (all of them when staff hid none)."
+              },
+              "contact": {
+                "type": "object",
+                "properties": {
+                  "telegram": {
+                    "description": "An `https` link to `t.me` or `telegram.me`.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phone": {
+                    "description": "As staff typed it: an optional `+`, digits, single spaces or hyphens.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "facebook": {
+                    "description": "An `https` link to a Facebook page.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "telegram",
+                  "email",
+                  "phone",
+                  "facebook"
+                ],
+                "additionalProperties": false,
+                "description": "The contact details of the footer; `null` when staff left one empty."
+              },
+              "nav": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "type",
+                            "orders",
+                            "help",
+                            "support",
+                            "link"
+                          ],
+                          "description": "`type`: the link of one service type. `orders`: \"My orders\". `help`: \"Help center\". `support`: \"Support\" (the shop keeps it at the far end of the row). `link`: any other link."
+                        },
+                        "serviceType": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "imei",
+                                "server",
+                                "remote",
+                                "file",
+                                "rent"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "A service type exactly when `kind` is `type`."
+                        },
+                        "text": {
+                          "description": "The words of the item, at most 24 characters. A `link` always has them; on another kind `null` means the shop's own words.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "href": {
+                          "description": "Where a `link` leads: a path on the site or an `https` address; `null` on every other kind.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "label": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "text": {
+                                  "type": "string",
+                                  "description": "The word, 1 to 16 characters, as staff typed it."
+                                },
+                                "color": {
+                                  "type": "string",
+                                  "description": "The background colour, `#` and six hex digits in lower case. The shop writes the text in black or white, whichever reads better."
+                                }
+                              },
+                              "required": [
+                                "text",
+                                "color"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The label drawn above the item; `null` for none."
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "serviceType",
+                        "text",
+                        "href",
+                        "label"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The items of the shop's menu row, in order; `null`: staff set none, the shop draws its own row. Items the shop must not show (a hidden service type, the Help Center while it is off) are left out."
+              },
+              "topCategories": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "categoryId": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "x-gsm-alias": "Id",
+                      "description": "A group. A group that was deleted, or that holds no service the shop can sell, is skipped by the shop.",
+                      "examples": [
+                        42
+                      ]
+                    },
+                    "title": {
+                      "description": "The name the row shows, at most 40 characters; `null`: the group's own name.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "label": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "description": "The word, 1 to 16 characters, as staff typed it."
+                            },
+                            "color": {
+                              "type": "string",
+                              "description": "The background colour, `#` and six hex digits in lower case. The shop writes the text in black or white, whichever reads better."
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "color"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The label drawn beside the name; `null` for none."
+                    }
+                  },
+                  "required": [
+                    "categoryId",
+                    "title",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The rows of the Top Categories card of the home page, in order; `[]`: automatic."
+              }
+            },
+            "required": [
+              "baseCurrency",
+              "currencies",
+              "taxRates",
+              "paymentMethods",
+              "policies",
+              "legalDocuments",
+              "helpCenter",
+              "serviceTypes",
+              "contact",
+              "nav",
+              "topCategories"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "baseCurrency": "USD",
+            "currencies": [
+              {
+                "code": "USD",
+                "name": "US dollar",
+                "decimals": 2,
+                "fxRate": "1.00000000"
+              },
+              {
+                "code": "GBP",
+                "name": "British pound",
+                "decimals": 2,
+                "fxRate": "0.80185000"
+              }
+            ],
+            "taxRates": [
+              {
+                "country": "GB",
+                "region": "",
+                "ratePercent": "20.0000",
+                "taxType": "vat",
+                "label": "UK VAT"
+              }
+            ],
+            "paymentMethods": [
+              {
+                "code": "card",
+                "name": "Card gateway",
+                "supports3ds": true,
+                "preset": null,
+                "logoUrl": null
+              }
+            ],
+            "policies": {
+              "guestCheckout": true,
+              "withdrawalWaiver": true
+            },
+            "legalDocuments": [
+              {
+                "type": "terms",
+                "version": "3.2",
+                "effectiveFrom": "2025-11-22T12:00:00.000Z"
+              }
+            ],
+            "helpCenter": true,
+            "serviceTypes": [
+              "imei",
+              "server",
+              "remote"
+            ],
+            "contact": {
+              "telegram": "https://t.me/example_shop",
+              "email": "support@example.com",
+              "phone": "+44 20 7946 0000",
+              "facebook": null
+            },
+            "nav": [
+              {
+                "kind": "type",
+                "serviceType": "imei",
+                "text": null,
+                "href": null,
+                "label": {
+                  "text": "HOT",
+                  "color": "#e11d48"
+                }
+              },
+              {
+                "kind": "link",
+                "serviceType": null,
+                "text": "Offers",
+                "href": "/offers",
+                "label": null
+              },
+              {
+                "kind": "support",
+                "serviceType": null,
+                "text": null,
+                "href": null,
+                "label": null
+              }
+            ],
+            "topCategories": [
+              {
+                "categoryId": 4,
+                "title": null,
+                "label": {
+                  "text": "NEW",
+                  "color": "#16a34a"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

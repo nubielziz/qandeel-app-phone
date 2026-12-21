@@ -1,0 +1,443 @@
+{
+  "method": "POST",
+  "path": "/client/telegram/link",
+  "summary": "Start linking my Telegram chat",
+  "description": "Makes a one-time code (ten minutes, one use) and answers the link that carries it to the Telegram user bot. A new code replaces the account's earlier unused ones; ten codes an hour at most. Linking again replaces the account's old chat, and linking a chat that belonged to another account moves it here. `503 UNAVAILABLE` when the backend has no bot username configured. Every rank may call it.",
+  "parameters": [],
+  "requestBody": null,
+  "responses": {
+    "201": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "`https://t.me/<bot username>?start=<code>`: opening it in Telegram sends the code to the bot, which links the chat."
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "x-gsm-alias": "IsoDateTime",
+                "description": "When the code stops working: ten minutes after the request.",
+                "examples": [
+                  "2026-03-01T09:30:00.000Z"
+                ]
+              }
+            },
+            "required": [
+              "url",
+              "expiresAt"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "url": "https://t.me/imei_hub_bot?start=Zk3pQw0yJ1m8Vn2sT6uYh4aB9cD7eF5gH0iJkLmNoPq",
+            "expiresAt": "2026-12-08T10:10:00.000Z"
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "UNAUTHORIZED: Authentication failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 401
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAUTHORIZED": {
+              "summary": "Authentication failed.",
+              "value": {
+                "type": "https://errors.gsm.example/unauthorized",
+                "title": "Authentication failed.",
+                "status": 401,
+                "code": "UNAUTHORIZED",
+                "detail": "Authentication failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "ACCOUNT_SUSPENDED: This account is suspended.\nIP_NOT_ALLOWED: Access from this network address is not allowed.\nCSRF_FAILED: The security check for this request failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "ACCOUNT_SUSPENDED",
+                  "IP_NOT_ALLOWED",
+                  "CSRF_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "ACCOUNT_SUSPENDED": {
+              "summary": "This account is suspended.",
+              "value": {
+                "type": "https://errors.gsm.example/account-suspended",
+                "title": "This account is suspended.",
+                "status": 403,
+                "code": "ACCOUNT_SUSPENDED",
+                "detail": "This account is suspended.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "IP_NOT_ALLOWED": {
+              "summary": "Access from this network address is not allowed.",
+              "value": {
+                "type": "https://errors.gsm.example/ip-not-allowed",
+                "title": "Access from this network address is not allowed.",
+                "status": 403,
+                "code": "IP_NOT_ALLOWED",
+                "detail": "Access from this network address is not allowed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "CSRF_FAILED": {
+              "summary": "The security check for this request failed.",
+              "value": {
+                "type": "https://errors.gsm.example/csrf-failed",
+                "title": "The security check for this request failed.",
+                "status": 403,
+                "code": "CSRF_FAILED",
+                "detail": "The security check for this request failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "429": {
+      "description": "RATE_LIMITED: You are sending requests too quickly.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 429
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "RATE_LIMITED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "RATE_LIMITED": {
+              "summary": "You are sending requests too quickly.",
+              "value": {
+                "type": "https://errors.gsm.example/rate-limited",
+                "title": "You are sending requests too quickly.",
+                "status": 429,
+                "code": "RATE_LIMITED",
+                "detail": "You are sending requests too quickly.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        "retry-after": {
+          "description": "Seconds to wait before the next request.",
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "503": {
+      "description": "UNAVAILABLE: The service is temporarily unavailable.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 503
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAVAILABLE"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAVAILABLE": {
+              "summary": "The service is temporarily unavailable.",
+              "value": {
+                "type": "https://errors.gsm.example/unavailable",
+                "title": "The service is temporarily unavailable.",
+                "status": 503,
+                "code": "UNAVAILABLE",
+                "detail": "The service is temporarily unavailable.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

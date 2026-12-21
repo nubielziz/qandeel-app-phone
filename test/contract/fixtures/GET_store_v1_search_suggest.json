@@ -1,0 +1,540 @@
+{
+  "method": "GET",
+  "path": "/store/v1/search/suggest",
+  "summary": "Search as you type",
+  "description": "What the shop header shows while a visitor types (English pages): the rest of the word (`ghost`), phrases that complete the text, up to six services (the best matches first, then nearby ones, priced before tax in `currency`), filter chips, a \"did you mean\" and, for an empty text, the popular searches. An IMEI (15 digits with a valid check, or 16) is an `intent`, not a search. Every service is checked against the database before it is shown and prices never come from the engine. No service or filter chip comes from a service type staff hid (decision 088). When the engine is off or down the answer is `engine: fallback` with popular phrases only (status 200, never an error). Counted per client IP at 1200 a minute (`search-suggest`). Public; cacheable for 30 seconds.",
+  "parameters": [
+    {
+      "name": "q",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "currency",
+      "required": false,
+      "in": "query",
+      "description": "The currency to show prices in (one `GET /store/v1/config` lists). Default: USD.",
+      "schema": {
+        "description": "The currency to show prices in (one `GET /store/v1/config` lists). Default: USD.",
+        "type": "string",
+        "pattern": "^[A-Za-z]{3}$"
+      }
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "q": {
+                "type": "string",
+                "description": "The typed text as the engine read it (normalised, at most 100 characters)."
+              },
+              "engine": {
+                "type": "string",
+                "enum": [
+                  "typesense",
+                  "fallback"
+                ],
+                "description": "`fallback`: the simple database search answered (the engine is off or down)."
+              },
+              "ghost": {
+                "description": "The rest of the word being typed (`icl` gives `oud`), to draw after the input; `null` when nothing continues the text and on fallback.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "completions": {
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "brand",
+                        "carrier",
+                        "category",
+                        "country",
+                        "title",
+                        "synonym",
+                        "query"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Phrases that complete what was typed, best first."
+              },
+              "services": {
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "x-gsm-alias": "Id",
+                      "description": "Numeric record id.",
+                      "examples": [
+                        42
+                      ]
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "titleHighlight": {
+                      "type": "string",
+                      "description": "The title as HTML with `<mark>` around matched words; every other character is escaped."
+                    },
+                    "brand": {
+                      "type": "string"
+                    },
+                    "network": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "imei",
+                        "server",
+                        "remote",
+                        "file",
+                        "rent"
+                      ]
+                    },
+                    "category": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "x-gsm-alias": "Id",
+                          "description": "Numeric record id.",
+                          "examples": [
+                            42
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "imageUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "availability": {
+                      "type": "string",
+                      "enum": [
+                        "in_stock",
+                        "on_request"
+                      ]
+                    },
+                    "price": {
+                      "type": "object",
+                      "properties": {
+                        "currency": {
+                          "type": "string"
+                        },
+                        "net": {
+                          "type": "string",
+                          "pattern": "^\\d{1,14}\\.\\d{4}$",
+                          "x-gsm-alias": "Money",
+                          "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                          "examples": [
+                            "12.4900"
+                          ]
+                        },
+                        "gross": {
+                          "type": "string",
+                          "pattern": "^\\d{1,14}\\.\\d{4}$",
+                          "x-gsm-alias": "Money",
+                          "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                          "examples": [
+                            "12.4900"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "currency",
+                        "net",
+                        "gross"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "title",
+                    "titleHighlight",
+                    "brand",
+                    "network",
+                    "type",
+                    "category",
+                    "imageUrl",
+                    "availability",
+                    "price"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The best matches, then nearby services (similar words, drop a word, a typo), priced like the cards without tax."
+              },
+              "filters": {
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "brand",
+                        "network",
+                        "country",
+                        "category"
+                      ]
+                    },
+                    "value": {
+                      "type": "string",
+                      "description": "What the list filter takes: the name (brand, network), the country code, the category id."
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "`Brand: Samsung`, `Network: Vodafone`, `Country: United Kingdom`."
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value",
+                    "label",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "didYouMean": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "popular": {
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Popular searches, only while the text is empty."
+              },
+              "intent": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "imei"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "`imei`: the text is an IMEI: no search ran and nothing was recorded."
+              }
+            },
+            "required": [
+              "q",
+              "engine",
+              "ghost",
+              "completions",
+              "services",
+              "filters",
+              "didYouMean",
+              "popular",
+              "intent"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "q": "samsung fr",
+            "engine": "typesense",
+            "ghost": "p",
+            "completions": [
+              {
+                "text": "samsung frp",
+                "kind": "title"
+              },
+              {
+                "text": "samsung frp bypass",
+                "kind": "title"
+              }
+            ],
+            "services": [
+              {
+                "id": 1,
+                "slug": "samsung-frp-bypass",
+                "title": "Samsung FRP Bypass",
+                "titleHighlight": "<mark>Samsung</mark> <mark>FRP</mark> Bypass",
+                "brand": "Samsung",
+                "network": "",
+                "type": "remote",
+                "category": {
+                  "id": 1,
+                  "name": "Samsung Services"
+                },
+                "imageUrl": null,
+                "availability": "on_request",
+                "price": {
+                  "currency": "USD",
+                  "net": "5.0000",
+                  "gross": "5.0000"
+                }
+              }
+            ],
+            "filters": [
+              {
+                "kind": "brand",
+                "value": "Samsung",
+                "label": "Brand: Samsung",
+                "count": 12
+              }
+            ],
+            "didYouMean": null,
+            "popular": [],
+            "intent": null
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "429": {
+      "description": "RATE_LIMITED: You are sending requests too quickly.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 429
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "RATE_LIMITED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "RATE_LIMITED": {
+              "summary": "You are sending requests too quickly.",
+              "value": {
+                "type": "https://errors.gsm.example/rate-limited",
+                "title": "You are sending requests too quickly.",
+                "status": 429,
+                "code": "RATE_LIMITED",
+                "detail": "You are sending requests too quickly.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        "retry-after": {
+          "description": "Seconds to wait before the next request.",
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

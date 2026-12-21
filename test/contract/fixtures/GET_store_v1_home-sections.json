@@ -1,0 +1,1069 @@
+{
+  "method": "GET",
+  "path": "/store/v1/home-sections",
+  "summary": "List the home page sections",
+  "description": "The active sections in the staff order (`sort`, then `id`), at most 12. There is no time window: every active section shows (decision 100). Each section carries its options (decision 097): `subtitle`, `label` (a word and its background colour), `style`, and for a `services` section `rowCount` (a whole number from 1 up) and `cardSize`. A `services` section holds at most `serviceLimit` cards; every card is a service the shop can sell now and whose type is on show (decision 088), priced exactly as `GET /store/v1/services` prices it, in `currency`, with no tax added (there is no buyer country). `manual`: the list walked in the staff order; a single service gives its card when it is on sale, a group gives its services that are on sale in the order of `GET /store/v1/services?categoryId=<id>&_sort=group&_order=asc`; a service seen twice is shown once, at its first place; the walk stops at `serviceLimit` cards (the limit counts the cards shown). `featured`: the featured services in the default order of the list. `popular`: the best sellers (`_sort=popular&_order=desc`). `newest`: the newest pages (`_sort=listedAt&_order=desc`). `category` is set only when the list of a `manual` section is exactly one group entry. A `services` section with no card to show and an `images` section with no picture are left out. The `voice_search_bot` section (decision 106) carries `voiceSearch`: its texts, the five steps, the bot (`name`, `handle`, `url`), the greeting and its examples, each with `results`: the cards of the picked services that are on sale, in the staff order, built in one read for the whole section and priced like the cards of a `services` section. It is sent whenever it is active, also when every `results` is empty (no picked service on sale, or a shop that cannot price yet); its `source`, `category`, `subtitle`, `label`, `rowCount` and `cardSize` are `null`, its `style` is `plain` and its `services` and `images` are `[]`. Every other kind sends `voiceSearch: null`. The one query parameter is `currency` (optional, default USD; one `GET /store/v1/config` lists, else `422` on `currency`). Public; cacheable for 30 seconds (`Cache-Control: public, max-age=30`). An empty `sections` list is a valid answer.",
+  "parameters": [
+    {
+      "name": "currency",
+      "required": false,
+      "in": "query",
+      "description": "The currency to show prices in (one `GET /store/v1/config` lists). Default: USD.",
+      "schema": {
+        "description": "The currency to show prices in (one `GET /store/v1/config` lists). Default: USD.",
+        "type": "string",
+        "pattern": "^[A-Za-z]{3}$"
+      }
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "sections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "x-gsm-alias": "Id",
+                      "description": "Numeric record id.",
+                      "examples": [
+                        42
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "services",
+                        "images",
+                        "voice_search_bot"
+                      ]
+                    },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "manual",
+                            "featured",
+                            "popular",
+                            "newest"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "`null` unless the kind is `services`."
+                    },
+                    "category": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "x-gsm-alias": "Id",
+                              "description": "Numeric record id.",
+                              "examples": [
+                                42
+                              ]
+                            },
+                            "slug": {
+                              "type": "string",
+                              "description": "`<id>-<words>`: only the number before the first hyphen counts."
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "The category name."
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "slug",
+                            "name"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The group of a `manual` section whose list is exactly one group (and at least one card came from it), in the shape of a service card's `category`: the shop links \"View all\" to it. `null` for every other section."
+                    },
+                    "subtitle": {
+                      "description": "One line under the title; `null` when there is none.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "label": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "description": "The word, 1 to 16 characters, as staff typed it."
+                            },
+                            "color": {
+                              "type": "string",
+                              "description": "The background colour, `#` and six hex digits in lower case. The shop writes the text in black or white, whichever reads better."
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "color"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The label beside the title; `null` when there is none."
+                    },
+                    "rowCount": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "How many rows of cards: a whole number from 1 up. 1: one row that scrolls sideways. 2 or more: from a tablet width up the cards stand in a grid of at most that many rows (a phone keeps the sideways row); a section shows at most 24 cards, so extra rows stay empty. `null` unless the kind is `services`."
+                    },
+                    "cardSize": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "full",
+                            "compact"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "`full`: the catalog's card. `compact`: the dense card. `null` unless the kind is `services`."
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "plain",
+                        "highlight"
+                      ],
+                      "description": "`plain`, or `highlight`: the shop draws the section inside a tinted panel."
+                    },
+                    "services": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "x-gsm-alias": "Id",
+                            "description": "The service id: what `POST /store/v1/checkout-sessions` takes as `serviceId`.",
+                            "examples": [
+                              42
+                            ]
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "brand": {
+                            "type": "string"
+                          },
+                          "network": {
+                            "type": "string",
+                            "description": "The carrier or network the service unlocks (empty when none)."
+                          },
+                          "country": {
+                            "type": "string",
+                            "description": "The country the service is for (empty when none)."
+                          },
+                          "isFeatured": {
+                            "type": "boolean"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "imei",
+                              "server",
+                              "remote",
+                              "file",
+                              "rent"
+                            ]
+                          },
+                          "deliveryTime": {
+                            "type": "string",
+                            "description": "How long it takes, as text (English, or the supplier's own words)."
+                          },
+                          "category": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "x-gsm-alias": "Id",
+                                "description": "Numeric record id.",
+                                "examples": [
+                                  42
+                                ]
+                              },
+                              "slug": {
+                                "type": "string",
+                                "description": "`<id>-<words>`: only the number before the first hyphen counts."
+                              },
+                              "name": {
+                                "type": "string",
+                                "description": "The category name."
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "slug",
+                              "name"
+                            ],
+                            "additionalProperties": false,
+                            "description": "The catalog category of the service (what `GET /store/v1/categories` lists)."
+                          },
+                          "availability": {
+                            "type": "string",
+                            "enum": [
+                              "in_stock",
+                              "on_request"
+                            ],
+                            "description": "`in_stock`: the available inventory codes cover the smallest order, so it is delivered at once; `on_request`: processed after the order. Both can be bought. Never a count."
+                          },
+                          "deliveryMinutes": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "The expected delivery time in minutes (the service SLA); the site formats it."
+                          },
+                          "etaText": {
+                            "type": "string",
+                            "description": "A delivery note that replaces `deliveryMinutes` on screen; `''` when none."
+                          },
+                          "listedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time",
+                                "x-gsm-alias": "IsoDateTime",
+                                "description": "ISO 8601 UTC time with milliseconds.",
+                                "examples": [
+                                  "2026-03-01T09:30:00.000Z"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "When the page first went on the site; never resets. `null` for pages from before it was recorded."
+                          },
+                          "imageUrl": {
+                            "description": "The picture of the service: a root-relative path `/store/v1/media/<sha256>.<jpg|png|webp>` (immutable, cached for a year); `null` when it has none (show the picture of the service type).",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "price": {
+                            "type": "object",
+                            "properties": {
+                              "currency": {
+                                "type": "string",
+                                "description": "The currency of net, tax and gross."
+                              },
+                              "fxRate": {
+                                "type": "string",
+                                "maxLength": 40,
+                                "pattern": "^-?\\d+(\\.\\d+)?$",
+                                "x-gsm-alias": "Decimal",
+                                "description": "Units of the currency per 1 USD, the exchange markup included (8 decimals).",
+                                "examples": [
+                                  "19.0000"
+                                ]
+                              },
+                              "net": {
+                                "type": "string",
+                                "pattern": "^\\d{1,14}\\.\\d{4}$",
+                                "x-gsm-alias": "Money",
+                                "description": "The price before tax.",
+                                "examples": [
+                                  "12.4900"
+                                ]
+                              },
+                              "tax": {
+                                "type": "string",
+                                "pattern": "^\\d{1,14}\\.\\d{4}$",
+                                "x-gsm-alias": "Money",
+                                "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                                "examples": [
+                                  "12.4900"
+                                ]
+                              },
+                              "gross": {
+                                "type": "string",
+                                "pattern": "^\\d{1,14}\\.\\d{4}$",
+                                "x-gsm-alias": "Money",
+                                "description": "What the buyer pays: net plus tax.",
+                                "examples": [
+                                  "12.4900"
+                                ]
+                              },
+                              "taxRate": {
+                                "type": "string",
+                                "maxLength": 40,
+                                "pattern": "^-?\\d+(\\.\\d+)?$",
+                                "x-gsm-alias": "Decimal",
+                                "description": "The tax rate in percent (0 when the buyer gave no country or it has no tax).",
+                                "examples": [
+                                  "19.0000"
+                                ]
+                              },
+                              "taxCountry": {
+                                "description": "The country the tax was worked out for.",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "currency",
+                              "fxRate",
+                              "net",
+                              "tax",
+                              "gross",
+                              "taxRate",
+                              "taxCountry"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "slug",
+                          "title",
+                          "summary",
+                          "brand",
+                          "network",
+                          "country",
+                          "isFeatured",
+                          "type",
+                          "deliveryTime",
+                          "category",
+                          "availability",
+                          "deliveryMinutes",
+                          "etaText",
+                          "listedAt",
+                          "imageUrl",
+                          "price"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "The row shape of `GET /store/v1/services`, exactly; `[]` unless the kind is `services`."
+                    },
+                    "images": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "x-gsm-alias": "Id",
+                            "description": "Numeric record id.",
+                            "examples": [
+                              42
+                            ]
+                          },
+                          "title": {
+                            "type": "string",
+                            "description": "The alt text of the picture."
+                          },
+                          "linkUrl": {
+                            "description": "A path on the site or an `https` address; `null` when the picture has no link.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "imageUrl": {
+                            "type": "string",
+                            "description": "A root-relative path `/store/v1/media/<sha256>.<jpg|png|webp>`."
+                          },
+                          "width": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Pixels of the picture."
+                          },
+                          "height": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "description": "Pixels of the picture."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "linkUrl",
+                          "imageUrl",
+                          "width",
+                          "height"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "`[]` unless the kind is `images`."
+                    },
+                    "voiceSearch": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "eyebrow": {
+                              "type": "string",
+                              "description": "The small line above the title."
+                            },
+                            "body": {
+                              "type": "string",
+                              "description": "The text under the title."
+                            },
+                            "cta": {
+                              "type": "string",
+                              "description": "The words on the link that opens the bot."
+                            },
+                            "steps": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "body": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "body"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "The five steps, in the order record, transcribe, understand, results, open."
+                            },
+                            "bot": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "description": "The bot's name."
+                                },
+                                "handle": {
+                                  "type": "string",
+                                  "description": "`@` and the bot's Telegram username."
+                                },
+                                "url": {
+                                  "type": "string",
+                                  "description": "`https://t.me/<username>`, optionally with `?start=<word>`: the link that opens the bot."
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "handle",
+                                "url"
+                              ],
+                              "additionalProperties": false,
+                              "description": "The customer Telegram bot."
+                            },
+                            "greeting": {
+                              "type": "string",
+                              "description": "The bot's first message in the scene."
+                            },
+                            "examples": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "transcript": {
+                                    "type": "string",
+                                    "description": "The sentence the customer says in the voice note."
+                                  },
+                                  "phrases": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "spoken": {
+                                          "type": "string",
+                                          "description": "Words of the transcript."
+                                        },
+                                        "term": {
+                                          "type": "string",
+                                          "description": "What the bot read them as."
+                                        },
+                                        "label": {
+                                          "type": "string",
+                                          "description": "The kind of term, such as \"Model\" or \"Issue\"."
+                                        }
+                                      },
+                                      "required": [
+                                        "spoken",
+                                        "term",
+                                        "label"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "description": "One to three parts of the sentence and what the bot read each as."
+                                  },
+                                  "understood": {
+                                    "type": "string",
+                                    "description": "The one line that says what the bot understood."
+                                  },
+                                  "results": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "id": {
+                                          "type": "integer",
+                                          "exclusiveMinimum": 0,
+                                          "maximum": 9007199254740991,
+                                          "x-gsm-alias": "Id",
+                                          "description": "The service id: what `POST /store/v1/checkout-sessions` takes as `serviceId`.",
+                                          "examples": [
+                                            42
+                                          ]
+                                        },
+                                        "slug": {
+                                          "type": "string"
+                                        },
+                                        "title": {
+                                          "type": "string"
+                                        },
+                                        "summary": {
+                                          "type": "string"
+                                        },
+                                        "brand": {
+                                          "type": "string"
+                                        },
+                                        "network": {
+                                          "type": "string",
+                                          "description": "The carrier or network the service unlocks (empty when none)."
+                                        },
+                                        "country": {
+                                          "type": "string",
+                                          "description": "The country the service is for (empty when none)."
+                                        },
+                                        "isFeatured": {
+                                          "type": "boolean"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "imei",
+                                            "server",
+                                            "remote",
+                                            "file",
+                                            "rent"
+                                          ]
+                                        },
+                                        "deliveryTime": {
+                                          "type": "string",
+                                          "description": "How long it takes, as text (English, or the supplier's own words)."
+                                        },
+                                        "category": {
+                                          "type": "object",
+                                          "properties": {
+                                            "id": {
+                                              "type": "integer",
+                                              "exclusiveMinimum": 0,
+                                              "maximum": 9007199254740991,
+                                              "x-gsm-alias": "Id",
+                                              "description": "Numeric record id.",
+                                              "examples": [
+                                                42
+                                              ]
+                                            },
+                                            "slug": {
+                                              "type": "string",
+                                              "description": "`<id>-<words>`: only the number before the first hyphen counts."
+                                            },
+                                            "name": {
+                                              "type": "string",
+                                              "description": "The category name."
+                                            }
+                                          },
+                                          "required": [
+                                            "id",
+                                            "slug",
+                                            "name"
+                                          ],
+                                          "additionalProperties": false,
+                                          "description": "The catalog category of the service (what `GET /store/v1/categories` lists)."
+                                        },
+                                        "availability": {
+                                          "type": "string",
+                                          "enum": [
+                                            "in_stock",
+                                            "on_request"
+                                          ],
+                                          "description": "`in_stock`: the available inventory codes cover the smallest order, so it is delivered at once; `on_request`: processed after the order. Both can be bought. Never a count."
+                                        },
+                                        "deliveryMinutes": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 9007199254740991,
+                                          "description": "The expected delivery time in minutes (the service SLA); the site formats it."
+                                        },
+                                        "etaText": {
+                                          "type": "string",
+                                          "description": "A delivery note that replaces `deliveryMinutes` on screen; `''` when none."
+                                        },
+                                        "listedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "x-gsm-alias": "IsoDateTime",
+                                              "description": "ISO 8601 UTC time with milliseconds.",
+                                              "examples": [
+                                                "2026-03-01T09:30:00.000Z"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "When the page first went on the site; never resets. `null` for pages from before it was recorded."
+                                        },
+                                        "imageUrl": {
+                                          "description": "The picture of the service: a root-relative path `/store/v1/media/<sha256>.<jpg|png|webp>` (immutable, cached for a year); `null` when it has none (show the picture of the service type).",
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "price": {
+                                          "type": "object",
+                                          "properties": {
+                                            "currency": {
+                                              "type": "string",
+                                              "description": "The currency of net, tax and gross."
+                                            },
+                                            "fxRate": {
+                                              "type": "string",
+                                              "maxLength": 40,
+                                              "pattern": "^-?\\d+(\\.\\d+)?$",
+                                              "x-gsm-alias": "Decimal",
+                                              "description": "Units of the currency per 1 USD, the exchange markup included (8 decimals).",
+                                              "examples": [
+                                                "19.0000"
+                                              ]
+                                            },
+                                            "net": {
+                                              "type": "string",
+                                              "pattern": "^\\d{1,14}\\.\\d{4}$",
+                                              "x-gsm-alias": "Money",
+                                              "description": "The price before tax.",
+                                              "examples": [
+                                                "12.4900"
+                                              ]
+                                            },
+                                            "tax": {
+                                              "type": "string",
+                                              "pattern": "^\\d{1,14}\\.\\d{4}$",
+                                              "x-gsm-alias": "Money",
+                                              "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                                              "examples": [
+                                                "12.4900"
+                                              ]
+                                            },
+                                            "gross": {
+                                              "type": "string",
+                                              "pattern": "^\\d{1,14}\\.\\d{4}$",
+                                              "x-gsm-alias": "Money",
+                                              "description": "What the buyer pays: net plus tax.",
+                                              "examples": [
+                                                "12.4900"
+                                              ]
+                                            },
+                                            "taxRate": {
+                                              "type": "string",
+                                              "maxLength": 40,
+                                              "pattern": "^-?\\d+(\\.\\d+)?$",
+                                              "x-gsm-alias": "Decimal",
+                                              "description": "The tax rate in percent (0 when the buyer gave no country or it has no tax).",
+                                              "examples": [
+                                                "19.0000"
+                                              ]
+                                            },
+                                            "taxCountry": {
+                                              "description": "The country the tax was worked out for.",
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            }
+                                          },
+                                          "required": [
+                                            "currency",
+                                            "fxRate",
+                                            "net",
+                                            "tax",
+                                            "gross",
+                                            "taxRate",
+                                            "taxCountry"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": [
+                                        "id",
+                                        "slug",
+                                        "title",
+                                        "summary",
+                                        "brand",
+                                        "network",
+                                        "country",
+                                        "isFeatured",
+                                        "type",
+                                        "deliveryTime",
+                                        "category",
+                                        "availability",
+                                        "deliveryMinutes",
+                                        "etaText",
+                                        "listedAt",
+                                        "imageUrl",
+                                        "price"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "description": "The picked services that are on sale, in the staff order: 0 to 3 cards, each the row shape of `GET /store/v1/services`, exactly. `[]` when none is on sale: draw the texts and no price."
+                                  }
+                                },
+                                "required": [
+                                  "transcript",
+                                  "phrases",
+                                  "understood",
+                                  "results"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "description": "One to three examples."
+                            }
+                          },
+                          "required": [
+                            "eyebrow",
+                            "body",
+                            "cta",
+                            "steps",
+                            "bot",
+                            "greeting",
+                            "examples"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The texts, the bot and the examples of a `voice_search_bot` section (decision 106); `null` on every other kind."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "kind",
+                    "source",
+                    "category",
+                    "subtitle",
+                    "label",
+                    "rowCount",
+                    "cardSize",
+                    "style",
+                    "services",
+                    "images",
+                    "voiceSearch"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "sections"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "sections": [
+              {
+                "id": 5,
+                "title": "Offers",
+                "kind": "images",
+                "source": null,
+                "category": null,
+                "subtitle": "Until the end of the year",
+                "label": {
+                  "text": "NEW",
+                  "color": "#16a34a"
+                },
+                "rowCount": null,
+                "cardSize": null,
+                "style": "plain",
+                "services": [],
+                "images": [
+                  {
+                    "id": 9,
+                    "title": "Unlock any iPhone",
+                    "linkUrl": "/services",
+                    "imageUrl": "/store/v1/media/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.webp",
+                    "width": 1400,
+                    "height": 832
+                  }
+                ],
+                "voiceSearch": null
+              },
+              {
+                "id": 6,
+                "title": "Say what is wrong. The bot finds the service.",
+                "kind": "voice_search_bot",
+                "source": null,
+                "category": null,
+                "subtitle": null,
+                "label": null,
+                "rowCount": null,
+                "cardSize": null,
+                "style": "plain",
+                "services": [],
+                "images": [],
+                "voiceSearch": {
+                  "eyebrow": "Telegram bot",
+                  "body": "Send a voice note in your own words. The bot shows the closest matching services with price and delivery time.",
+                  "cta": "Open the bot",
+                  "steps": [
+                    {
+                      "title": "Hold the mic",
+                      "body": "Describe the problem the way you would say it to a colleague."
+                    },
+                    {
+                      "title": "The bot listens",
+                      "body": "Your voice note is transcribed in seconds."
+                    },
+                    {
+                      "title": "It understands the job",
+                      "body": "Everyday words become the exact model and service."
+                    },
+                    {
+                      "title": "Closest services first",
+                      "body": "Ranked matches with price and delivery time."
+                    },
+                    {
+                      "title": "Try it now",
+                      "body": "Scan the code or open the bot in Telegram."
+                    }
+                  ],
+                  "bot": {
+                    "name": "Example Bot",
+                    "handle": "@ExampleShopBot",
+                    "url": "https://t.me/ExampleShopBot"
+                  },
+                  "greeting": "Hi! Send me a voice message describing the problem and I will find the right service for you.",
+                  "examples": [
+                    {
+                      "transcript": "Samsung A54 stuck on Google account after a factory reset",
+                      "phrases": [
+                        {
+                          "spoken": "Samsung A54",
+                          "term": "SM-A546",
+                          "label": "Model"
+                        },
+                        {
+                          "spoken": "stuck on Google account",
+                          "term": "FRP lock",
+                          "label": "Issue"
+                        },
+                        {
+                          "spoken": "after a factory reset",
+                          "term": "Factory reset",
+                          "label": "Cause"
+                        }
+                      ],
+                      "understood": "Samsung A54 · FRP lock",
+                      "results": [
+                        {
+                          "id": 1,
+                          "slug": "icloud-clean-lost-check",
+                          "title": "iCloud Clean / Lost Check",
+                          "summary": "Find out if the phone is clean before you buy.",
+                          "brand": "Apple",
+                          "network": "",
+                          "country": "",
+                          "isFeatured": true,
+                          "type": "imei",
+                          "deliveryTime": "2 minutes",
+                          "category": {
+                            "id": 1,
+                            "slug": "1-apple",
+                            "name": "Apple"
+                          },
+                          "availability": "on_request",
+                          "deliveryMinutes": 2,
+                          "etaText": "",
+                          "listedAt": "2026-10-01T09:00:00.000Z",
+                          "imageUrl": "/store/v1/media/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.webp",
+                          "price": {
+                            "currency": "GBP",
+                            "fxRate": "0.80185000",
+                            "net": "3.2000",
+                            "tax": "0.0000",
+                            "gross": "3.2000",
+                            "taxRate": "0.0000",
+                            "taxCountry": null
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

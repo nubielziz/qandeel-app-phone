@@ -1,0 +1,8 @@
+{
+  "APP_ENV": "development",
+  "API_BASE_URL": "http://localhost:3100",
+  "SHOP_ORIGIN": "http://localhost:5175",
+  "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+  "MERCHANT_WHATSAPP": "+1 202 555 0100",
+  "GUEST_CHECKOUT": "false"
+}

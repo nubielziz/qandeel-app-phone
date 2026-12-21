@@ -1,0 +1,115 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/session/account_scope.dart';
+import 'package:imei_hub/features/session/data/api_session_repository.dart';
+import 'package:imei_hub/features/session/domain/account_profile.dart';
+import 'package:imei_hub/features/session/domain/session_repository.dart';
+import 'package:imei_hub/features/session/domain/session_state.dart';
+
+final sessionRepositoryProvider = Provider<SessionRepository>(
+  (ref) => ApiSessionRepository(ref.watch(apiClientProvider), ref.watch(sessionCookiesProvider)),
+);
+
+/// Who is signed in, for the whole app. Sign-in flows report their steps here; nobody else writes the session.
+final class SessionController extends Notifier<SessionState> {
+  SessionRepository get _repository => ref.read(sessionRepositoryProvider);
+
+  /// Grows with every change of the session, so an answer that belongs to an older one is dropped.
+  int _epoch = 0;
+  Future<void>? _restoring;
+
+  @override
+  SessionState build() {
+    final subscription = ref.watch(sessionSignalsProvider).ended.listen(_ended);
+    ref.onDispose(subscription.cancel);
+    unawaited(Future.microtask(restore));
+    return const SessionRestoring();
+  }
+
+  /// Reads the stored session: at the start of the app, and as "try again" while it is unreachable.
+  ///
+  /// Two calls at the same time share one read.
+  Future<void> restore() => _restoring ??= _load().whenComplete(() => _restoring = null);
+
+  /// One more step is open after a sign-in answer.
+  void pending(SignInStep step) {
+    _epoch++;
+    state = SignInPending(step);
+  }
+
+  /// The API opened a full session (or replaced it, with a new rank too): reads the account and its family again. Throws the
+  /// `Failure` when it cannot be read; the state is then [SessionUnreachable].
+  Future<AccountProfile> opened() async {
+    final account = await _load();
+    if (account != null) return account;
+    throw switch (state) {
+      SessionUnreachable(:final failure) => failure,
+      _ => const ApiFailure(status: 401, code: ApiCodes.unauthorized),
+    };
+  }
+
+  /// A profile change answered with the account's new version.
+  void profileChanged(AccountProfile account) {
+    if (state case SignedIn(account: final current) when current.id == account.id) state = SignedIn(account);
+  }
+
+  /// Reads the account again (after a change that answers nothing). A failure keeps what is known.
+  Future<void> reloadAccount() async {
+    final epoch = _epoch;
+    try {
+      final account = await _repository.currentAccount();
+      if (!ref.mounted || epoch != _epoch) return;
+      state = account == null ? const SignedOut() : SignedIn(account);
+    } on Failure {
+      // The next read brings it.
+    }
+  }
+
+  Future<void> signOut() async {
+    _epoch++;
+    await _repository.signOut();
+    if (ref.mounted) state = const SignedOut();
+  }
+
+  Future<AccountProfile?> _load() async {
+    final epoch = ++_epoch;
+    try {
+      final account = await _repository.currentAccount();
+      if (!ref.mounted || epoch != _epoch) return account;
+      state = account == null ? const SignedOut() : SignedIn(account);
+      return account;
+    } on Failure catch (failure) {
+      if (ref.mounted && epoch == _epoch) state = SessionUnreachable(failure);
+      return null;
+    }
+  }
+
+  void _ended(Failure reason) {
+    _epoch++;
+    state = SignedOut(endedBy: reason);
+    unawaited(_repository.forget());
+  }
+}
+
+final sessionControllerProvider = NotifierProvider<SessionController, SessionState>(SessionController.new);
+
+/// The signed-in account, or null.
+final accountProvider = Provider<AccountProfile?>(
+  (ref) => switch (ref.watch(sessionControllerProvider)) {
+    SignedIn(:final account) => account,
+    _ => null,
+  },
+);
+
+/// Whose private data may be on screen, or null. It changes only when the account or its family does.
+final accountScopeOrNullProvider = Provider<AccountScope?>((ref) => ref.watch(accountProvider)?.scope);
+
+extension AccountScopeRef on Ref {
+  /// The scope of a private controller: call it first in `build`, so the controller starts again when the account or its family
+  /// changes. Throws `UNAUTHORIZED` while nobody is signed in.
+  AccountScope watchAccountScope() =>
+      watch(accountScopeOrNullProvider) ?? (throw const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+}

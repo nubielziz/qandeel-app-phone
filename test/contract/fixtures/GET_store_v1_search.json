@@ -1,0 +1,1000 @@
+{
+  "method": "GET",
+  "path": "/store/v1/search",
+  "summary": "Search the services (results page)",
+  "description": "The results page of an English search: the services that match `q` (typos, synonyms, model codes), their facet counts and the price span. `brand`, `network`, `country`, `categoryId` and `type` repeat; `availability`, `featured`, `sort` (`relevance` default, `popular`, `title`, `listedAt`, `price`) and `order` take one value. `minPrice`, `maxPrice` and the price sort work over the best 1000 matches (`truncated`). Every hit is checked against the database and priced by the same code as `GET /store/v1/services`. A service type staff hid is never a hit, a count or a facet value, and a `type` that names one finds nothing (decision 088). When the engine is off or down the answer is the simple database search with `engine: fallback` and `facets: null`. Public; cacheable for 30 seconds. Header `x-search-engine: typesense|fallback`.",
+  "parameters": [
+    {
+      "name": "q",
+      "required": true,
+      "in": "query",
+      "schema": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "page",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "default": 1,
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50
+      }
+    },
+    {
+      "name": "perPage",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "default": 24,
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 48
+      }
+    },
+    {
+      "name": "brand",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "network",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "country",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "anyOf": [
+          {
+            "description": "ISO 3166-1 alpha-2 country code.",
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+          },
+          {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "description": "ISO 3166-1 alpha-2 country code.",
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "categoryId",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "type",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "imei",
+              "server",
+              "remote",
+              "file",
+              "rent"
+            ]
+          },
+          {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "imei",
+                "server",
+                "remote",
+                "file",
+                "rent"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "availability",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "in_stock",
+          "on_request"
+        ]
+      }
+    },
+    {
+      "name": "featured",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "true",
+          "false"
+        ]
+      }
+    },
+    {
+      "name": "sort",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "default": "relevance",
+        "type": "string",
+        "enum": [
+          "relevance",
+          "popular",
+          "title",
+          "listedAt",
+          "price"
+        ]
+      }
+    },
+    {
+      "name": "order",
+      "required": false,
+      "in": "query",
+      "schema": {
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ]
+      }
+    },
+    {
+      "name": "buyerCountry",
+      "required": false,
+      "in": "query",
+      "description": "The buyer's country: the tax of its window is added. Without it no tax is added.",
+      "schema": {
+        "description": "The buyer's country: the tax of its window is added. Without it no tax is added.",
+        "type": "string",
+        "pattern": "^[A-Za-z]{2}$"
+      }
+    },
+    {
+      "name": "region",
+      "required": false,
+      "in": "query",
+      "description": "The buyer's region, for the countries that tax by region.",
+      "schema": {
+        "description": "The buyer's region, for the countries that tax by region.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      }
+    },
+    {
+      "name": "currency",
+      "required": false,
+      "in": "query",
+      "description": "The currency to show prices in (one `GET /store/v1/config` lists). Default: USD.",
+      "schema": {
+        "description": "The currency to show prices in (one `GET /store/v1/config` lists). Default: USD.",
+        "type": "string",
+        "pattern": "^[A-Za-z]{3}$"
+      }
+    },
+    {
+      "name": "minPrice",
+      "required": false,
+      "in": "query",
+      "description": "Lowest `price.gross` to show (inclusive), in `currency`.",
+      "schema": {
+        "description": "Lowest `price.gross` to show (inclusive), in `currency`.",
+        "type": "string",
+        "pattern": "^\\d{1,12}(\\.\\d{1,4})?$"
+      }
+    },
+    {
+      "name": "maxPrice",
+      "required": false,
+      "in": "query",
+      "description": "Highest `price.gross` to show (inclusive), in `currency`. Not below `minPrice`.",
+      "schema": {
+        "description": "Highest `price.gross` to show (inclusive), in `currency`. Not below `minPrice`.",
+        "type": "string",
+        "pattern": "^\\d{1,12}(\\.\\d{1,4})?$"
+      }
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "q": {
+                "type": "string"
+              },
+              "engine": {
+                "type": "string",
+                "enum": [
+                  "typesense",
+                  "fallback"
+                ]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "How many services matched (the best 1000 when `truncated`)."
+              },
+              "truncated": {
+                "type": "boolean",
+                "description": "More than 1000 matched and the answer is a price sort or price bounds over the best 1000."
+              },
+              "page": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "perPage": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "hits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "x-gsm-alias": "Id",
+                      "description": "The service id: what `POST /store/v1/checkout-sessions` takes as `serviceId`.",
+                      "examples": [
+                        42
+                      ]
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "brand": {
+                      "type": "string"
+                    },
+                    "network": {
+                      "type": "string",
+                      "description": "The carrier or network the service unlocks (empty when none)."
+                    },
+                    "country": {
+                      "type": "string",
+                      "description": "The country the service is for (empty when none)."
+                    },
+                    "isFeatured": {
+                      "type": "boolean"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "imei",
+                        "server",
+                        "remote",
+                        "file",
+                        "rent"
+                      ]
+                    },
+                    "deliveryTime": {
+                      "type": "string",
+                      "description": "How long it takes, as text (English, or the supplier's own words)."
+                    },
+                    "category": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "x-gsm-alias": "Id",
+                          "description": "Numeric record id.",
+                          "examples": [
+                            42
+                          ]
+                        },
+                        "slug": {
+                          "type": "string",
+                          "description": "`<id>-<words>`: only the number before the first hyphen counts."
+                        },
+                        "name": {
+                          "type": "string",
+                          "description": "The category name."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "slug",
+                        "name"
+                      ],
+                      "additionalProperties": false,
+                      "description": "The catalog category of the service (what `GET /store/v1/categories` lists)."
+                    },
+                    "availability": {
+                      "type": "string",
+                      "enum": [
+                        "in_stock",
+                        "on_request"
+                      ],
+                      "description": "`in_stock`: the available inventory codes cover the smallest order, so it is delivered at once; `on_request`: processed after the order. Both can be bought. Never a count."
+                    },
+                    "deliveryMinutes": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991,
+                      "description": "The expected delivery time in minutes (the service SLA); the site formats it."
+                    },
+                    "etaText": {
+                      "type": "string",
+                      "description": "A delivery note that replaces `deliveryMinutes` on screen; `''` when none."
+                    },
+                    "listedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-gsm-alias": "IsoDateTime",
+                          "description": "ISO 8601 UTC time with milliseconds.",
+                          "examples": [
+                            "2026-03-01T09:30:00.000Z"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "When the page first went on the site; never resets. `null` for pages from before it was recorded."
+                    },
+                    "imageUrl": {
+                      "description": "The picture of the service: a root-relative path `/store/v1/media/<sha256>.<jpg|png|webp>` (immutable, cached for a year); `null` when it has none (show the picture of the service type).",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "price": {
+                      "type": "object",
+                      "properties": {
+                        "currency": {
+                          "type": "string",
+                          "description": "The currency of net, tax and gross."
+                        },
+                        "fxRate": {
+                          "type": "string",
+                          "maxLength": 40,
+                          "pattern": "^-?\\d+(\\.\\d+)?$",
+                          "x-gsm-alias": "Decimal",
+                          "description": "Units of the currency per 1 USD, the exchange markup included (8 decimals).",
+                          "examples": [
+                            "19.0000"
+                          ]
+                        },
+                        "net": {
+                          "type": "string",
+                          "pattern": "^\\d{1,14}\\.\\d{4}$",
+                          "x-gsm-alias": "Money",
+                          "description": "The price before tax.",
+                          "examples": [
+                            "12.4900"
+                          ]
+                        },
+                        "tax": {
+                          "type": "string",
+                          "pattern": "^\\d{1,14}\\.\\d{4}$",
+                          "x-gsm-alias": "Money",
+                          "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                          "examples": [
+                            "12.4900"
+                          ]
+                        },
+                        "gross": {
+                          "type": "string",
+                          "pattern": "^\\d{1,14}\\.\\d{4}$",
+                          "x-gsm-alias": "Money",
+                          "description": "What the buyer pays: net plus tax.",
+                          "examples": [
+                            "12.4900"
+                          ]
+                        },
+                        "taxRate": {
+                          "type": "string",
+                          "maxLength": 40,
+                          "pattern": "^-?\\d+(\\.\\d+)?$",
+                          "x-gsm-alias": "Decimal",
+                          "description": "The tax rate in percent (0 when the buyer gave no country or it has no tax).",
+                          "examples": [
+                            "19.0000"
+                          ]
+                        },
+                        "taxCountry": {
+                          "description": "The country the tax was worked out for.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "currency",
+                        "fxRate",
+                        "net",
+                        "tax",
+                        "gross",
+                        "taxRate",
+                        "taxCountry"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "slug",
+                    "title",
+                    "summary",
+                    "brand",
+                    "network",
+                    "country",
+                    "isFeatured",
+                    "type",
+                    "deliveryTime",
+                    "category",
+                    "availability",
+                    "deliveryMinutes",
+                    "etaText",
+                    "listedAt",
+                    "imageUrl",
+                    "price"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "The exact card of `GET /store/v1/services`."
+              },
+              "facets": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "brand": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "count"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "`value` is the display name; spellings that differ in case are one entry."
+                      },
+                      "network": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "count"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "country": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "count"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "`value` is the ISO-2 code."
+                      },
+                      "category": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "x-gsm-alias": "Id",
+                              "description": "Numeric record id.",
+                              "examples": [
+                                42
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "count"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "type": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "value": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "value",
+                            "count"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "availability": {
+                        "type": "object",
+                        "properties": {
+                          "in_stock": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "on_request": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "in_stock",
+                          "on_request"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "brand",
+                      "network",
+                      "country",
+                      "category",
+                      "type",
+                      "availability"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The counts per filter, each ignoring its own group's selection (page 1); `null` on fallback."
+              },
+              "priceRange": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "string",
+                        "pattern": "^\\d{1,14}\\.\\d{4}$",
+                        "x-gsm-alias": "Money",
+                        "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                        "examples": [
+                          "12.4900"
+                        ]
+                      },
+                      "max": {
+                        "type": "string",
+                        "pattern": "^\\d{1,14}\\.\\d{4}$",
+                        "x-gsm-alias": "Money",
+                        "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                        "examples": [
+                          "12.4900"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "min",
+                      "max"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The lowest and highest `price.gross` of the matches, page 1 only and only when at most 1000 matched."
+              },
+              "didYouMean": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "intent": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "imei"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "q",
+              "engine",
+              "total",
+              "truncated",
+              "page",
+              "perPage",
+              "hits",
+              "facets",
+              "priceRange",
+              "didYouMean",
+              "intent"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "q": "samsung frp",
+            "engine": "typesense",
+            "total": 0,
+            "truncated": false,
+            "page": 1,
+            "perPage": 24,
+            "hits": [],
+            "facets": {
+              "brand": [
+                {
+                  "value": "Samsung",
+                  "count": 3
+                }
+              ],
+              "network": [],
+              "country": [],
+              "category": [
+                {
+                  "id": 1,
+                  "name": "Samsung Services",
+                  "count": 3
+                }
+              ],
+              "type": [
+                {
+                  "value": "remote",
+                  "count": 3
+                }
+              ],
+              "availability": {
+                "in_stock": 0,
+                "on_request": 3
+              }
+            },
+            "priceRange": null,
+            "didYouMean": null,
+            "intent": null
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "429": {
+      "description": "RATE_LIMITED: You are sending requests too quickly.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 429
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "RATE_LIMITED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "RATE_LIMITED": {
+              "summary": "You are sending requests too quickly.",
+              "value": {
+                "type": "https://errors.gsm.example/rate-limited",
+                "title": "You are sending requests too quickly.",
+                "status": 429,
+                "code": "RATE_LIMITED",
+                "detail": "You are sending requests too quickly.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        "retry-after": {
+          "description": "Seconds to wait before the next request.",
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

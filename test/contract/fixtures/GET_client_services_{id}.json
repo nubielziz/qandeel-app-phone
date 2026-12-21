@@ -1,0 +1,567 @@
+{
+  "method": "GET",
+  "path": "/client/services/{id}",
+  "summary": "One service of my catalog",
+  "description": "The catalog row plus the custom `fields` in order and the model, network and MEP `options` the order form needs. The form draws only these fields: on an IMEI service the IMEI is typed into the field with `isMainInput` (sent under its key in `inputs`; a service without one takes the IMEI as `imei`). A service the merchant may not see (unknown, archived, off, or hidden from its group) is `404`. The price shown is remembered as the listed price, so a request that the browser marks as started by another site (`Sec-Fetch-Site: cross-site` or `same-site`, without an `Origin` that is one of the shop's origins) is `403 CSRF_FAILED` and remembers nothing; the portal's own server calls, which carry neither header, are answered.",
+  "parameters": [
+    {
+      "name": "id",
+      "required": true,
+      "in": "path",
+      "description": "Numeric record id.",
+      "schema": {
+        "x-gsm-alias": "Id",
+        "description": "Numeric record id.",
+        "type": "string",
+        "pattern": "^[1-9]\\d{0,15}$"
+      }
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "x-gsm-alias": "Id",
+                "description": "Numeric record id.",
+                "examples": [
+                  42
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "imei",
+                  "server",
+                  "remote",
+                  "file",
+                  "rent"
+                ]
+              },
+              "category": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "price": {
+                "type": "string",
+                "pattern": "^\\d{1,14}\\.\\d{4}$",
+                "x-gsm-alias": "Money",
+                "description": "What this merchant pays: its client price, group price or the cost after rules and discount, if any.",
+                "examples": [
+                  "12.4900"
+                ]
+              },
+              "currency": {
+                "type": "string",
+                "description": "The currency of `price`: `USD`."
+              },
+              "deliveryTime": {
+                "type": "string",
+                "description": "Display text such as `15 min` or `2 hours`."
+              },
+              "slaMinutes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "info": {
+                "type": "string"
+              },
+              "minQty": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "maxQty": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "qtyOptions": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "description": "The quantities offered when the service sells fixed packs; empty otherwise."
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "fieldType": {
+                      "type": "string",
+                      "enum": [
+                        "text",
+                        "number",
+                        "select",
+                        "textarea",
+                        "imei",
+                        "imei_bulk",
+                        "imeisv",
+                        "serial",
+                        "iccid",
+                        "eid",
+                        "meid",
+                        "ecid",
+                        "mac_address",
+                        "mi_lock_code",
+                        "box_sn"
+                      ],
+                      "description": "Each value is trimmed, read into its stored form and judged by its type, on any service type (decisions 073 and 076). `imei`: one IMEI, spaces and dashes removed, 15 digits with a valid Luhn check digit (else `422 INVALID_IMEI`, code `invalid_imei` on `inputs.<key>`). `imei_bulk`: 1 to 30 IMEIs split on line breaks, commas and semicolons and stored one per line; still one order at one price (a bad line is `422 INVALID_IMEI`, `invalid_imei` \"Line N ...\"; more than 30 `too_many_imeis`, a repeat `duplicate_imei`). The other check types answer `422 VALIDATION_FAILED` with `invalid_<type>`: `imeisv` 16 digits; `serial` 5 to 30 letters and digits (stored upper-case); `iccid` 18 to 22 digits starting with 89; `eid` 32 digits; `meid` 14 or 15 hexadecimal characters or 18 digits; `ecid` an optional `0x` and 8 to 16 hexadecimal characters, or 8 to 20 digits; `mac_address` 12 hexadecimal characters, alone or in pairs by `:` or `-` or in fours by `.`, stored as `AA:BB:CC:DD:EE:FF`; `mi_lock_code` 6 to 64 letters, digits and dashes; `box_sn` 4 to 32 letters, digits and dashes (stored upper-case). `text`, `number`, `select` and `textarea` are stored as sent."
+                    },
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The choices of a `select` field."
+                    },
+                    "regex": {
+                      "type": "string",
+                      "description": "`\"\"` when there is no pattern."
+                    },
+                    "isMainInput": {
+                      "type": "boolean",
+                      "description": "The service's main input (at most one field): its value is what the supplier receives as the IMEI. It is judged like any other field, by its own type (an IMEI only for the type `imei`), `required` and pattern."
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "label",
+                    "fieldType",
+                    "required",
+                    "options",
+                    "regex",
+                    "isMainInput"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "list": {
+                      "type": "string",
+                      "enum": [
+                        "model",
+                        "network",
+                        "mep"
+                      ]
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "list",
+                    "value",
+                    "label"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "code",
+              "type",
+              "category",
+              "price",
+              "currency",
+              "deliveryTime",
+              "slaMinutes",
+              "info",
+              "minQty",
+              "maxQty",
+              "qtyOptions",
+              "fields",
+              "options"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "id": 5,
+            "name": "AT&T USA Unlock",
+            "code": "IMEI-ATT-USA",
+            "type": "imei",
+            "category": {
+              "id": 4,
+              "name": "Carrier unlock"
+            },
+            "price": "16.9300",
+            "currency": "USD",
+            "deliveryTime": "1 day",
+            "slaMinutes": 1440,
+            "info": "",
+            "minQty": 1,
+            "maxQty": 1,
+            "qtyOptions": [],
+            "fields": [
+              {
+                "key": "imei",
+                "label": "IMEI",
+                "fieldType": "imei",
+                "required": true,
+                "options": [],
+                "regex": "",
+                "isMainInput": true
+              },
+              {
+                "key": "carrier_account",
+                "label": "Carrier account",
+                "fieldType": "text",
+                "required": false,
+                "options": [],
+                "regex": "",
+                "isMainInput": false
+              }
+            ],
+            "options": [
+              {
+                "list": "model",
+                "value": "iphone15",
+                "label": "iPhone 15"
+              }
+            ]
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "UNAUTHORIZED: Authentication failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 401
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAUTHORIZED": {
+              "summary": "Authentication failed.",
+              "value": {
+                "type": "https://errors.gsm.example/unauthorized",
+                "title": "Authentication failed.",
+                "status": 401,
+                "code": "UNAUTHORIZED",
+                "detail": "Authentication failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "CSRF_FAILED: The security check for this request failed.\nRANK_NOT_ALLOWED: This is not available for this account.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "CSRF_FAILED",
+                  "RANK_NOT_ALLOWED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "CSRF_FAILED": {
+              "summary": "The security check for this request failed.",
+              "value": {
+                "type": "https://errors.gsm.example/csrf-failed",
+                "title": "The security check for this request failed.",
+                "status": 403,
+                "code": "CSRF_FAILED",
+                "detail": "The security check for this request failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "RANK_NOT_ALLOWED": {
+              "summary": "This is not available for this account.",
+              "value": {
+                "type": "https://errors.gsm.example/rank-not-allowed",
+                "title": "This is not available for this account.",
+                "status": 403,
+                "code": "RANK_NOT_ALLOWED",
+                "detail": "This is not available for this account.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "404": {
+      "description": "NOT_FOUND: The requested item was not found.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 404
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "NOT_FOUND"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "NOT_FOUND": {
+              "summary": "The requested item was not found.",
+              "value": {
+                "type": "https://errors.gsm.example/not-found",
+                "title": "The requested item was not found.",
+                "status": 404,
+                "code": "NOT_FOUND",
+                "detail": "The requested item was not found.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

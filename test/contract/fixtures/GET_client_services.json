@@ -1,0 +1,563 @@
+{
+  "method": "GET",
+  "path": "/client/services",
+  "summary": "My catalog",
+  "description": "The services the signed-in merchant may order, at the price it pays (client price, else group price, else the cost after the pricing rule and the group discount, if any; a service with no price and no cost is left out). Live and `active` services in an active category whose allowed groups are empty or include the merchant's group; archived and disabled services are never listed. Default order: category order, then name, so the client can group by `category`. Filters: `type`, `categoryId`; `q` searches name, code and category; `ids` (comma-separated service ids, at most 100, each a positive whole number) keeps only those services, in the same rows: an id that is unknown, archived, off or hidden from the merchant's group is simply absent, and a bad value is `422` on `ids`. The page range applies as for every list (default 25 rows), so send `_end=100` with up to 100 ids to read them all in one call; `x-total-count` counts the services found among them. Every price shown is remembered as the merchant's listed price (price protection, user rule 9), a request with `ids` included, so a request that the browser marks as started by another site (`Sec-Fetch-Site: cross-site` or `same-site`, without an `Origin` that is one of the shop's origins) is `403 CSRF_FAILED` and remembers nothing; the portal's own server calls, which carry neither header, are answered.",
+  "parameters": [
+    {
+      "name": "_start",
+      "required": false,
+      "in": "query",
+      "description": "First row to return (0-based, inclusive). Default 0.",
+      "schema": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 10000000
+      }
+    },
+    {
+      "name": "_end",
+      "required": false,
+      "in": "query",
+      "description": "Row after the last one to return (exclusive). Default _start + 25; a page holds at most 1000 rows.",
+      "schema": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    {
+      "name": "_sort",
+      "required": false,
+      "in": "query",
+      "description": "Comma-separated sort fields. Allowed: category, name, type, id. Default: category asc, name asc.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "_order",
+      "required": false,
+      "in": "query",
+      "description": "Comma-separated directions (asc or desc), one per sort field in the same order.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    {
+      "name": "q",
+      "required": false,
+      "in": "query",
+      "description": "Case-insensitive text search over: name, code, category.name.",
+      "schema": {
+        "type": "string",
+        "maxLength": 200
+      }
+    },
+    {
+      "name": "type",
+      "required": false,
+      "in": "query",
+      "description": "Keep rows where type equals (repeat the key for IN) the value.",
+      "schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "imei",
+            "server",
+            "remote",
+            "file",
+            "rent"
+          ]
+        }
+      },
+      "style": "form",
+      "explode": true
+    },
+    {
+      "name": "type_ne",
+      "required": false,
+      "in": "query",
+      "description": "Keep rows where type is not (repeat the key for NOT IN) the value.",
+      "schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "imei",
+            "server",
+            "remote",
+            "file",
+            "rent"
+          ]
+        }
+      },
+      "style": "form",
+      "explode": true
+    },
+    {
+      "name": "categoryId",
+      "required": false,
+      "in": "query",
+      "description": "Keep rows where categoryId equals (repeat the key for IN) the value.",
+      "schema": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[1-9]\\d{0,15}$"
+        }
+      },
+      "style": "form",
+      "explode": true
+    },
+    {
+      "name": "ids",
+      "required": false,
+      "in": "query",
+      "description": "Comma-separated service ids (at most 100, each a positive whole number): only these services, when the merchant may see them. Combines with the other filters; the page range still applies.",
+      "schema": {
+        "description": "Comma-separated service ids (at most 100, each a positive whole number): only these services, when the merchant may see them. Combines with the other filters; the page range still applies.",
+        "type": "string"
+      }
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "x-gsm-alias": "Id",
+                  "description": "Numeric record id.",
+                  "examples": [
+                    42
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "imei",
+                    "server",
+                    "remote",
+                    "file",
+                    "rent"
+                  ]
+                },
+                "category": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "additionalProperties": false
+                },
+                "price": {
+                  "type": "string",
+                  "pattern": "^\\d{1,14}\\.\\d{4}$",
+                  "x-gsm-alias": "Money",
+                  "description": "What this merchant pays: its client price, group price or the cost after rules and discount, if any.",
+                  "examples": [
+                    "12.4900"
+                  ]
+                },
+                "currency": {
+                  "type": "string",
+                  "description": "The currency of `price`: `USD`."
+                },
+                "deliveryTime": {
+                  "type": "string",
+                  "description": "Display text such as `15 min` or `2 hours`."
+                },
+                "slaMinutes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "info": {
+                  "type": "string"
+                },
+                "minQty": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "maxQty": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "qtyOptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "description": "The quantities offered when the service sells fixed packs; empty otherwise."
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "code",
+                "type",
+                "category",
+                "price",
+                "currency",
+                "deliveryTime",
+                "slaMinutes",
+                "info",
+                "minQty",
+                "maxQty",
+                "qtyOptions"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "example": [
+            {
+              "id": 5,
+              "name": "AT&T USA Unlock",
+              "code": "IMEI-ATT-USA",
+              "type": "imei",
+              "category": {
+                "id": 4,
+                "name": "Carrier unlock"
+              },
+              "price": "16.9300",
+              "currency": "USD",
+              "deliveryTime": "1 day",
+              "slaMinutes": 1440,
+              "info": "",
+              "minQty": 1,
+              "maxQty": 1,
+              "qtyOptions": []
+            }
+          ]
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        "x-total-count": {
+          "description": "Rows that match the filters, before the range is applied.",
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "UNAUTHORIZED: Authentication failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 401
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAUTHORIZED": {
+              "summary": "Authentication failed.",
+              "value": {
+                "type": "https://errors.gsm.example/unauthorized",
+                "title": "Authentication failed.",
+                "status": 401,
+                "code": "UNAUTHORIZED",
+                "detail": "Authentication failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "CSRF_FAILED: The security check for this request failed.\nRANK_NOT_ALLOWED: This is not available for this account.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "CSRF_FAILED",
+                  "RANK_NOT_ALLOWED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "CSRF_FAILED": {
+              "summary": "The security check for this request failed.",
+              "value": {
+                "type": "https://errors.gsm.example/csrf-failed",
+                "title": "The security check for this request failed.",
+                "status": 403,
+                "code": "CSRF_FAILED",
+                "detail": "The security check for this request failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "RANK_NOT_ALLOWED": {
+              "summary": "This is not available for this account.",
+              "value": {
+                "type": "https://errors.gsm.example/rank-not-allowed",
+                "title": "This is not available for this account.",
+                "status": 403,
+                "code": "RANK_NOT_ALLOWED",
+                "detail": "This is not available for this account.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

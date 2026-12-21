@@ -1,0 +1,310 @@
+{
+  "method": "GET",
+  "path": "/store/v1/orders/{token}",
+  "summary": "Track an order",
+  "description": "The order the tracking token names: its public status (`pending`, `processing`, `completed`, `rejected`), the service, the input with all but its last four characters hidden, the result once it is completed, and the timeline in the shop's own words (no supplier, risk, note or cost line ever appears). The token is the whole credential (128 random bits, in the link the buyer received); an unknown, malformed or wrong token is `404`. Lookups are limited to 30 a minute per address. Never cached.",
+  "parameters": [
+    {
+      "name": "token",
+      "required": true,
+      "in": "path",
+      "description": "The tracking token.",
+      "schema": {
+        "type": "string",
+        "minLength": 16,
+        "maxLength": 128,
+        "description": "The tracking token."
+      }
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "processing",
+                  "completed",
+                  "rejected"
+                ]
+              },
+              "service": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "imei",
+                      "server",
+                      "remote",
+                      "file",
+                      "rent"
+                    ]
+                  },
+                  "deliveryTime": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "deliveryTime"
+                ],
+                "additionalProperties": false
+              },
+              "input": {
+                "description": "The IMEI or other main input with all but its last four characters hidden.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "placedAt": {
+                "type": "string",
+                "format": "date-time",
+                "x-gsm-alias": "IsoDateTime",
+                "description": "ISO 8601 UTC time with milliseconds.",
+                "examples": [
+                  "2026-03-01T09:30:00.000Z"
+                ]
+              },
+              "completedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-gsm-alias": "IsoDateTime",
+                    "description": "ISO 8601 UTC time with milliseconds.",
+                    "examples": [
+                      "2026-03-01T09:30:00.000Z"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "result": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "comment": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "comment"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What the service delivered: set once the order is completed, null before."
+              },
+              "timeline": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "description": "`created`, `paid`, `accepted`, `completed`, `rejected`, `refund` or `reopened`."
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-gsm-alias": "IsoDateTime",
+                      "description": "ISO 8601 UTC time with milliseconds.",
+                      "examples": [
+                        "2026-03-01T09:30:00.000Z"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "message",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "status",
+              "service",
+              "input",
+              "quantity",
+              "placedAt",
+              "completedAt",
+              "result",
+              "timeline"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "status": "completed",
+            "service": {
+              "name": "iCloud Clean / Lost Check",
+              "type": "imei",
+              "deliveryTime": "2 minutes"
+            },
+            "input": "•••••••••••0004",
+            "quantity": 1,
+            "placedAt": "2026-11-07T12:00:00.000Z",
+            "completedAt": "2026-11-07T12:02:10.000Z",
+            "result": {
+              "code": "Status: Clean. Carrier: unlocked. Not on the GSMA blacklist.",
+              "comment": null
+            },
+            "timeline": [
+              {
+                "type": "created",
+                "message": "Order received",
+                "createdAt": "2026-11-07T12:00:00.000Z"
+              },
+              {
+                "type": "paid",
+                "message": "Payment received",
+                "createdAt": "2026-11-07T12:00:05.000Z"
+              },
+              {
+                "type": "completed",
+                "message": "Completed",
+                "createdAt": "2026-11-07T12:02:10.000Z"
+              }
+            ]
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "404": {
+      "description": "NOT_FOUND: The requested item was not found.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 404
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "NOT_FOUND"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "NOT_FOUND": {
+              "summary": "The requested item was not found.",
+              "value": {
+                "type": "https://errors.gsm.example/not-found",
+                "title": "The requested item was not found.",
+                "status": 404,
+                "code": "NOT_FOUND",
+                "detail": "The requested item was not found.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

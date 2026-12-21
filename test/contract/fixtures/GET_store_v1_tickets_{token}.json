@@ -1,0 +1,403 @@
+{
+  "method": "GET",
+  "path": "/store/v1/tickets/{token}",
+  "summary": "Show a support ticket",
+  "description": "The conversation of the ticket the token names, without internal notes or system messages. An unknown, malformed or wrong token is `404`. A ticket’s link stops working 180 days after the ticket was resolved (also `404`); reopening the ticket opens it again. Opening a ticket filed on the contact form with a typed email confirms that address: the ticket then shows in the customer’s account (decision 053). Lookups are limited to 30 a minute per address. Never cached: the answer holds a credential or sits behind it.",
+  "parameters": [
+    {
+      "name": "token",
+      "required": true,
+      "in": "path",
+      "description": "The ticket token.",
+      "schema": {
+        "type": "string",
+        "minLength": 16,
+        "maxLength": 128,
+        "description": "The ticket token."
+      }
+    }
+  ],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "number": {
+                "type": "string",
+                "description": "The ticket number to quote, 'T-1042' style."
+              },
+              "subject": {
+                "type": "string"
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "refund",
+                  "delay",
+                  "failed_unlock",
+                  "billing",
+                  "wrong_imei",
+                  "howto",
+                  "presale",
+                  "other"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "open",
+                  "pending",
+                  "resolved"
+                ],
+                "description": "`pending` means the team waits for the customer."
+              },
+              "orderId": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-gsm-alias": "Id",
+                    "description": "Numeric record id.",
+                    "examples": [
+                      42
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The order the ticket is about, when it has one."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "x-gsm-alias": "IsoDateTime",
+                "description": "ISO 8601 UTC time with milliseconds.",
+                "examples": [
+                  "2026-03-01T09:30:00.000Z"
+                ]
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "x-gsm-alias": "IsoDateTime",
+                "description": "ISO 8601 UTC time with milliseconds.",
+                "examples": [
+                  "2026-03-01T09:30:00.000Z"
+                ]
+              },
+              "resolvedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-gsm-alias": "IsoDateTime",
+                    "description": "ISO 8601 UTC time with milliseconds.",
+                    "examples": [
+                      "2026-03-01T09:30:00.000Z"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "messages": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "x-gsm-alias": "Id",
+                      "description": "Numeric record id.",
+                      "examples": [
+                        42
+                      ]
+                    },
+                    "from": {
+                      "type": "string",
+                      "enum": [
+                        "you",
+                        "support"
+                      ],
+                      "description": "`you` is the requester, `support` is the team."
+                    },
+                    "body": {
+                      "type": "string",
+                      "description": "May be `''` when the message is files only."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-gsm-alias": "IsoDateTime",
+                      "description": "ISO 8601 UTC time with milliseconds.",
+                      "examples": [
+                        "2026-03-01T09:30:00.000Z"
+                      ]
+                    },
+                    "attachments": {
+                      "description": "The files of the message, oldest first; empty when it has none. Always sent; optional in the schema until the storefront merge.",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "x-gsm-alias": "Id",
+                            "description": "Numeric record id.",
+                            "examples": [
+                              42
+                            ]
+                          },
+                          "filename": {
+                            "type": "string",
+                            "description": "The stored base name: the download is saved under it. Never shown inline."
+                          },
+                          "mime": {
+                            "type": "string",
+                            "description": "`application/pdf`, `image/jpeg` or `image/png`."
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "Bytes, at most 5 MiB."
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "filename",
+                          "mime",
+                          "size"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "from",
+                    "body",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Oldest first, without internal notes."
+              },
+              "seenByYou": {
+                "description": "The newest support message the requester has seen (their own mark), or null. Always sent; optional in the schema until the storefront merge.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-gsm-alias": "Id",
+                    "description": "Numeric record id.",
+                    "examples": [
+                      42
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "seenBySupport": {
+                "description": "The newest message of the requester that support has seen, or null: show `Seen` under it and the older ones. Always sent; optional in the schema until the storefront merge.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-gsm-alias": "Id",
+                    "description": "Numeric record id.",
+                    "examples": [
+                      42
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "seenBySupportAt": {
+                "description": "When support saw it, or null. Always sent; optional in the schema until the storefront merge.",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-gsm-alias": "IsoDateTime",
+                    "description": "ISO 8601 UTC time with milliseconds.",
+                    "examples": [
+                      "2026-03-01T09:30:00.000Z"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "number",
+              "subject",
+              "category",
+              "status",
+              "orderId",
+              "createdAt",
+              "updatedAt",
+              "resolvedAt",
+              "messages"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "number": "T-1042",
+            "subject": "Where is my unlock? (SF-20431)",
+            "category": "delay",
+            "status": "pending",
+            "orderId": 20431,
+            "createdAt": "2026-11-08T09:30:00.000Z",
+            "updatedAt": "2026-11-08T10:12:00.000Z",
+            "resolvedAt": null,
+            "messages": [
+              {
+                "id": 9000,
+                "from": "you",
+                "body": "I paid yesterday and still have no code.",
+                "createdAt": "2026-11-08T09:30:00.000Z",
+                "attachments": [
+                  {
+                    "id": 7001,
+                    "filename": "payment.png",
+                    "mime": "image/png",
+                    "size": 48213
+                  }
+                ]
+              },
+              {
+                "id": 9001,
+                "from": "support",
+                "body": "Hi, your order is with the carrier and should finish within the hour.",
+                "createdAt": "2026-11-08T10:12:00.000Z",
+                "attachments": []
+              }
+            ],
+            "seenByYou": 9001,
+            "seenBySupport": 9000,
+            "seenBySupportAt": "2026-11-08T10:05:00.000Z"
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "404": {
+      "description": "NOT_FOUND: The requested item was not found.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 404
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "NOT_FOUND"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "NOT_FOUND": {
+              "summary": "The requested item was not found.",
+              "value": {
+                "type": "https://errors.gsm.example/not-found",
+                "title": "The requested item was not found.",
+                "status": 404,
+                "code": "NOT_FOUND",
+                "detail": "The requested item was not found.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

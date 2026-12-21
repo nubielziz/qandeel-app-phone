@@ -1,0 +1,89 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// The layers of docs/ARCHITECTURE.md, checked by their imports.
+void main() {
+  final files = [
+    for (final file in Directory('lib').listSync(recursive: true).whereType<File>())
+      if (file.path.endsWith('.dart') && !file.path.endsWith('.g.dart') && !file.path.endsWith('.freezed.dart')) file,
+  ];
+
+  List<String> importsOf(File file) => [
+    for (final match in RegExp(r"^import '([^']+)'", multiLine: true).allMatches(file.readAsStringSync()))
+      match.group(1)!,
+  ];
+
+  List<String> offenders(bool Function(String path) where, bool Function(String path, String import) refused) => [
+    for (final file in files)
+      if (where(file.path))
+        for (final import in importsOf(file))
+          if (refused(file.path, import)) '${file.path} imports $import',
+  ];
+
+  test('nothing below the UI imports widgets', () {
+    final found = offenders(
+      (path) => !path.startsWith('lib/app/') && path != 'lib/main.dart',
+      (_, import) =>
+          import.startsWith('package:flutter/') &&
+          import != 'package:flutter/foundation.dart' &&
+          import != 'package:flutter/services.dart',
+    );
+    expect(found, isEmpty);
+  });
+
+  test('domain is pure Dart: no Riverpod, no HTTP, no plugins, no data or application layer', () {
+    const allowed = [
+      'dart:async',
+      'dart:convert',
+      'dart:math',
+      'dart:typed_data',
+      'package:meta/',
+      'package:freezed_annotation/',
+      'package:imei_hub/core/error/',
+      'package:imei_hub/core/files/file_types.dart',
+      'package:imei_hub/core/format/',
+      'package:imei_hub/core/idempotency/',
+      'package:imei_hub/core/json/',
+      'package:imei_hub/core/links/',
+      'package:imei_hub/core/live/live_events.dart',
+      'package:imei_hub/core/money/',
+      'package:imei_hub/core/network/query.dart',
+      'package:imei_hub/core/network/request_cancellation.dart',
+      'package:imei_hub/core/paging/page.dart',
+      'package:imei_hub/core/session/account_',
+      'package:imei_hub/core/cache/cached_resource.dart',
+      'package:imei_hub/core/validation/',
+    ];
+    final found = offenders(
+      (path) => path.contains('/domain/'),
+      (_, import) =>
+          !allowed.any(import.startsWith) && !RegExp('^package:imei_hub/features/[a-z_]+/domain/').hasMatch(import),
+    );
+    expect(found, isEmpty);
+  });
+
+  test('data does not know the application layer', () {
+    expect(offenders((path) => path.contains('/data/'), (_, import) => import.contains('/application/')), isEmpty);
+  });
+
+  test('a feature uses another feature only through its domain or its providers', () {
+    String? featureOf(String path) => RegExp('features/([a-z_]+)/').firstMatch(path)?.group(1);
+    final found = offenders(
+      (path) => path.startsWith('lib/features/'),
+      (path, import) => featureOf(import) != null && featureOf(import) != featureOf(path) && import.contains('/data/'),
+    );
+    expect(found, isEmpty);
+  });
+
+  test('core does not know the features', () {
+    expect(offenders((path) => path.startsWith('lib/core/'), (_, i) => i.contains('imei_hub/features/')), isEmpty);
+  });
+
+  test('Dio stays inside the network folder', () {
+    expect(
+      offenders((path) => !path.startsWith('lib/core/network/'), (_, import) => import.startsWith('package:dio')),
+      isEmpty,
+    );
+  });
+}

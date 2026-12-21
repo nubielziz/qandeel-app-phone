@@ -1,0 +1,809 @@
+{
+  "method": "POST",
+  "path": "/client/invoices",
+  "summary": "Ask for a top-up invoice",
+  "description": "Writes a top-up invoice (status open, due in 14 days) through one of the merchant payment methods: `fee = amount x percent + fixed`, `netAmount = amount - fee` (the wallet is credited with it when the invoice is paid). A manual method answers `{ invoice, instructions }`; an automatic one opens a checkout and answers `{ invoice, paymentUrl }` (`502 GATEWAY_ERROR` when the gateway fails: the invoice reserved for it is voided). 422 on `gatewayId` for a method the merchant may not use, and on `amount` outside the method limits, above the group limit per deposit, too small for the fee, or (for an automatic method) with more decimals than it can charge exactly (`not_chargeable`, two for a card page). A card method asks for 3-D Secure while the shop's `require3ds` policy is on. A merchant holds at most five unpaid top-up invoices that are less than 24 hours old or have a receipt in review: the next one is `409 CONFLICT`, before any payment page is opened (decision 049). The optional `Idempotency-Key` header makes a retry answer the same invoice (`idempotency-replayed: true`); the same key with another gateway or amount is `409 IDEMPOTENCY_KEY_REUSED` (decision 064). Only an account of a merchant rank may ask: another rank is `403 RANK_NOT_ALLOWED`.",
+  "parameters": [
+    {
+      "name": "idempotency-key",
+      "in": "header",
+      "description": "Makes a retry safe: the same key with the same gateway and amount answers the same invoice (`idempotency-replayed: true`), the same key with another request is `409 IDEMPOTENCY_KEY_REUSED`, and one whose payment page is still opening is `409 IDEMPOTENCY_IN_PROGRESS`.",
+      "required": false,
+      "schema": {
+        "type": "string",
+        "description": "Makes a retry safe: the same key with the same gateway and amount answers the same invoice (`idempotency-replayed: true`), the same key with another request is `409 IDEMPOTENCY_KEY_REUSED`, and one whose payment page is still opening is `409 IDEMPOTENCY_IN_PROGRESS`.",
+        "minLength": 1,
+        "maxLength": 100,
+        "pattern": "^[\\x21-\\x7e]+$"
+      }
+    }
+  ],
+  "requestBody": {
+    "required": true,
+    "content": {
+      "application/json": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "amount": {
+              "type": "string",
+              "description": "A decimal amount above zero with up to four decimals."
+            },
+            "gatewayId": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "x-gsm-alias": "Id",
+              "description": "Numeric record id.",
+              "examples": [
+                42
+              ]
+            }
+          },
+          "required": [
+            "amount",
+            "gatewayId"
+          ]
+        },
+        "examples": {
+          "example": {
+            "value": {
+              "amount": "100",
+              "gatewayId": 3
+            }
+          }
+        }
+      }
+    }
+  },
+  "responses": {
+    "201": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "invoice": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-gsm-alias": "Id",
+                    "description": "Numeric record id.",
+                    "examples": [
+                      42
+                    ]
+                  },
+                  "number": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "topup",
+                      "manual",
+                      "statement"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "paid",
+                      "void"
+                    ]
+                  },
+                  "amount": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  },
+                  "fee": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  },
+                  "netAmount": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "What the wallet is credited when the invoice is paid.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  },
+                  "taxAmount": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  },
+                  "taxRate": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^-?\\d+(\\.\\d+)?$",
+                    "x-gsm-alias": "Decimal",
+                    "description": "Exact decimal number as a string.",
+                    "examples": [
+                      "19.0000"
+                    ]
+                  },
+                  "total": {
+                    "type": "string",
+                    "pattern": "^\\d{1,14}\\.\\d{4}$",
+                    "x-gsm-alias": "Money",
+                    "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                    "examples": [
+                      "12.4900"
+                    ]
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "gateway": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991,
+                            "x-gsm-alias": "Id",
+                            "description": "Numeric record id.",
+                            "examples": [
+                              42
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "dueAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-gsm-alias": "IsoDateTime",
+                        "description": "ISO 8601 UTC time with milliseconds.",
+                        "examples": [
+                          "2026-03-01T09:30:00.000Z"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "paidAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-gsm-alias": "IsoDateTime",
+                        "description": "ISO 8601 UTC time with milliseconds.",
+                        "examples": [
+                          "2026-03-01T09:30:00.000Z"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "pdfFileId": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991,
+                        "x-gsm-alias": "Id",
+                        "description": "Numeric record id.",
+                        "examples": [
+                          42
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The PDF copy; download it with `GET /client/files/:id`."
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "x-gsm-alias": "IsoDateTime",
+                    "description": "ISO 8601 UTC time with milliseconds.",
+                    "examples": [
+                      "2026-03-01T09:30:00.000Z"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "number",
+                  "kind",
+                  "status",
+                  "amount",
+                  "fee",
+                  "netAmount",
+                  "taxAmount",
+                  "taxRate",
+                  "total",
+                  "currency",
+                  "description",
+                  "gateway",
+                  "dueAt",
+                  "paidAt",
+                  "pdfFileId",
+                  "createdAt"
+                ],
+                "additionalProperties": false
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "paymentUrl": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "invoice"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "invoice": {
+              "id": 312,
+              "number": "INV-2026-0312",
+              "kind": "topup",
+              "status": "open",
+              "amount": "100.0000",
+              "fee": "0.0000",
+              "netAmount": "100.0000",
+              "taxAmount": "0.0000",
+              "taxRate": "0.0000",
+              "total": "100.0000",
+              "currency": "USD",
+              "description": null,
+              "gateway": {
+                "id": 3,
+                "name": "Bank transfer"
+              },
+              "dueAt": "2026-11-15T10:00:00.000Z",
+              "paidAt": null,
+              "pdfFileId": null,
+              "createdAt": "2026-11-01T10:00:00.000Z"
+            },
+            "instructions": "IBAN JO94 CBJO 0010 0000 0000 0131 000302"
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "UNAUTHORIZED: Authentication failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 401
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAUTHORIZED": {
+              "summary": "Authentication failed.",
+              "value": {
+                "type": "https://errors.gsm.example/unauthorized",
+                "title": "Authentication failed.",
+                "status": 401,
+                "code": "UNAUTHORIZED",
+                "detail": "Authentication failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "CSRF_FAILED: The security check for this request failed.\nRANK_NOT_ALLOWED: This is not available for this account.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "CSRF_FAILED",
+                  "RANK_NOT_ALLOWED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "CSRF_FAILED": {
+              "summary": "The security check for this request failed.",
+              "value": {
+                "type": "https://errors.gsm.example/csrf-failed",
+                "title": "The security check for this request failed.",
+                "status": 403,
+                "code": "CSRF_FAILED",
+                "detail": "The security check for this request failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "RANK_NOT_ALLOWED": {
+              "summary": "This is not available for this account.",
+              "value": {
+                "type": "https://errors.gsm.example/rank-not-allowed",
+                "title": "This is not available for this account.",
+                "status": 403,
+                "code": "RANK_NOT_ALLOWED",
+                "detail": "This is not available for this account.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "409": {
+      "description": "CONFLICT: The request conflicts with the current state.\nIDEMPOTENCY_KEY_REUSED: This idempotency key was already used with a different request.\nIDEMPOTENCY_IN_PROGRESS: A request with this key is still being processed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 409
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "CONFLICT",
+                  "IDEMPOTENCY_KEY_REUSED",
+                  "IDEMPOTENCY_IN_PROGRESS"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "CONFLICT": {
+              "summary": "The request conflicts with the current state.",
+              "value": {
+                "type": "https://errors.gsm.example/conflict",
+                "title": "The request conflicts with the current state.",
+                "status": 409,
+                "code": "CONFLICT",
+                "detail": "The request conflicts with the current state.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "IDEMPOTENCY_KEY_REUSED": {
+              "summary": "This idempotency key was already used with a different request.",
+              "value": {
+                "type": "https://errors.gsm.example/idempotency-key-reused",
+                "title": "This idempotency key was already used with a different request.",
+                "status": 409,
+                "code": "IDEMPOTENCY_KEY_REUSED",
+                "detail": "This idempotency key was already used with a different request.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "IDEMPOTENCY_IN_PROGRESS": {
+              "summary": "A request with this key is still being processed.",
+              "value": {
+                "type": "https://errors.gsm.example/idempotency-in-progress",
+                "title": "A request with this key is still being processed.",
+                "status": 409,
+                "code": "IDEMPOTENCY_IN_PROGRESS",
+                "detail": "A request with this key is still being processed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "502": {
+      "description": "GATEWAY_ERROR: The payment gateway reported an error.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 502
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "GATEWAY_ERROR"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "GATEWAY_ERROR": {
+              "summary": "The payment gateway reported an error.",
+              "value": {
+                "type": "https://errors.gsm.example/gateway-error",
+                "title": "The payment gateway reported an error.",
+                "status": 502,
+                "code": "GATEWAY_ERROR",
+                "detail": "The payment gateway reported an error.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

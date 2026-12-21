@@ -1,0 +1,8 @@
+{
+  "APP_ENV": "production",
+  "API_BASE_URL": "https://imei-hub.com",
+  "SHOP_ORIGIN": "https://imei-hub.com",
+  "TURNSTILE_SITE_KEY": "0x4AAAAAAGOWj20zkRsbnDLt",
+  "MERCHANT_WHATSAPP": "+20 12 10230575",
+  "GUEST_CHECKOUT": "false"
+}

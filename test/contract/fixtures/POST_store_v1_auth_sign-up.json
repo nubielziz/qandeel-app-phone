@@ -1,0 +1,394 @@
+{
+  "method": "POST",
+  "path": "/store/v1/auth/sign-up",
+  "summary": "Sign up with the full details",
+  "description": "Makes a shop account (decision 079): every field is required. Answers `204` for every valid body whoever holds the email, so it cannot be used to find out who has an account (the password is hashed before the address is looked up, in every case). For an address that already has an account it mails, where `POST /store/v1/auth/magic-link` would mail its sign-in link, that link in a mail that says \"You already have an account. Nothing was changed.\" (nothing for an account that gets no link), and keeps nothing of the form. For any other address it mails \"Finish creating your account\" with a sign-in link valid one hour (\"no account is made until the link is opened\"), and the form waits beside that link (the password only as an argon2id hash). Each link keeps its own form: a second sign-up mails a second link, and whichever link is opened first applies its own form and ends the others. Opening the link (`POST /store/v1/auth/verify`) in the browser that sent the form makes the account with the name (first name, a space, last name), the country (and the shop currency it derives), the phone and the password, and signs it in (`passwordSet: true`). Opened in any other browser it makes the account and signs it in with nothing of the form (`passwordSet: false`, and `pendingDetails` to confirm with `POST /store/v1/auth/sign-up/finish`), because anywhere else the form could be a stranger’s: someone who signed up with your address could otherwise sign in to your account with a password of their own. `422` names the field: `password` with `WEAK_PASSWORD` and the policy’s sentence (at least 10 characters, not trivial, without the email or the names), `country` with code `unsupported` for a country outside the shop’s tax windows (any listed country when there are none), `lastName` when both names together pass 119 characters, and `email`, `firstName`, `lastName` and `phone` for their shapes (names and phone refuse line breaks, tabs and invisible direction marks). The budget of `POST /store/v1/auth/magic-link` (per network and email, and five mails an hour per address) covers both routes. Needs the anti-bot token (`X-Turnstile-Token`). Every answer sets the HttpOnly cookie of the asking browser, as `POST /store/v1/auth/magic-link` does.",
+  "parameters": [
+    {
+      "name": "x-turnstile-token",
+      "in": "header",
+      "description": "The Cloudflare Turnstile widget's token (its `cf-turnstile-response` value). A missing or failed check answers `403 TURNSTILE_FAILED`; a token is single use and valid for five minutes, so a retried write needs a new one.",
+      "required": true,
+      "schema": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      }
+    }
+  ],
+  "requestBody": {
+    "required": true,
+    "content": {
+      "application/json": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "email": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "description": "The password, as typed: at least 10 characters, not trivial, without the email or the names."
+            },
+            "firstName": {
+              "description": "The first name: trimmed, then 1 to 60 characters, no line break or other control character; any script.",
+              "type": "string",
+              "maxLength": 256
+            },
+            "lastName": {
+              "description": "The last name: trimmed, then 1 to 60 characters, no line break or other control character; any script.",
+              "type": "string",
+              "maxLength": 256
+            },
+            "country": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$",
+              "description": "ISO 3166 alpha-2 (any case): a country of the shop’s tax windows (`taxRates` of `GET /store/v1/config`), or any country when there is none."
+            },
+            "phone": {
+              "description": "The phone number with its country code. Spaces, dashes, dots and brackets are removed; what is left must be an optional leading `+` and 7 to 15 digits, and is stored in that form (`+962791234567`).",
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "email",
+            "password",
+            "firstName",
+            "lastName",
+            "country",
+            "phone"
+          ]
+        },
+        "examples": {
+          "example": {
+            "value": {
+              "email": "daniel.whitmore@example.com",
+              "password": "a-long-password",
+              "firstName": "Daniel",
+              "lastName": "Whitmore",
+              "country": "GB",
+              "phone": "+44 7700 900123"
+            }
+          }
+        }
+      }
+    }
+  },
+  "responses": {
+    "204": {
+      "description": "Done. No body.",
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "IP_NOT_ALLOWED: Access from this network address is not allowed.\nTURNSTILE_FAILED: The anti-bot check failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "IP_NOT_ALLOWED",
+                  "TURNSTILE_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "IP_NOT_ALLOWED": {
+              "summary": "Access from this network address is not allowed.",
+              "value": {
+                "type": "https://errors.gsm.example/ip-not-allowed",
+                "title": "Access from this network address is not allowed.",
+                "status": 403,
+                "code": "IP_NOT_ALLOWED",
+                "detail": "Access from this network address is not allowed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "TURNSTILE_FAILED": {
+              "summary": "The anti-bot check failed.",
+              "value": {
+                "type": "https://errors.gsm.example/turnstile-failed",
+                "title": "The anti-bot check failed.",
+                "status": 403,
+                "code": "TURNSTILE_FAILED",
+                "detail": "The anti-bot check failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.\nWEAK_PASSWORD: This password is too weak.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED",
+                  "WEAK_PASSWORD"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "WEAK_PASSWORD": {
+              "summary": "This password is too weak.",
+              "value": {
+                "type": "https://errors.gsm.example/weak-password",
+                "title": "This password is too weak.",
+                "status": 422,
+                "code": "WEAK_PASSWORD",
+                "detail": "This password is too weak.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "429": {
+      "description": "RATE_LIMITED: You are sending requests too quickly.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 429
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "RATE_LIMITED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "RATE_LIMITED": {
+              "summary": "You are sending requests too quickly.",
+              "value": {
+                "type": "https://errors.gsm.example/rate-limited",
+                "title": "You are sending requests too quickly.",
+                "status": 429,
+                "code": "RATE_LIMITED",
+                "detail": "You are sending requests too quickly.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        "retry-after": {
+          "description": "Seconds to wait before the next request.",
+          "schema": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

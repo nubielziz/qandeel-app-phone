@@ -1,0 +1,100 @@
+{
+  "method": "GET",
+  "path": "/store/v1/home-banners",
+  "summary": "List the home page banners",
+  "description": "The active banners in the staff order (`sort`, then `id`), at most 12. Public; cacheable for 30 seconds (`Cache-Control: public, max-age=30`). An empty list is a valid answer: the shop then shows no slider.",
+  "parameters": [],
+  "requestBody": null,
+  "responses": {
+    "200": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "banners": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "x-gsm-alias": "Id",
+                      "description": "Numeric record id.",
+                      "examples": [
+                        42
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "The heading and the alt text of the picture."
+                    },
+                    "linkUrl": {
+                      "description": "A path on the site or an `https` address; `null` when the banner has no link.",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "imageUrl": {
+                      "type": "string",
+                      "description": "A root-relative path `/store/v1/media/<sha256>.<jpg|png|webp>`."
+                    },
+                    "width": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Pixels of the picture."
+                    },
+                    "height": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "description": "Pixels of the picture."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "linkUrl",
+                    "imageUrl",
+                    "width",
+                    "height"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "banners"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "banners": [
+              {
+                "id": 3,
+                "title": "Unlock any iPhone",
+                "linkUrl": "/services",
+                "imageUrl": "/store/v1/media/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.webp",
+                "width": 1400,
+                "height": 832
+              }
+            ]
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

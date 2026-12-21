@@ -1,0 +1,838 @@
+{
+  "method": "POST",
+  "path": "/store/v1/checkout-sessions",
+  "summary": "Open a checkout",
+  "description": "Starts a purchase, as a guest or as a signed-in retail account: the session locks the retail price, the tax rate of the buyer's `country` and the exchange rate of `currency` for 30 minutes. A guest's email makes (or finds) the guest record of that email: it never attaches to the login account of the email, whatever its rank. A request that carries the cookie of a signed-in account (and its `X-CSRF-Token`, else `403 CSRF_FAILED` and nothing is written) opens the checkout as that account instead: `email` must be the email of the account in any case (else `422` on `email`: \"Use the email of your account, or sign out to check out as a guest.\"), the `guestCheckout` switch does not apply and the session belongs to the signed-in account. A signed-in merchant rank is refused (`403 RANK_NOT_ALLOWED`, \"Your account orders from its price list.\") and nothing is written. A request without a usable account session is a guest. The order fields come in `inputs`, each judged by its own type, required tick and pattern (decision 073: the service type `imei` forces nothing); a field of type `imei` holds one IMEI (spaces and dashes removed, 15 digits, Luhn; else `422 INVALID_IMEI` with `invalid_imei` on `inputs.<key>`). Decision 076: a field of type `imei_bulk` holds 1 to 30 IMEIs, still one order at one price (a bad line is `422 INVALID_IMEI`), and the other check types answer `422 VALIDATION_FAILED` with `invalid_<type>` on `inputs.<key>`. On an IMEI service the main input may also come as `imei` (older shop pages; it is the value of the main-input field, wins over a value under its key and is reported on `imei`; a service without such a field takes it as sent). A blocklisted IMEI is refused whenever the main input, a field of type `imei` or a line of a field of type `imei_bulk` reads as a valid IMEI. An account or guest record that may not act is refused (`403 ACCOUNT_SUSPENDED`), and so is a guest whose email belongs to a login account that is suspended, blocked or erased, with the same answer as a blocklist hit and no guest record made; when the shop requires an account (`guestCheckout` off) a guest gets `401 UNAUTHORIZED`. A service the shop cannot sell is `422` on `serviceId`. While the shop has a tax window in force for any country, a `country` without one is `422` on `country` (code `unsupported`, \"Choose a country.\"), the refusal of the customer profile; a shop with no tax window in force accepts, without tax, any listed country code (the ISO 3166-1 alpha-2 codes and `XK`, in any case) and refuses any other two letters (`UK`, `ZZ`) with the same `422` (decision 079). While the `country` has a regional tax window in force, `region` must name a region that has one (any case), else `422` on `region` (code `unsupported`, \"Choose a region.\"); the national window alone does not apply then. An email that staff blocked for guest checkouts is refused to a guest like any blocked email (`403 ACCOUNT_SUSPENDED`) and accepted for its signed-in account (decision 050). The answer carries the session token: the whole credential of the next two routes. Paying comes later. Needs the anti-bot token (`X-Turnstile-Token`). The answer holds the token, so it is never cached. `currency` must be on offer in `GET /store/v1/config` (`422` on `currency` otherwise).",
+  "parameters": [
+    {
+      "name": "x-turnstile-token",
+      "in": "header",
+      "description": "The Cloudflare Turnstile widget's token (its `cf-turnstile-response` value). A missing or failed check answers `403 TURNSTILE_FAILED`; a token is single use and valid for five minutes, so a retried write needs a new one.",
+      "required": true,
+      "schema": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      }
+    }
+  ],
+  "requestBody": {
+    "required": true,
+    "content": {
+      "application/json": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "serviceId": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "x-gsm-alias": "Id",
+              "description": "The service page the buyer is on (`id` of `GET /store/v1/services`).",
+              "examples": [
+                42
+              ]
+            },
+            "email": {
+              "description": "Where the receipt and the tracking link go; signed out, the email names the guest record of the buyer (never the login account of that email).",
+              "type": "string",
+              "maxLength": 254
+            },
+            "country": {
+              "description": "The buyer's country: the tax of its window is locked on the session. While the shop has a tax window in force, it must be a country that has one (the `taxRates` of `GET /store/v1/config`).",
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$"
+            },
+            "region": {
+              "description": "The buyer's region, for the countries that tax by region: while the `country` has a regional window in force (a `taxRates` row of `GET /store/v1/config` with a `region`), it must be one of those regions, in any case.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "currency": {
+              "description": "The currency to pay in (one `GET /store/v1/config` lists). Default: USD.",
+              "type": "string",
+              "pattern": "^[A-Za-z]{3}$"
+            },
+            "quantity": {
+              "description": "Defaults to the service's minimum.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "imei": {
+              "description": "The main input of an IMEI service, from older shop pages: the value of its main-input field (it wins over a value sent under that field's key; a service without such a field takes it as sent). The shop now types it into the field (`inputs`).",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "inputs": {
+              "description": "The values of the service's order fields by field key (`GET /store/v1/services/:slug`), each judged by its field's type, required tick and pattern and stored in its type's form (an `imei` as digits, an `imei_bulk` list one IMEI per line; decisions 073 and 076). At most 2000 characters as sent; the stored form at most 500 (`too_long` on `inputs.<key>`; an `imei_bulk` list of more than 30 IMEIs is `too_many_imeis` first).",
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "utm": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "medium": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "campaign": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "term": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "content": {
+                  "type": "string",
+                  "maxLength": 100
+                }
+              },
+              "description": "Where the buyer came from."
+            }
+          },
+          "required": [
+            "serviceId",
+            "email",
+            "country"
+          ]
+        },
+        "examples": {
+          "example": {
+            "value": {
+              "serviceId": 1,
+              "email": "sam@mail.example",
+              "country": "GB",
+              "currency": "GBP",
+              "inputs": {
+                "imei": "353890110000004"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "responses": {
+    "201": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "description": "The capability token of this checkout: the whole credential of its routes."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "paid",
+                  "expired"
+                ],
+                "description": "`open` until paid; `expired` once `expiresAt` has passed unpaid."
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time",
+                "x-gsm-alias": "IsoDateTime",
+                "description": "ISO 8601 UTC time with milliseconds.",
+                "examples": [
+                  "2026-03-01T09:30:00.000Z"
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "x-gsm-alias": "IsoDateTime",
+                "description": "ISO 8601 UTC time with milliseconds.",
+                "examples": [
+                  "2026-03-01T09:30:00.000Z"
+                ]
+              },
+              "service": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991,
+                    "x-gsm-alias": "Id",
+                    "description": "Numeric record id.",
+                    "examples": [
+                      42
+                    ]
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "imei",
+                      "server",
+                      "remote",
+                      "file",
+                      "rent"
+                    ]
+                  },
+                  "deliveryTime": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "type",
+                  "deliveryTime"
+                ],
+                "additionalProperties": false
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "imei": {
+                "description": "The main input of an IMEI service (usually its IMEI) with all but its last four characters hidden; a list of IMEIs (a main input of type `imei_bulk`, decision 076) shows its first IMEI so, then ` +N more` for the others (`•••••••••••0861 +2 more`; a one-item list reads like one IMEI). null for another service or none.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "type": "string",
+                "description": "The buyer's address with most of it hidden."
+              },
+              "country": {
+                "description": "The country the tax was locked for.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "currency": {
+                "type": "string",
+                "description": "The currency the buyer pays in."
+              },
+              "fxRate": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "x-gsm-alias": "Decimal",
+                "description": "Units of the currency per 1 USD, locked on the session (8 decimals).",
+                "examples": [
+                  "19.0000"
+                ]
+              },
+              "taxRate": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^-?\\d+(\\.\\d+)?$",
+                "x-gsm-alias": "Decimal",
+                "description": "The locked tax rate in percent.",
+                "examples": [
+                  "19.0000"
+                ]
+              },
+              "amounts": {
+                "type": "object",
+                "properties": {
+                  "usd": {
+                    "type": "object",
+                    "properties": {
+                      "net": {
+                        "type": "string",
+                        "pattern": "^\\d{1,14}\\.\\d{4}$",
+                        "x-gsm-alias": "Money",
+                        "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                        "examples": [
+                          "12.4900"
+                        ]
+                      },
+                      "tax": {
+                        "type": "string",
+                        "pattern": "^\\d{1,14}\\.\\d{4}$",
+                        "x-gsm-alias": "Money",
+                        "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                        "examples": [
+                          "12.4900"
+                        ]
+                      },
+                      "gross": {
+                        "type": "string",
+                        "pattern": "^\\d{1,14}\\.\\d{4}$",
+                        "x-gsm-alias": "Money",
+                        "description": "`net` plus `tax`.",
+                        "examples": [
+                          "12.4900"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "net",
+                      "tax",
+                      "gross"
+                    ],
+                    "additionalProperties": false,
+                    "description": "What the session stores, in USD."
+                  },
+                  "display": {
+                    "type": "object",
+                    "properties": {
+                      "net": {
+                        "type": "string",
+                        "pattern": "^\\d{1,14}\\.\\d{4}$",
+                        "x-gsm-alias": "Money",
+                        "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                        "examples": [
+                          "12.4900"
+                        ]
+                      },
+                      "tax": {
+                        "type": "string",
+                        "pattern": "^\\d{1,14}\\.\\d{4}$",
+                        "x-gsm-alias": "Money",
+                        "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                        "examples": [
+                          "12.4900"
+                        ]
+                      },
+                      "gross": {
+                        "type": "string",
+                        "pattern": "^\\d{1,14}\\.\\d{4}$",
+                        "x-gsm-alias": "Money",
+                        "description": "`net` plus `tax`.",
+                        "examples": [
+                          "12.4900"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "net",
+                      "tax",
+                      "gross"
+                    ],
+                    "additionalProperties": false,
+                    "description": "The same in the buyer's currency: the gross is what is charged."
+                  }
+                },
+                "required": [
+                  "usd",
+                  "display"
+                ],
+                "additionalProperties": false
+              },
+              "consent": {
+                "type": "object",
+                "properties": {
+                  "required": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "terms",
+                        "privacy",
+                        "refund_policy",
+                        "withdrawal_waiver",
+                        "marketing"
+                      ]
+                    },
+                    "description": "What must be granted before payment."
+                  },
+                  "granted": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "terms",
+                        "privacy",
+                        "refund_policy",
+                        "withdrawal_waiver",
+                        "marketing"
+                      ]
+                    },
+                    "description": "What is granted now (the latest record of each purpose)."
+                  },
+                  "complete": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "required",
+                  "granted",
+                  "complete"
+                ],
+                "additionalProperties": false
+              },
+              "paymentMethods": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "supports3ds": {
+                      "type": "boolean"
+                    },
+                    "preset": {
+                      "description": "The key of the ready-made method it was made from; null for a custom method (feature 32).",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "logoUrl": {
+                      "description": "The public path of the logo staff uploaded; null when none, then show the bundled logo of `preset` (feature 32).",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "name",
+                    "supports3ds",
+                    "preset",
+                    "logoUrl"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "balancePayable": {
+                "type": "boolean",
+                "description": "Feature 21: true when the store balance is switched on and this checkout was opened by a signed-in retail account, so `POST /store/v1/checkout-sessions/:token/balance-payment` may pay it (with that account signed in). Never the balance itself: read it from `GET /store/v1/me/wallet`."
+              },
+              "trackingToken": {
+                "description": "The tracking token of the order this payment created (`GET /store/v1/orders/:token`); null until the checkout is paid. The holder of the checkout token is the buyer, so the shop can send them to their order without an account.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "token",
+              "status",
+              "expiresAt",
+              "createdAt",
+              "service",
+              "quantity",
+              "imei",
+              "email",
+              "country",
+              "currency",
+              "fxRate",
+              "taxRate",
+              "amounts",
+              "consent",
+              "paymentMethods",
+              "balancePayable",
+              "trackingToken"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "token": "Zk3b0jY8mQe1xVn7hT2cLw",
+            "status": "open",
+            "expiresAt": "2026-11-07T12:30:00.000Z",
+            "createdAt": "2026-11-07T12:00:00.000Z",
+            "service": {
+              "id": 1,
+              "name": "iCloud Clean / Lost Check",
+              "type": "imei",
+              "deliveryTime": "2 minutes"
+            },
+            "quantity": 1,
+            "imei": "•••••••••••0004",
+            "email": "sa•••@mail.example",
+            "country": "GB",
+            "currency": "GBP",
+            "fxRate": "0.80185000",
+            "taxRate": "20.0000",
+            "amounts": {
+              "usd": {
+                "net": "3.9900",
+                "tax": "0.8000",
+                "gross": "4.7900"
+              },
+              "display": {
+                "net": "3.2000",
+                "tax": "0.6400",
+                "gross": "3.8400"
+              }
+            },
+            "consent": {
+              "required": [
+                "terms",
+                "privacy",
+                "withdrawal_waiver"
+              ],
+              "granted": [],
+              "complete": false
+            },
+            "paymentMethods": [
+              {
+                "code": "card",
+                "name": "Card gateway",
+                "supports3ds": true,
+                "preset": null,
+                "logoUrl": null
+              }
+            ],
+            "balancePayable": false,
+            "trackingToken": null
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "UNAUTHORIZED: Authentication failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 401
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAUTHORIZED": {
+              "summary": "Authentication failed.",
+              "value": {
+                "type": "https://errors.gsm.example/unauthorized",
+                "title": "Authentication failed.",
+                "status": 401,
+                "code": "UNAUTHORIZED",
+                "detail": "Authentication failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "ACCOUNT_SUSPENDED: This account is suspended.\nCSRF_FAILED: The security check for this request failed.\nRANK_NOT_ALLOWED: This is not available for this account.\nTURNSTILE_FAILED: The anti-bot check failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "ACCOUNT_SUSPENDED",
+                  "CSRF_FAILED",
+                  "RANK_NOT_ALLOWED",
+                  "TURNSTILE_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "ACCOUNT_SUSPENDED": {
+              "summary": "This account is suspended.",
+              "value": {
+                "type": "https://errors.gsm.example/account-suspended",
+                "title": "This account is suspended.",
+                "status": 403,
+                "code": "ACCOUNT_SUSPENDED",
+                "detail": "This account is suspended.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "CSRF_FAILED": {
+              "summary": "The security check for this request failed.",
+              "value": {
+                "type": "https://errors.gsm.example/csrf-failed",
+                "title": "The security check for this request failed.",
+                "status": 403,
+                "code": "CSRF_FAILED",
+                "detail": "The security check for this request failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "RANK_NOT_ALLOWED": {
+              "summary": "This is not available for this account.",
+              "value": {
+                "type": "https://errors.gsm.example/rank-not-allowed",
+                "title": "This is not available for this account.",
+                "status": 403,
+                "code": "RANK_NOT_ALLOWED",
+                "detail": "This is not available for this account.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "TURNSTILE_FAILED": {
+              "summary": "The anti-bot check failed.",
+              "value": {
+                "type": "https://errors.gsm.example/turnstile-failed",
+                "title": "The anti-bot check failed.",
+                "status": 403,
+                "code": "TURNSTILE_FAILED",
+                "detail": "The anti-bot check failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "VALIDATION_FAILED: Some fields are not valid.\nINVALID_IMEI: This IMEI is not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "VALIDATION_FAILED",
+                  "INVALID_IMEI"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "INVALID_IMEI": {
+              "summary": "This IMEI is not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/invalid-imei",
+                "title": "This IMEI is not valid.",
+                "status": 422,
+                "code": "INVALID_IMEI",
+                "detail": "This IMEI is not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

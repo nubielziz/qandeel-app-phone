@@ -1,0 +1,59 @@
+# IMEI-HUB phone app (Flutter)
+
+Read `PROGRESS.md` first, then the parts of `docs/` your task needs. This phase builds everything **except the UI**.
+
+## Limits from the owner
+- No screens, widgets, themes, layouts or visual components. `lib/main.dart` keeps its empty root.
+- Never change the backend or the shop: their repositories are read-only references.
+- Never invent an endpoint, a rule or a fake implementation. No placeholders, no unfinished features, no TODO.
+- Business logic knows nothing of the presentation layer. No overengineering, no new package without need.
+- English is the only language of the app, the code, the comments, the docs and the commits. Talk to the owner in short Jordanian Arabic.
+
+## Sources of truth
+- Wire format: `test/contract/fixtures/<METHOD>_<path>.json` (schema, example, parameters, errors of each of the 107 routes). They come from the
+  backend's OpenAPI file through `tool/sync_contract.dart`. Never edit them by hand.
+- Behaviour: the shop's `lib/**` with its `*.test.ts` (repository `server-gsm-qandeel-frontend-user`, commit `7cb55f4`). Port rules and test
+  cases together. Contract texts: `docs/contract/{ALIGNMENT,realtime-events,error-codes}.md` in `server-gsm-qandeel-backend`, commit `e966578a`.
+- `docs/CONTRACT-NOTES.md` for what neither says in one place.
+
+## Layers (`test/unit/architecture_test.dart` checks them)
+`features/<name>/{domain,data,application}`. The model to copy is `lib/features/shop` with its tests.
+- **domain**: freezed entities, enums, repository interfaces, rules and use cases. Pure Dart. Use cases only where there is a rule or more than one step.
+- **data**: DTOs and repositories. A DTO is `@JsonSerializable(createToJson: false)`, has the wire's names, keeps money, times and enums as `String`, and
+  has `toDomain()`. A key that is always sent is `required`, also when it can be null.
+- **application**: Riverpod providers and controllers, no code generation.
+- A feature uses another feature only through its domain or its providers. `core` knows no feature. Dio stays in `core/network`.
+
+## Building blocks (use them, do not write a second one)
+| Need | Use |
+|---|---|
+| Call the API | `ApiClient` (`apiClientProvider`); it throws only a `Failure` |
+| Path segment, list query | `segment()`, `listQuery()` |
+| Enum of the wire | `enum X implements WireEnum` with an `unknown('')` value, read with `wireValue` |
+| Amount, rate or percent | `Money`, `DecimalValue`; never `double` |
+| A list that loads by page | `PagedNotifier` |
+| Public data with a copy on disk | `CachedResource` + `CachedNotifier`; never for account data |
+| One action (save, send, cancel) | `ActionNotifier` + `ActionState` |
+| A private controller | `ref.watchAccountScope()` first in `build`: it starts again when the account or its family changes |
+| Refresh after live events | `ref.refreshOnLive({'order'}, …)` |
+| Pay or order once | `IdempotencyKeys.guard` |
+| Anti-bot token | `humanCheckProvider`, a new token for every attempt |
+| Time | `clockProvider`, never `DateTime.now()` in logic |
+
+- Sign-in and checkout calls pass `endsSession: false`: their 401 only refuses that action.
+- A write is never repeated by itself. A failure keeps what is on screen.
+- Two families, one interface: the account's `AccountFamily` picks the retail (`/store/v1`) or merchant (`/client`) data source.
+- Never log or store a body, cookie, token, email or IMEI. Account data stays in memory; secrets go to `SecureStore` only.
+
+## Tests
+- `TestApp` + `FakeApi` (`test/support`) run the real network code. `FakeApi` refuses undeclared routes, query keys, body keys and missing headers:
+  when it fails, fix the app, never the check.
+- Every DTO has a `checkContract(...)` test that goes through `toDomain()`. Name a key in `ignored` only with a comment that says why.
+- Test behaviour that can break: rules, state changes, races, failures, sign-out in the middle. Time with `fake_async`.
+
+## Checks and Git
+- Done = `dart run build_runner build`, `dart format .`, `flutter analyze` with zero issues, `flutter test` all green. Never weaken a lint or a test.
+- Look up a library's current documentation (Context7) before using an API of it that is not in this code yet.
+- One branch per task (`feat/<task>`), merged by the lead. Conventional commits. Stage explicit paths. No force-push, no `--no-verify`.
+- Update `PROGRESS.md` with every merge. Report what was not run as not run.
+- Comments: what a public symbol is for and why, in one or two lines. No comment that repeats the code.

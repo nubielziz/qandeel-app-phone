@@ -1,0 +1,1105 @@
+{
+  "method": "POST",
+  "path": "/client/orders",
+  "summary": "Place an order",
+  "description": "Orders a service at the merchant's own price (the one price resolver). The price is held from the wallet in the same transaction; an order that would cost more than the tolerance above the price the merchant last listed is refused (`PRICE_CHANGED`, with both prices), a smaller raise is charged and recorded; a second open order for the same service and input is refused under the service's `block_open` rule (`DUPLICATE_ORDER`). Every service takes its custom fields in `inputs`, each judged by its own type, required tick and pattern (decision 073: the service type `imei` forces nothing); a field of type `imei` holds one IMEI (spaces and dashes removed, 15 digits, Luhn; else `422 INVALID_IMEI` with `invalid_imei` on `inputs.<key>`) and is stored as digits. Decision 076: a field of type `imei_bulk` holds 1 to 30 IMEIs, still one order at one price (a bad line is `422 INVALID_IMEI`), and the other check types (`imeisv`, `serial`, `iccid`, `eid`, `meid`, `ecid`, `mac_address`, `mi_lock_code`, `box_sn`) answer `422 VALIDATION_FAILED` with `invalid_<type>` on `inputs.<key>`. On an IMEI service the main input may also come as `imei` (older pages; it is the value of the main-input field, wins over a value under its key and is reported on `imei`; a service without such a field takes it as sent) or `imeis` (a bulk of up to 100: one order each, all placed or none, each item reported on `imeis.N`; still accepted, the shop no longer sends it); `imei` on another service is `422 not_applicable`. A File service takes a `fileId` and/or `inputs`. The answer is immediate: the orders are `pending`, in the manual queue or waiting for the dispatch job. An order of a service that allows cancellation waits 2 minutes before it is sent, so the merchant can still cancel it (`cancelUntil`, decision 075). Send an `Idempotency-Key` (a new one per form submission) so that a double click or a retry never places or holds twice: the same key and body sends the first `201` again with the response header `idempotency-replayed: true` (nothing is placed); another body with the key is `409 IDEMPOTENCY_KEY_REUSED`, one still running `409 IDEMPOTENCY_IN_PROGRESS` (`Retry-After`). A refused request stores nothing, so the key may be sent again. The answer is kept 7 days; a replay is the first answer as it was (the orders may have moved on). Without the header nothing changes. An account that is not active is refused with `403 ACCOUNT_SUSPENDED` and a frozen merchant wallet with `409 WALLET_FROZEN`; nothing is written (a retail rank never reaches this route: `403 RANK_NOT_ALLOWED`).",
+  "parameters": [
+    {
+      "name": "idempotency-key",
+      "in": "header",
+      "description": "Makes a retry safe: the first answer is stored with the key and sent again for the same request; another request with the key is `409 IDEMPOTENCY_KEY_REUSED`, one still running `409 IDEMPOTENCY_IN_PROGRESS`. The answer is kept 7 days from the first request; after that the stored answer is gone and the same key places a new order.",
+      "required": false,
+      "schema": {
+        "type": "string",
+        "description": "Makes a retry safe: the first answer is stored with the key and sent again for the same request; another request with the key is `409 IDEMPOTENCY_KEY_REUSED`, one still running `409 IDEMPOTENCY_IN_PROGRESS`. The answer is kept 7 days from the first request; after that the stored answer is gone and the same key places a new order.",
+        "minLength": 1,
+        "maxLength": 255,
+        "pattern": "^[\\x21-\\x7e]+$"
+      }
+    }
+  ],
+  "requestBody": {
+    "required": true,
+    "content": {
+      "application/json": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "serviceId": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "x-gsm-alias": "Id",
+              "description": "Numeric record id.",
+              "examples": [
+                42
+              ]
+            },
+            "imei": {
+              "description": "The main input of an IMEI service, from older pages: the value of its main-input field (it wins over a value sent under that field's key; a service without such a field takes it as sent). The shop now types it into the field (`inputs`).",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "imeis": {
+              "description": "A bulk order: one order of the same service per item, each the value of the main-input field like `imei`, placed all together or not at all. Still accepted; the shop no longer sends it. Unrelated to a field of type `imei_bulk`, whose list is the value of one field of one order (decision 076).",
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "quantity": {
+              "description": "Defaults to the service's minimum.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "inputs": {
+              "description": "The values of the service's custom fields by field key (`GET /client/services/:id`), each judged by its field's type, required tick and pattern and stored in its type's form (an `imei` as digits, an `imei_bulk` list one IMEI per line, a `mac_address` as `AA:BB:CC:DD:EE:FF`; decisions 073 and 076). At most 2000 characters as sent; the stored form at most 500 (`too_long` on `inputs.<key>`; an `imei_bulk` list of more than 30 IMEIs is `too_many_imeis` first).",
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "fileId": {
+              "description": "The uploaded input file of a File service.",
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "x-gsm-alias": "Id",
+              "examples": [
+                42
+              ]
+            }
+          },
+          "required": [
+            "serviceId"
+          ]
+        },
+        "examples": {
+          "example": {
+            "value": {
+              "serviceId": 5,
+              "inputs": {
+                "imei": "352905112490861"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "responses": {
+    "201": {
+      "description": "Success.",
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "orders": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "x-gsm-alias": "Id",
+                      "description": "The order id, also the Dhru REFERENCEID.",
+                      "examples": [
+                        42
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "processing",
+                        "completed",
+                        "rejected"
+                      ]
+                    },
+                    "imei": {
+                      "type": "string",
+                      "description": "The order's main input; `''` when it has none."
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "inputs": {
+                      "x-gsm-alias": "JsonObject",
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "Free-form JSON object."
+                    },
+                    "unitPrice": {
+                      "type": "string",
+                      "pattern": "^\\d{1,14}\\.\\d{4}$",
+                      "x-gsm-alias": "Money",
+                      "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                      "examples": [
+                        "12.4900"
+                      ]
+                    },
+                    "totalPrice": {
+                      "type": "string",
+                      "pattern": "^\\d{1,14}\\.\\d{4}$",
+                      "x-gsm-alias": "Money",
+                      "description": "Decimal string with exactly 4 fraction digits, 0 or more.",
+                      "examples": [
+                        "12.4900"
+                      ]
+                    },
+                    "currency": {
+                      "type": "string",
+                      "description": "`USD`."
+                    },
+                    "service": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "x-gsm-alias": "Id",
+                          "description": "Numeric record id.",
+                          "examples": [
+                            42
+                          ]
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "imei",
+                            "server",
+                            "remote",
+                            "file",
+                            "rent"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "dhru",
+                        "v1",
+                        "portal",
+                        "store",
+                        "admin"
+                      ]
+                    },
+                    "result": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "comment": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "fileId": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "maximum": 9007199254740991,
+                              "x-gsm-alias": "Id",
+                              "description": "Numeric record id.",
+                              "examples": [
+                                42
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The result file: `GET /admin/files/:id` (staff) or `GET /client/files/:id` (merchant)."
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "comment",
+                        "fileId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "verificationStatus": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "requested",
+                            "accepted",
+                            "refunded"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "inputFileId": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991,
+                          "x-gsm-alias": "Id",
+                          "description": "Numeric record id.",
+                          "examples": [
+                            42
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "canCancel": {
+                      "type": "boolean",
+                      "description": "`POST /client/orders/:id/cancel` would be accepted now."
+                    },
+                    "cancelUntil": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-gsm-alias": "IsoDateTime",
+                          "description": "ISO 8601 UTC time with milliseconds.",
+                          "examples": [
+                            "2026-03-01T09:30:00.000Z"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Until when the order waits before it is sent, so it can still be cancelled (decision 075): an order placed on the website for a service that allows cancellation is sent 2 minutes after it was placed. Set only while `canCancel` is true and the order is inside that window; `null` otherwise (a cancellable manual or held order has no deadline)."
+                    },
+                    "cancelBlocked": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "closed",
+                            "not_allowed",
+                            "already_sent",
+                            "in_progress"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why the order cannot be cancelled now, `null` exactly when `canCancel` is true. The first that applies: `closed` (completed or rejected), `not_allowed` (the service does not allow cancellation), `already_sent` (sent to a supplier, or claimed for a send, at least once: the cancel would be `409 ALREADY_SENT`), `in_progress` (anything else: staff are working on it)."
+                    },
+                    "canVerify": {
+                      "type": "boolean",
+                      "description": "`POST /client/orders/:id/verify` would be accepted now."
+                    },
+                    "verifyUntil": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-gsm-alias": "IsoDateTime",
+                          "description": "ISO 8601 UTC time with milliseconds.",
+                          "examples": [
+                            "2026-03-01T09:30:00.000Z"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Until when a verification can be asked for: `completedAt` plus the service's `verify_window_h` hours. Set only while `canVerify` is true, `null` otherwise."
+                    },
+                    "verifyBlocked": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "already_requested",
+                            "not_allowed",
+                            "not_completed",
+                            "window_passed"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Why a verification cannot be asked for now, `null` exactly when `canVerify` is true. The first that applies: `already_requested` (asked once already), `not_allowed` (the service does not allow verification), `not_completed` (the order is not completed), `window_passed` (the window has passed, or the service has a window of 0 hours)."
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "x-gsm-alias": "IsoDateTime",
+                      "description": "ISO 8601 UTC time with milliseconds.",
+                      "examples": [
+                        "2026-03-01T09:30:00.000Z"
+                      ]
+                    },
+                    "completedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "x-gsm-alias": "IsoDateTime",
+                          "description": "ISO 8601 UTC time with milliseconds.",
+                          "examples": [
+                            "2026-03-01T09:30:00.000Z"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "imei",
+                    "quantity",
+                    "inputs",
+                    "unitPrice",
+                    "totalPrice",
+                    "currency",
+                    "service",
+                    "source",
+                    "result",
+                    "verificationStatus",
+                    "inputFileId",
+                    "canCancel",
+                    "cancelUntil",
+                    "cancelBlocked",
+                    "canVerify",
+                    "verifyUntil",
+                    "verifyBlocked",
+                    "createdAt",
+                    "completedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "orders"
+            ],
+            "additionalProperties": false
+          },
+          "example": {
+            "orders": [
+              {
+                "id": 48101,
+                "status": "pending",
+                "imei": "352905112490861",
+                "quantity": 1,
+                "inputs": {},
+                "unitPrice": "16.2600",
+                "totalPrice": "16.2600",
+                "currency": "USD",
+                "service": {
+                  "id": 5,
+                  "name": "AT&T USA Premier Unlock",
+                  "type": "imei"
+                },
+                "source": "portal",
+                "result": {
+                  "code": null,
+                  "comment": null,
+                  "fileId": null
+                },
+                "verificationStatus": null,
+                "inputFileId": null,
+                "canCancel": true,
+                "cancelUntil": "2026-10-02T06:25:25.000Z",
+                "cancelBlocked": null,
+                "canVerify": false,
+                "verifyUntil": null,
+                "verifyBlocked": "not_completed",
+                "createdAt": "2026-10-02T06:23:25.000Z",
+                "completedAt": null
+              }
+            ]
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "401": {
+      "description": "UNAUTHORIZED: Authentication failed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 401
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "UNAUTHORIZED": {
+              "summary": "Authentication failed.",
+              "value": {
+                "type": "https://errors.gsm.example/unauthorized",
+                "title": "Authentication failed.",
+                "status": 401,
+                "code": "UNAUTHORIZED",
+                "detail": "Authentication failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "402": {
+      "description": "INSUFFICIENT_FUNDS: The wallet balance is too low for this order.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 402
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INSUFFICIENT_FUNDS"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "INSUFFICIENT_FUNDS": {
+              "summary": "The wallet balance is too low for this order.",
+              "value": {
+                "type": "https://errors.gsm.example/insufficient-funds",
+                "title": "The wallet balance is too low for this order.",
+                "status": 402,
+                "code": "INSUFFICIENT_FUNDS",
+                "detail": "The wallet balance is too low for this order.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "403": {
+      "description": "ACCOUNT_SUSPENDED: This account is suspended.\nCSRF_FAILED: The security check for this request failed.\nRANK_NOT_ALLOWED: This is not available for this account.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 403
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "ACCOUNT_SUSPENDED",
+                  "CSRF_FAILED",
+                  "RANK_NOT_ALLOWED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "ACCOUNT_SUSPENDED": {
+              "summary": "This account is suspended.",
+              "value": {
+                "type": "https://errors.gsm.example/account-suspended",
+                "title": "This account is suspended.",
+                "status": 403,
+                "code": "ACCOUNT_SUSPENDED",
+                "detail": "This account is suspended.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "CSRF_FAILED": {
+              "summary": "The security check for this request failed.",
+              "value": {
+                "type": "https://errors.gsm.example/csrf-failed",
+                "title": "The security check for this request failed.",
+                "status": 403,
+                "code": "CSRF_FAILED",
+                "detail": "The security check for this request failed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "RANK_NOT_ALLOWED": {
+              "summary": "This is not available for this account.",
+              "value": {
+                "type": "https://errors.gsm.example/rank-not-allowed",
+                "title": "This is not available for this account.",
+                "status": 403,
+                "code": "RANK_NOT_ALLOWED",
+                "detail": "This is not available for this account.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "404": {
+      "description": "NOT_FOUND: The requested item was not found.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 404
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "NOT_FOUND"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "NOT_FOUND": {
+              "summary": "The requested item was not found.",
+              "value": {
+                "type": "https://errors.gsm.example/not-found",
+                "title": "The requested item was not found.",
+                "status": 404,
+                "code": "NOT_FOUND",
+                "detail": "The requested item was not found.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "409": {
+      "description": "WALLET_FROZEN: This wallet is on hold.\nSERVICE_DISABLED: This service is disabled.\nPRICE_CHANGED: The price changed since your last service list: refresh it and order again.\nDUPLICATE_ORDER: An identical order is already open.\nIDEMPOTENCY_KEY_REUSED: This idempotency key was already used with a different request.\nIDEMPOTENCY_IN_PROGRESS: A request with this key is still being processed.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 409
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "WALLET_FROZEN",
+                  "SERVICE_DISABLED",
+                  "PRICE_CHANGED",
+                  "DUPLICATE_ORDER",
+                  "IDEMPOTENCY_KEY_REUSED",
+                  "IDEMPOTENCY_IN_PROGRESS"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "WALLET_FROZEN": {
+              "summary": "This wallet is on hold.",
+              "value": {
+                "type": "https://errors.gsm.example/wallet-frozen",
+                "title": "This wallet is on hold.",
+                "status": 409,
+                "code": "WALLET_FROZEN",
+                "detail": "This wallet is on hold.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "SERVICE_DISABLED": {
+              "summary": "This service is disabled.",
+              "value": {
+                "type": "https://errors.gsm.example/service-disabled",
+                "title": "This service is disabled.",
+                "status": 409,
+                "code": "SERVICE_DISABLED",
+                "detail": "This service is disabled.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "PRICE_CHANGED": {
+              "summary": "The price changed since your last service list: refresh it and order again.",
+              "value": {
+                "type": "https://errors.gsm.example/price-changed",
+                "title": "The price changed since your last service list: refresh it and order again.",
+                "status": 409,
+                "code": "PRICE_CHANGED",
+                "detail": "The price changed since your last service list: refresh it and order again.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "DUPLICATE_ORDER": {
+              "summary": "An identical order is already open.",
+              "value": {
+                "type": "https://errors.gsm.example/duplicate-order",
+                "title": "An identical order is already open.",
+                "status": 409,
+                "code": "DUPLICATE_ORDER",
+                "detail": "An identical order is already open.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "IDEMPOTENCY_KEY_REUSED": {
+              "summary": "This idempotency key was already used with a different request.",
+              "value": {
+                "type": "https://errors.gsm.example/idempotency-key-reused",
+                "title": "This idempotency key was already used with a different request.",
+                "status": 409,
+                "code": "IDEMPOTENCY_KEY_REUSED",
+                "detail": "This idempotency key was already used with a different request.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "IDEMPOTENCY_IN_PROGRESS": {
+              "summary": "A request with this key is still being processed.",
+              "value": {
+                "type": "https://errors.gsm.example/idempotency-in-progress",
+                "title": "A request with this key is still being processed.",
+                "status": 409,
+                "code": "IDEMPOTENCY_IN_PROGRESS",
+                "detail": "A request with this key is still being processed.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "422": {
+      "description": "INVALID_IMEI: This IMEI is not valid.\nVALIDATION_FAILED: Some fields are not valid.",
+      "content": {
+        "application/problem+json": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "type",
+              "title",
+              "status",
+              "code",
+              "detail",
+              "requestId"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "format": "uri",
+                "description": "Link that identifies the problem type."
+              },
+              "title": {
+                "type": "string",
+                "description": "Fixed English title of the code."
+              },
+              "status": {
+                "type": "integer",
+                "const": 422
+              },
+              "code": {
+                "type": "string",
+                "enum": [
+                  "INVALID_IMEI",
+                  "VALIDATION_FAILED"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "description": "What went wrong this time."
+              },
+              "errors": {
+                "type": "array",
+                "description": "Field problems; `field` is a dotted path equal to the request key.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "field",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "requestId": {
+                "type": "string"
+              }
+            }
+          },
+          "examples": {
+            "INVALID_IMEI": {
+              "summary": "This IMEI is not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/invalid-imei",
+                "title": "This IMEI is not valid.",
+                "status": 422,
+                "code": "INVALID_IMEI",
+                "detail": "This IMEI is not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            },
+            "VALIDATION_FAILED": {
+              "summary": "Some fields are not valid.",
+              "value": {
+                "type": "https://errors.gsm.example/validation-failed",
+                "title": "Some fields are not valid.",
+                "status": 422,
+                "code": "VALIDATION_FAILED",
+                "detail": "Some fields are not valid.",
+                "requestId": "0197f2b4-6a3c-7e10-9d44-5c1c2b7a9e01"
+              }
+            }
+          }
+        }
+      },
+      "headers": {
+        "x-request-id": {
+          "description": "Id of this request; quote it when you report a problem.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
