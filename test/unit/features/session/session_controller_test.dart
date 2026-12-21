@@ -57,6 +57,23 @@ void main() {
     expect(left.map((c) => c.name), ['__Host-gsm_store_link']);
   });
 
+  test('a refused read of the session before keeps the cookies of the new sign-in', () async {
+    await app.signIn(AccountFamily.store);
+    final slow = Completer<FakeReply>();
+    app.api
+      ..on('GET', '/store/v1/me', (_) => slow.future)
+      ..on('POST', '/client/auth/logout', (_) => FakeReply(204, null));
+    final reading = controller().reloadAccount();
+    await pumpEventQueue();
+    await controller().signOut();
+    await app.storeSession(AccountFamily.store, csrf: 'csrf-2');
+    controller().pending(SignInStep.code);
+    slow.complete(problemReply(401, 'UNAUTHORIZED'));
+    await reading;
+    expect(state(), isA<SignInPending>());
+    expect(await app.container.read(sessionCookiesProvider).csrfToken(), 'csrf-2');
+  });
+
   test('ends when any private route answers that the session is over', () async {
     await app.signIn(AccountFamily.store);
     app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
