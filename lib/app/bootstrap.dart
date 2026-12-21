@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/core/antibot/turnstile_providers.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/environment.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
@@ -27,6 +28,7 @@ Future<ProviderContainer> bootstrap({AppEnvironment? environment}) async {
       environmentProvider.overrideWithValue(settings),
       secureStoreProvider.overrideWithValue(secureStore),
       jsonStoreProvider.overrideWithValue(FileJsonStore(Directory('${support.path}/public'))),
+      humanCheckProvider.overrideWith((ref) => ref.watch(turnstileCheckProvider)),
       if (!settings.isProduction) requestLogProvider.overrideWithValue(debugPrint),
     ],
   );

@@ -1,6 +1,6 @@
 # Progress
 
-Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 465 tests pass.
+Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 512 tests pass.
 
 | Task of `docs/TASKS.md` | State |
 |---|---|
@@ -9,19 +9,17 @@ Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 465 tests pass
 | A2 Phones and countries | done |
 | A3 Links and error sentences | done |
 | A4 Live connection | done |
-| A5 Anti-bot check | in work |
+| A5 Anti-bot check | done |
 | B4 Content (needs no A task) | done |
 | B1 Sign-in, B2 Account, B3 Catalog, B5 Checkout, B6 Orders, B7 Wallet and files, B8 Notifications, B8 Support | open |
 | C Integration tests, final review, documents | open |
 
-**Next step:** the rest of A1 to A5 and B4, then B1 to B8 together (support after the files part of B7), then C.
+**Next step:** B1 to B8 together (support after the files part of B7), then C.
 
 Routes used so far: 10 of 107 (the session, the shop settings, and the five of B4).
 
-Known gap until A5 is merged: `bootstrap()` does not give `humanCheckProvider` a value, so a real app would throw at the first protected
-form. Tests use `FakeHumanCheck`.
-
-Not proven yet, because it was not run: an Android build, an iOS build, the app on a device, any call to a real API.
+Not proven yet, because it was not run: an Android build, an iOS build, the app on a device (the anti-bot check in a real WebView above all), any
+call to a real API.
 
 ## Waits on the owner
 
