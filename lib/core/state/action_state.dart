@@ -59,6 +59,18 @@ abstract class ActionNotifier<T> extends Notifier<ActionState<T>> {
     }
   }
 
+  /// [perform] for an action with a step after its answer, such as telling another controller: the controller then stays until
+  /// that is done, although its screen is closed meanwhile.
+  @protected
+  Future<T?> performToEnd(Future<T> Function() action) async {
+    final link = ref.keepAlive();
+    try {
+      return await perform(action);
+    } finally {
+      link.close();
+    }
+  }
+
   /// Forgets the last result (the form is opened again, the message was read).
   void reset() {
     if (!state.isRunning) state = const ActionIdle();
