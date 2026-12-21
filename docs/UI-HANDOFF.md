@@ -66,6 +66,18 @@ There is no WebView in a widget test: put the box behind a provider or a builder
 | Help centre | `helpCenterProvider`, `helpFilterProvider.notifier.choose / search` | `HelpOff` = the shop keeps it off: hide its entries too (`helpCenterOnProvider`) |
 | Article, vote | `helpArticleProvider(slug)`, `helpVoteProvider(article.id).notifier.vote(slug, helpful: …)` | an accepted vote stays for as long as the app runs |
 
+## Account
+
+| Screen | Take | Notes |
+|---|---|---|
+| Profile | `ProfileForm.of(account)`, `profileSaveProvider.notifier.save(form, from: started)`, `profileCountriesProvider` | Two forms: `RetailProfileForm`, `MerchantProfileForm`. Keep `started`, the form the boxes were filled with; fill both again after a save. `NothingChanged` = there was nothing to save; `ChangesSaved(pricesNowIn: 'USD')` = say that prices are now shown in this currency |
+| Preferences of a customer | `preferencesFormProvider`, `preferencesSaveProvider.notifier.save(form, from: started)` | Fill the boxes again when the currency of the provider changes. Null for a merchant |
+| Password | `passwordChangeProvider.notifier.change(current:, next:, confirmation:)` | Only with `account.hasPassword`; without one offer the emailed link. Other devices are signed out |
+| Two-step sign-in | `twoFactorProvider`: `setUp()` gives `setup` (`secret`, `otpauthUrl` opens an authenticator app, `qrSvg`), then `enable(code)`; `disable(code)`; `cancel()` | Only with `account.canUseTwoFactor`; it is on when `account.twoFactorEnabled`. The secret is shown and copied, never logged |
+| Telegram | `telegramProvider`, `telegramActionProvider.notifier.connect() / disconnect()` | Leave the card out on `TelegramUnavailable`. On `TelegramWaiting` open `link.url` with `externalLauncherProvider.openOutside`; "I have connected" is `telegramProvider.notifier.refresh()`, and still waiting afterwards means "not connected yet". Ask before disconnecting |
+| API keys of a merchant | `apiKeysProvider`, `key.stateAt(now)` | Only with `account.canSeeApiKeys`. Read only: the team makes and revokes them |
+| Privacy | `dataRequestProvider.notifier.requestExport() / requestErasure()` | Erasure only with `account.canRequestErasure`, after a question. The answer says how the request stands and by when the team answers (`dueAt`) |
+
 ## Seeing a screen without a phone
 
 `flutter test` can draw a real screen, with the real providers on the contract's examples, into a PNG. This recipe was tried in a cloud session (fonts, icons, dark theme, 320 px with double text size, a live stream):

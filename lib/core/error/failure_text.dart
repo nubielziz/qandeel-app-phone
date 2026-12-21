@@ -45,6 +45,8 @@ const _codeSentences = {
   'INVALID_RESPONSE': 'The server sent an unexpected answer. Try again in a moment.',
   'CANCELLED': 'The request was cancelled.',
   'TICKET_RESOLVED': 'This ticket is closed. Open a new ticket if you still need help.',
+  'PASSWORD_NOT_SET': 'You have no password yet. Create one with the link we email you.',
+  'TWOFA_UNAVAILABLE': 'Two-step verification needs a confirmed email address and a password.',
 };
 
 /// One sentence per code of a field: the API's field codes and the codes of the app's own checks.
@@ -140,6 +142,7 @@ const _fieldSentences = {
   'country_unsupported': 'We do not sell to this country yet.',
   'code_shape': 'Enter the 6 digits.',
   'amount_shape': 'Enter an amount like 50 or 12.50, with at most 4 decimals.',
+  'wrong_code': 'That code is not correct. Try the newest code.',
 };
 
 /// The problems of a list of IMEIs that name their line.
