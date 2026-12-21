@@ -42,7 +42,8 @@ abstract class ActionNotifier<T> extends Notifier<ActionState<T>> {
   @override
   ActionState<T> build() => const ActionIdle();
 
-  /// Runs [action] and keeps its result in the state. Returns the value, or null when it failed or another one is running.
+  /// Runs [action] and keeps its result in the state. Returns the value, or null when it failed, when another one is running and
+  /// when nobody waits for it any more, because the screen was closed or the account changed.
   @protected
   Future<T?> perform(Future<T> Function() action) async {
     if (state.isRunning) return null;
@@ -51,11 +52,24 @@ abstract class ActionNotifier<T> extends Notifier<ActionState<T>> {
     state = const ActionRunning();
     try {
       final value = await action();
-      if (ref.mounted) state = ActionDone(value);
+      if (!ref.mounted) return null;
+      state = ActionDone(value);
       return value;
     } on Failure catch (failure) {
       if (ref.mounted) state = failure is CancelledFailure ? const ActionIdle() : ActionFailed(failure);
       return null;
+    }
+  }
+
+  /// [perform] for an action with a step after its answer, such as telling another controller: the controller then stays until
+  /// that is done, although its screen is closed meanwhile.
+  @protected
+  Future<T?> performToEnd(Future<T> Function() action) async {
+    final link = ref.keepAlive();
+    try {
+      return await perform(action);
+    } finally {
+      link.close();
     }
   }
 

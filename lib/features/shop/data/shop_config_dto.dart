@@ -1,8 +1,12 @@
 import 'package:imei_hub/core/json/json.dart';
+import 'package:imei_hub/core/links/app_link.dart';
 import 'package:imei_hub/core/links/media_path.dart';
 import 'package:imei_hub/core/money/decimal_value.dart';
+import 'package:imei_hub/features/shop/domain/contact_link.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:imei_hub/features/shop/domain/shop_config.dart';
+import 'package:imei_hub/features/shop/domain/shop_label.dart';
+import 'package:imei_hub/features/shop/domain/shop_menu.dart';
 import 'package:json_annotation/json_annotation.dart';
 
 part 'shop_config_dto.g.dart';
@@ -38,24 +42,28 @@ final class ShopConfigDto {
   final List<NavItemDto>? nav;
   final List<TopCategoryDto> topCategories;
 
-  ShopConfig toDomain() => ShopConfig(
-    baseCurrency: baseCurrency,
-    currencies: [for (final currency in currencies) currency.toDomain()],
-    taxRates: [for (final rate in taxRates) rate.toDomain()],
-    paymentMethods: [for (final method in paymentMethods) method.toDomain()],
-    guestCheckout: policies.guestCheckout,
-    withdrawalWaiver: policies.withdrawalWaiver,
-    legalDocuments: [for (final document in legalDocuments) document.toDomain()],
-    helpCenter: helpCenter,
-    serviceTypes: [
-      for (final type in serviceTypes)
-        if (wireValue(ServiceType.values, type, ServiceType.unknown) case final known when known != ServiceType.unknown)
-          known,
-    ],
-    contact: contact.toDomain(),
-    navigation: nav == null ? null : [for (final item in nav!) item.toDomain()],
-    topCategories: [for (final row in topCategories) row.toDomain()],
-  );
+  ShopConfig toDomain(AppLinks links) {
+    final types = typesOnShow([
+      for (final type in serviceTypes) wireValue(ServiceType.values, type, ServiceType.unknown),
+    ]);
+    return ShopConfig(
+      baseCurrency: baseCurrency,
+      currencies: [for (final currency in currencies) currency.toDomain()],
+      taxRates: [for (final rate in taxRates) rate.toDomain()],
+      paymentMethods: [for (final method in paymentMethods) method.toDomain()],
+      guestCheckout: policies.guestCheckout,
+      withdrawalWaiver: policies.withdrawalWaiver,
+      legalDocuments: [for (final document in legalDocuments) document.toDomain()],
+      helpCenter: helpCenter,
+      serviceTypes: types,
+      contact: contact.toDomain(),
+      menu: switch (nav) {
+        final items? => [for (final item in items) ?item.toDomain(links)],
+        null => ownShopMenu(serviceTypes: types, helpCenter: helpCenter),
+      },
+      chosenCategories: [for (final row in topCategories) row.toDomain()],
+    );
+  }
 }
 
 @JsonSerializable(createToJson: false)
@@ -160,13 +168,7 @@ final class ContactDto {
   final String? phone;
   final String? facebook;
 
-  ShopContact toDomain() =>
-      ShopContact(telegram: _https(telegram), email: email, phone: phone, facebook: _https(facebook));
-
-  static Uri? _https(String? text) {
-    final uri = text == null ? null : Uri.tryParse(text);
-    return uri != null && uri.scheme == 'https' ? uri : null;
-  }
+  List<ContactLink> toDomain() => contactLinks(telegram: telegram, facebook: facebook, email: email, phone: phone);
 }
 
 @JsonSerializable(createToJson: false)
@@ -178,7 +180,7 @@ final class LabelDto {
   final String text;
   final String color;
 
-  ShopLabel toDomain() => ShopLabel(text: text, color: color);
+  ShopLabel? toDomain() => ShopLabel.of(text, color);
 }
 
 @JsonSerializable(createToJson: false)
@@ -199,11 +201,11 @@ final class NavItemDto {
   final String? href;
   final LabelDto? label;
 
-  NavItem toDomain() => NavItem(
-    kind: wireValue(NavItemKind.values, kind, NavItemKind.unknown),
+  ShopMenuItem? toDomain(AppLinks links) => shopMenuItem(
+    wireValue(ShopMenuKind.values, kind, ShopMenuKind.unknown),
     serviceType: wireValueOrNull(ServiceType.values, serviceType, ServiceType.unknown),
     text: text,
-    href: href,
+    link: links.fromStaffLink(href),
     label: label?.toDomain(),
   );
 }
@@ -218,5 +220,9 @@ final class TopCategoryDto {
   final String? title;
   final LabelDto? label;
 
-  TopCategory toDomain() => TopCategory(categoryId: categoryId, title: title, label: label?.toDomain());
+  ChosenCategory toDomain() => ChosenCategory(
+    categoryId: categoryId,
+    title: title == null || title!.trim().isEmpty ? null : title!.trim(),
+    label: label?.toDomain(),
+  );
 }

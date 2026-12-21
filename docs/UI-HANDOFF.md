@@ -1,0 +1,236 @@
+# From the logic to the screens
+
+For whoever builds the screens. What each screen takes from the code, and the traps that no signature shows. The logic is still growing: a feature is
+described here when it is merged (`PROGRESS.md` says which are). The doc comments of the controllers are the reference; this file only says where to look.
+
+## Where the screens live
+
+| Folder | Holds | May import |
+|---|---|---|
+| `lib/ui/` | theme, shared widgets | `core` (no feature) |
+| `lib/features/<name>/presentation/` | screens and widgets of one feature | `lib/ui`, `core`, the `domain` and `application` of any feature; never `data` |
+| `lib/app/` | app widget, router, navigation shell | everything above |
+| `test/ui/` | widget tests | `test/support` |
+
+`test/unit/architecture_test.dart` checks this. `lib/main.dart` changes in one line: the empty box becomes the app widget.
+
+## Rules for every screen
+
+- **Values.** A provider hands out an `AsyncValue`. After a failed refresh the last value stays and `refresh()` returns the `Failure`: show it as a message, keep the content.
+- **Lists.** `PagedState`: `items`, `total`, `hasMore`, `isLoadingMore`, `loadMoreFailure`. Call `loadMore()` near the end and as "try again" of a failed page; calling it twice does no harm.
+- **Actions.** `ActionState`: idle, running, done, failed. A second call while one runs does nothing, but the button must still look busy. Call `reset()` when the message was read.
+- **Words of the API.** `failureText(failure)`, `fieldText(field)`, `issueText(code, line: …)`, and `failureReference(failure)` as the small print for support. Never show `detail` or an exception.
+- **Numbers and dates.** Only `formatMoney`, `formatNumber`, `formatPercent`, `formatDate`, `formatDateTime`, `formatRelativeTime`, `formatMinutes`. An amount is never a `double`.
+- **Links.** `appLinksProvider` turns every address into an `AppDestination`; the router maps each destination to one screen. Notification links: `fromPath`. Banners, home sections and the navigation row: `fromStaffLink`. A pasted link of
+  an email: `fromEmailedLink`. Never open an address that did not pass through it, `externalLauncherProvider` or a controller.
+- **Pictures of the API.** Only a path that passed `mediaPath`, shown at `mediaAddress(apiBaseUrl, path)`. They never change, so they may be cached.
+- **Tokens.** The token of a guest's order, a ticket or a checkout is its password: never in a text, a log, an analytics event or an error message. "Copy the link" is the only way it leaves the app.
+- **Sign-out in the middle.** Private providers start again empty when the account changes. A screen keeps no copy of account data in its own state, except what the person is typing.
+
+## Start and session
+
+`sessionControllerProvider` decides the big areas of the app:
+
+| State | Screen |
+|---|---|
+| `SessionRestoring` | the splash; the public shop may already show |
+| `SignedOut(endedBy)` | the public shop; with `endedBy`, say once why the session ended |
+| `SignInPending(newPassword)` / `(code)` | the forced new password / the two-step code; the API gives ten minutes |
+| `SignedIn(account)` | everything; `account.family` picks retail or merchant screens |
+| `SessionUnreachable(failure)` | "cannot reach the shop" with `restore()` as "try again"; nothing is lost |
+
+What an account may see comes from its getters: `canUseInvoices`, `canSeeApiKeys`, `canSetNotificationPreferences`, `canUseTwoFactor`, `canRequestErasure`, `isEmailVerified`. `signOut()` ends the session.
+
+**Anti-bot check.** Six forms need it: sign in, forgot password, sign-in link, sign up, open a checkout, ticket without an account. The controllers fetch the token themselves. The form has to
+1. call `ref.read(turnstileCheckProvider).prepare()` when it opens, and again when `state` returns to `idle`;
+2. hold `WebViewWidget(controller: check.controller)`, at least 300 wide and 65 high, laid out all the time and visible while `state` is `needsPerson`; read `controller` again whenever `state` changes.
+
+There is no WebView in a widget test: put the box behind a provider or a builder of your own, so a test can leave it out.
+
+## Sign-in and sign-up
+
+What comes after a successful step is never in the controller: watch the session. All of these are actions; the typed values stay in the screen.
+
+| Screen | Take | Notes |
+|---|---|---|
+| Sign in with a password | `passwordSignInProvider.notifier.submit(email, password)` | needs the anti-bot check. Then the session is signed in, or waits for one of the next two steps |
+| Two-step code | `signInCodeProvider.notifier.submit(typed)` | for `SignInPending(code)`; a wrong code is the field `code`. "Back to sign in" is the session's `signOut()` |
+| New password in place of a temporary one | `newPasswordProvider.notifier.submit(password, confirmation)` | for `SignInPending(newPassword)`; fields `password` and `confirm` |
+| "Email me a sign-in link", "Forgot password" | `signInLinkRequestProvider`, `passwordLinkRequestProvider`: `submit(email)` | need the anti-bot check. Done holds the address; the answer is the same for every address, so never say that an account exists. `reset()` = another address |
+| Sign up | `signUpProvider.notifier.submit(details, email:, password:)` with `PersonDetails` | needs the anti-bot check. The failure lists the wrong boxes in the order they are drawn: focus the first. Choosing a country: `details.choosingCountry(code)` |
+| Emailed links | `appLinksProvider.fromEmailedLink(pasted)` gives the destination with its token | An email opens the website, so every one of the next three screens needs a box to paste the link |
+| Sign-in link | `linkSignInProvider.notifier.submit(token, claimGuestOrders: true)` | A link works once: ask "sign in?" with a button, never run it by itself. Done is a `LinkExchange`: claimed orders, `claimBusy`, `openedFor` ("You are signed in as …. Not you? Sign out"), `unfinished`. Call `reset()` when the result was shown, and before another link |
+| Finish a sign-up | `finishSignUpProvider.notifier.submit(details, password)` | when `unfinished` is not null: the form starts with these details. `alreadyFinished` = it was finished elsewhere and what was typed is not saved |
+| Set a password by link | `setPasswordProvider.notifier.submit(token, password, confirmation)` | signs nobody in: lead to the sign-in |
+| Verify an address | `verifyEmailProvider.notifier.submit(token)` | with a button too. While signed out, say afterwards that the address is confirmed and offer the sign-in |
+| "Send the verification email again" | `verificationResendOfferedProvider`, `resendVerificationProvider.notifier.submit()` | `alreadyVerified` is a success too |
+| Apply for a merchant account | `merchantWhatsAppProvider`, `merchantApplicationProvider.notifier.submit(details, email:)` | opens WhatsApp with the message typed in. Done(false) = it did not open: show the number. No number = lead to support |
+
+## Shop settings
+
+| Need | Take |
+|---|---|
+| Settings (service types on show, legal documents, payment methods) | `shopConfigProvider` |
+| The menu | `shopMenuProvider`: each item has its `destination`, a `label` or null, and `text`; null = the app's own words for this kind |
+| Contact | `ShopConfig.contact`: links with `kind` and `text`, opened with `externalLauncherProvider.openOutside(link.address)`; an empty list = no contact block |
+| Currency of public prices; choose another | `currencyProvider`, `.notifier.choose(code)` |
+| Countries of a form | `offeredCountriesProvider`; search with `searchCountries`, dial codes with `dialCountries` |
+
+A `ShopLabel` is a small coloured word: `text` on `color`, written in black when `isTextBlack`, else in white. While the help centre is off
+(`helpCenterOnProvider`), a "Need help?" link of your own leads to support.
+
+## Catalog, search and home
+
+**Prices.** Whatever shows the price of one service (card, section, suggestion, service page) watches `ownPriceProvider(service.id)` and shows the service's own price only for `PublicPrice`:
+`PendingPrice` = a placeholder, never the public price; `OwnPrice(price)` = this merchant's price, without tax; `UnavailablePrice` = "not available for your account", and no buy button (`allowsBuying`);
+`FailedPrice` = no price. A price that sums up many services (`lowestPrice` of the overview) shows only while `publicPricesShownProvider` is true.
+
+| Need | Take | Notes |
+|---|---|---|
+| The list and a search | `catalogListProvider(CatalogQuery(…))`, 24 a page | The query is the whole state of the filters: build a new one for every change. With a `search` it is the text search. Orders to offer: `ServiceSort.offered(search:)` |
+| A link to the list | `linkedQueryProvider(destination)` | gives the query of a `ServicesDestination`; it waits for the categories when the link names one |
+| What only a search has | `catalogSearchInfoProvider(query)` | `didYouMean`; `truncated` = "showing the best matches"; `imei` = an IMEI was typed: offer the IMEI services with it. Nothing found: `popularSearchesProvider` |
+| Rows under category titles | `groupByCategory(items)` | only for `ServiceSort.group` |
+| Categories filter | `categoryMenuProvider(query)` | with the number of matches of a search |
+| Every category | `categoriesChosenFirstProvider` for a menu, `topCategoriesProvider` for the card of the home page | `name` and `label` can be staff's; an empty list = no card |
+| A service | `servicePageProvider((slug:, buyerCountry:, region:))` | null = not on sale. Under the price: `priceNotes(unit, rule)`. The order starts in the checkout (customers) or in the order form (merchants) |
+| Search box | `suggestionsProvider.notifier`: `open(text)` when it opens, `type(text)` on every change, `submit(text)` when a search or an option is chosen; what to draw: `searchOptionsProvider` | an option says what to do: a text searches, a service opens its page, a filter opens `queryForFilter(value, filter)`. `completionParts` and `titleParts` say which part is typed or marked |
+| Recent searches | `recentSearchesProvider.notifier.add / clear` | kept on the device; an IMEI, an email or a number is never kept |
+| Home page | `homeBannersProvider`, `homeSectionsProvider`, `catalogOverviewProvider` | a picture or a section leads to its `destination` / `viewAll`; null = it does not react to a tap. The three kinds of sections are the cases of `HomeSection`, already in order |
+
+**Merchants** have their own price list: `merchantPriceListProvider(MerchantPriceQuery(…))` (50 a page) and `priceExportProvider.notifier.export(query)`, which gives the file and takes only the type and the
+category of the query.
+
+## Content and help
+
+| Screen | Take | Notes |
+|---|---|---|
+| List of pages | `sitePagesProvider` | legal documents are not in it; they come from `ShopConfig.legalDocuments` |
+| A page or legal document | `sitePageProvider(slug)` | null = does not exist; the text is Markdown |
+| Help centre | `helpCenterProvider`, `helpFilterProvider.notifier.choose / search` | `HelpOff` = the shop keeps it off: hide its entries too (`helpCenterOnProvider`) |
+| Article, vote | `helpArticleProvider(slug)`, `helpVoteProvider(article.id).notifier.vote(slug, helpful: …)` | an accepted vote stays for as long as the app runs |
+
+## Account
+
+| Screen | Take | Notes |
+|---|---|---|
+| Profile | `ProfileForm.of(account)`, `profileSaveProvider.notifier.save(form, from: started)`, `profileCountriesProvider` | Two forms: `RetailProfileForm`, `MerchantProfileForm`. Keep `started`, the form the boxes were filled with; fill both again after a save. `NothingChanged` = there was nothing to save; `ChangesSaved(pricesNowIn: 'USD')` = say that prices are now shown in this currency |
+| Preferences of a customer | `preferencesFormProvider`, `preferencesSaveProvider.notifier.save(form, from: started)` | Fill the boxes again when the currency of the provider changes. Null for a merchant |
+| Password | `passwordChangeProvider.notifier.change(current:, next:, confirmation:)` | Only with `account.hasPassword`; without one offer the emailed link. Other devices are signed out |
+| Two-step sign-in | `twoFactorProvider`: `setUp()` gives `setup` (`secret`, `otpauthUrl` opens an authenticator app, `qrSvg`), then `enable(code)`; `disable(code)`; `cancel()` | Only with `account.canUseTwoFactor`; it is on when `account.twoFactorEnabled`. The secret is shown and copied, never logged |
+| Telegram | `telegramProvider`, `telegramActionProvider.notifier.connect() / disconnect()` | Leave the card out on `TelegramUnavailable`. On `TelegramWaiting` open `link.url` with `externalLauncherProvider.openOutside`; "I have connected" is `telegramProvider.notifier.refresh()`, and still waiting afterwards means "not connected yet". Ask before disconnecting |
+| API keys of a merchant | `apiKeysProvider`, `key.stateAt(now)` | Only with `account.canSeeApiKeys`. Read only: the team makes and revokes them |
+| Privacy | `dataRequestProvider.notifier.requestExport() / requestErasure()` | Erasure only with `account.canRequestErasure`, after a question. The answer says how the request stands and by when the team answers (`dueAt`) |
+
+## Notifications
+
+| Need | Take | Notes |
+|---|---|---|
+| Badge | `unreadCountProvider`, text from `unreadBadge(count)` | null = not known yet: no badge. It asks the API only while something listens to it |
+| The list and its unread view | `notificationListProvider(NotificationView.all / unread)` | `PagedState`; it changes by itself with live items and reads. Title and body are plain text. `link` goes through `appLinksProvider.fromPath` |
+| Price notice | `item.prices`: `direction`, `changePercent`, `link`; `item.moreServices` | |
+| Mark one read | `notificationReaderProvider.markRead(item)` | shows at once; a returned `Failure` is a message. Following an item: `opened(item)` |
+| Mark all read | `markAllReadProvider.notifier.markAll(items on screen)` | |
+| Toasts | `ref.listen(notificationToastProvider, …)` in the app's shell, without `fireImmediately` | each state that is not null is shown once: `ItemToast` or `SummaryToast(count)`. The inbox screen calls `screenOpened()` and `screenClosed()` on its notifier |
+| A merchant's emails | `notificationPreferencesProvider`, `saveNotificationPreferencesProvider.notifier.save(threshold:, email:)` | only with `account.canSetNotificationPreferences`. A refused switch: `eventFailures` of the notifier; a wrong amount: the field `lowBalanceThreshold` |
+
+The names of categories and events are words of the screens; the API sends only `category` and `event`.
+
+## Wallet, adding funds and invoices
+
+Every amount here is in US dollars. The website may add an estimate in the shop's currency next to a balance: `approximateIn(amount, currency)`, null when there is none to show.
+
+| Need | Take | Notes |
+|---|---|---|
+| Balance on the home screen | `homeBalanceProvider` | null = not known yet; else `HomeSignedOut`, `HomeNoWallet` or `HomeAvailable(available, canAddFunds)` |
+| The balance | `walletProvider` | `RetailWallet` or `MerchantWallet`; it follows live events. What a retail one allows: `walletCapabilitiesProvider` (null for a merchant): `show`, `canAddFunds`, `canPay`, and the notices `frozenAt` (say only since when), `isNegative`, `isSwitchedOff` |
+| Statement | `statementProvider` (`PagedState`) | the name of a line: `statementKindName(family, line.kind)`; `line.orderName` names its order. Customers only: `statementRangeProvider.notifier.choose(from:, to:)` with `YYYY-MM-DD`; it returns the problem of a range it does not take. Merchants only: `statementExportProvider.notifier.export()` |
+| Payment methods | `paymentMethodsProvider` | for both families; `preselectedMethod(methods, walletOnHold:)`; picture `logoPath`, else an icon by `iconKind` |
+
+**Customers** add funds with a top-up:
+
+| Need | Take | Notes |
+|---|---|---|
+| The form | `topUpFormProvider.notifier.send(wallet:, method:, amount:)` | fee and what arrives while typing: `topUpEstimate`. Result: `TopUpCreated` (go to the top-up, which shows the transfer details), `TopUpPaymentOpened` (the payment page is open), `TopUpPaymentNotOpened` (go to the top-up and offer the page again) |
+| Sentences of a refusal | `topUpRefusals(failure, TopUpAction.…, method:, limits:)` | each has a `field`, or null for the whole form. Show them after the first try to send, not while typing |
+| Lists and one top-up | `latestTopUpsProvider` (ten), `topUpsProvider` (`PagedState`), `topUpProvider(id)` | `awaitsReceipt` = offer receipt and cancel; `instructionsToShow`; `paymentPage` = offer to continue the payment (`externalLauncherProvider.openInBrowserTab`); `rejectionReason` is plain text |
+| Receipt, cancel | `topUpReceiptProvider(id)`, `topUpCancelProvider(id)` | the file first goes up with `fileUploadProvider`, which gives the `fileId` |
+| Back from the payment page | `returnCheckProvider(id)` | watch it when `AppDestination.wallet` names a `returnedTopUp`, and after `TopUpPaymentOpened`. It asks by itself and stops at an answer or after two minutes in front (`CheckTimedOut`) |
+
+**Merchants** add funds by paying an invoice:
+
+| Need | Take | Notes |
+|---|---|---|
+| List and filter | `invoicesProvider` (`PagedState`), `invoiceFilterProvider.notifier.choose(InvoiceFilter(…))` | wait for a pause in typing before you choose a new `search`. Numbers for the tabs: `invoiceCountsProvider`; null = could not be read |
+| One invoice | `invoiceProvider(id)` | `paymentPage`, `canSendReceipt`, `receiptNeedsMethod`, `isAwaitingReview`, `instructionsToShow`; `pdfFileId` and a payment's `receiptFileId` open with `fileDownloadProvider` |
+| The form | `invoiceFormProvider.notifier.send(method:, amount:)` | `InvoiceCreated`, `InvoicePaymentOpened`, `InvoicePaymentNotOpened`; sentences: `invoiceCreateRefusals(failure, method:)` |
+| Receipt | `invoiceReceiptProvider(id).notifier.send(invoice, fileId:, reference:, methodId:)` | `methodId` only with `receiptNeedsMethod`, from `receiptMethods(methods)`; sentences: `invoiceReceiptRefusals(failure)` |
+
+The providers of one family answer the other with `RANK_NOT_ALLOWED` and send nothing: choose the screen by `accountProvider`.
+
+## Seeing a screen without a phone
+
+`flutter test` can draw a real screen, with the real providers on the contract's examples, into a PNG. This recipe was tried in a cloud session (fonts, icons, dark theme, 320 px with double text size, a live stream):
+
+```dart
+/// Loads the fonts of pubspec.yaml: without this a test draws every letter as a box.
+Future<void> loadAppFonts() async {
+  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List<dynamic>;
+  for (final family in manifest.cast<Map<String, dynamic>>()) {
+    final loader = FontLoader(family['family'] as String);
+    for (final font in (family['fonts'] as List<dynamic>).cast<Map<String, dynamic>>()) {
+      loader.addFont(rootBundle.load(font['asset'] as String));
+    }
+    await loader.load();
+  }
+}
+
+testWidgets('wallet', (tester) async {
+  final app = TestApp();
+  app.api.reply('GET', '/store/v1/me/wallet', contractRoute('GET', '/store/v1/me/wallet').example);
+  await tester.runAsync(loadAppFonts);
+  await tester.runAsync(() => app.signIn(AccountFamily.store));
+  tester.view
+    ..devicePixelRatio = 2
+    ..physicalSize = const Size(360, 800) * 2;
+  addTearDown(tester.view.reset);
+  final key = GlobalKey();
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: app.container,
+      child: RepaintBoundary(key: key, child: /* the app's MaterialApp with the screen */),
+    ),
+  );
+  // Not pumpAndSettle: it never ends while a skeleton or a spinner moves.
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+  await tester.runAsync(() async {
+    final image = await (key.currentContext!.findRenderObject()! as RenderRepaintBoundary).toImage(pixelRatio: 2);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    File('build/pictures/wallet.png')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+  // Stops what the providers still run (live streams, timers) before the test ends.
+  await tester.pumpWidget(const SizedBox());
+  app.container.dispose();
+});
+```
+
+- Every call of `TestApp` that waits (`signIn`, an action) goes through `tester.runAsync`.
+- A text or a box that does not fit fails the test by itself. That is the check for small phones and large text.
+- `Image.network` gets no picture in a test: give the image widget a provider that a test can replace, and look at the placeholder too.
+- `build/` is not in Git: the pictures stay out of the repository.
+
+## Files the person picks or gets
+
+An upload is an `UploadFile(name, mimeType, bytes)`, a download a `DownloadedFile(name, mimeType, bytes)` in memory. Picking a file, and saving, opening or sharing one, belong to the screens: they need a package and, for photos and the camera, its lines in `Info.plist` and
+`AndroidManifest.xml`. Give the type the system names, or an empty text: the extension then decides.
+
+| Need | Take | Notes |
+|---|---|---|
+| A place for one file (a receipt, the file of an order) | `fileUploadProvider((name: 'receipt', use: FileUse.document))` | `upload(file)`, `remove()`. Idle, running (`sent` of `total`), done (`file.id` goes into the form), refused (`issueText(issue.code)`), failed (`failureText`). Another file only after `remove()`. The slot ends when nobody watches it |
+| What a use takes | `FileUse.document` (5 MB), `merchantReceipt` (25 MB), `orderInput` (any type, 25 MB) | `checkFile` tells before the upload |
+| Size as text | `formatFileSize(bytes)` | |
+| Download a merchant's file | `fileDownloadProvider(id).notifier.download()` | gives the file, or null when it failed (the state says why) |

@@ -13,6 +13,7 @@ lib/
     format/ validation/     what is shown (numbers, money, dates, phones, countries) and what is checked before sending
     json/ money/ paging/ cache/ storage/ state/ time/ files/ idempotency/ launch/ antibot/ lifecycle/
   features/<name>/{domain,data,application}
+  ui/ and features/<name>/presentation/   the screens (docs/UI-HANDOFF.md)
 ```
 
 ## A request
@@ -31,7 +32,7 @@ There is no token: the session is an HttpOnly cookie, kept in the secure store b
 `signed in`, `unreachable`. The network layer reports the end of a session through `SessionSignals`, and only when the answer belongs to the session that is still
 in use: a late 401 must not end a newer sign-in.
 
-Every private controller calls `ref.watchAccountScope()`. When the account or its family changes, all of them start again and nothing of the last account stays.
+Every private controller calls `ref.watchAccountScope()` (or `ref.watchFamily(family)`, which refuses the other family without a request). When the account or its family changes, all of them start again and nothing of the last account stays.
 A sign-out keeps the cookie `__Host-gsm_store_link` (it proves that this app asked for an emailed link) and the access tokens of guests (`AccessTokens`), which are only kept while
 nobody is signed in.
 
@@ -51,5 +52,5 @@ A failed refresh keeps what is on screen and returns the `Failure`.
 other feature listens to the bus with `refreshOnLive`. `LiveResync` means that events may have been missed: read again.
 
 ## What the UI phase adds
-A folder `presentation/` per feature, the app widget in `main.dart`, a router that reads `sessionControllerProvider`, and the view of the anti-bot check on the six
-protected forms. Nothing below changes.
+`lib/ui` (theme, shared widgets), a folder `presentation/` per feature, the app widget and a router in `lib/app`, and the view of the anti-bot check on the six protected forms. Nothing below
+changes. `docs/UI-HANDOFF.md` says what each screen takes.
