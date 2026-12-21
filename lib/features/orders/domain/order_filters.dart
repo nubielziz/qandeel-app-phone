@@ -1,0 +1,73 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:imei_hub/core/network/query.dart';
+import 'package:imei_hub/features/orders/domain/order_status.dart';
+import 'package:imei_hub/features/shop/domain/service_type.dart';
+
+part 'order_filters.freezed.dart';
+
+enum OrderSort {
+  newest('createdAt', SortOrder.desc),
+  oldest('createdAt', SortOrder.asc),
+  totalDown('totalPrice', SortOrder.desc),
+  totalUp('totalPrice', SortOrder.asc);
+
+  const OrderSort(this._field, this._direction);
+
+  final String _field;
+  final SortOrder _direction;
+}
+
+/// The longest search text the API takes.
+const _maxSearch = 200;
+
+/// Which orders of a merchant are listed, and in which order.
+@freezed
+abstract class MerchantOrderFilter with _$MerchantOrderFilter {
+  const MerchantOrderFilter._();
+
+  const factory MerchantOrderFilter({
+    OrderStatus? status,
+    ServiceType? type,
+    @Default('') String search,
+
+    /// The first and the last day of the range as `YYYY-MM-DD`, in UTC; anything else does not narrow the list.
+    @Default('') String from,
+    @Default('') String to,
+    @Default(OrderSort.newest) OrderSort sort,
+  }) = _MerchantOrderFilter;
+
+  /// The query of one page of the list.
+  Query query({required int start, required int limit}) {
+    final text = search.trim();
+    return listQuery(
+      start: start,
+      limit: limit,
+      sort: [(sort._field, sort._direction)],
+      search: text.length > _maxSearch ? text.substring(0, _maxSearch) : text,
+      filters: {
+        'status': status?.wire,
+        'type': type?.wire,
+        'createdAt_gte': _isCalendarDay(from) ? '${from}T00:00:00.000Z' : null,
+        'createdAt_lte': _isCalendarDay(to) ? '${to}T23:59:59.999Z' : null,
+      },
+    );
+  }
+
+  /// The query of the CSV file: the same orders in the same order, all of them.
+  Query get exportQuery => query(start: 0, limit: 0)
+    ..remove('_start')
+    ..remove('_end');
+}
+
+/// The query of one page of a retail account's orders; the API lists the newest first.
+Query retailOrdersQuery(OrderStatus? status, {required int start, required int limit}) =>
+    listQuery(start: start, limit: limit, filters: {'status': status?.wire});
+
+bool _isCalendarDay(String day) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(day);
+  if (match == null) return false;
+  final [year, month, date] = [for (var part = 1; part <= 3; part++) int.parse(match[part]!)];
+  // A day that does not exist rolls over into another month.
+  final real = DateTime.utc(year, month, date);
+  return real.month == month && real.day == date;
+}

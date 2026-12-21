@@ -45,6 +45,7 @@ const _codeSentences = {
   'INVALID_RESPONSE': 'The server sent an unexpected answer. Try again in a moment.',
   'CANCELLED': 'The request was cancelled.',
   'TICKET_RESOLVED': 'This ticket is closed. Open a new ticket if you still need help.',
+  'EXPORT_TOO_LARGE': 'There are too many orders for one file. Narrow the filters and try again.',
 };
 
 /// One sentence per code of a field: the API's field codes and the codes of the app's own checks.

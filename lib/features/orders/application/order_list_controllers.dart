@@ -1,0 +1,121 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/core/files/file_types.dart';
+import 'package:imei_hub/core/paging/paged_notifier.dart';
+import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/core/state/action_state.dart';
+import 'package:imei_hub/core/state/refreshable_notifier.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/orders/application/orders_scope.dart';
+import 'package:imei_hub/features/orders/domain/merchant_order.dart';
+import 'package:imei_hub/features/orders/domain/order_dashboard.dart';
+import 'package:imei_hub/features/orders/domain/order_filters.dart';
+import 'package:imei_hub/features/orders/domain/order_status.dart';
+import 'package:imei_hub/features/orders/domain/retail_order.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
+
+/// Which orders the merchant list shows. Another account starts with all of them.
+final class MerchantOrderFilterController extends Notifier<MerchantOrderFilter> {
+  @override
+  MerchantOrderFilter build() {
+    ref.watch(accountScopeOrNullProvider);
+    return const MerchantOrderFilter();
+  }
+
+  void apply(MerchantOrderFilter filter) => state = filter;
+}
+
+final merchantOrderFilterProvider = NotifierProvider.autoDispose<MerchantOrderFilterController, MerchantOrderFilter>(
+  MerchantOrderFilterController.new,
+);
+
+/// The orders of a merchant, as [merchantOrderFilterProvider] asks.
+final class MerchantOrdersController extends PagedNotifier<MerchantOrder> {
+  @override
+  ReadPage<MerchantOrder> source() {
+    final repository = watchOrdersOf(ref, AccountFamily.client);
+    final filter = ref.watch(merchantOrderFilterProvider);
+    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
+    return (start, limit, cancellation) =>
+        repository.merchantOrders(filter, start: start, limit: limit, cancellation: cancellation);
+  }
+
+  @override
+  Object idOf(MerchantOrder item) => item.id;
+}
+
+final merchantOrdersProvider =
+    NotifierProvider.autoDispose<MerchantOrdersController, AsyncValue<PagedState<MerchantOrder>>>(
+      MerchantOrdersController.new,
+    );
+
+/// The CSV file of the orders the merchant list shows.
+final class OrderExportController extends ActionNotifier<DownloadedFile> {
+  @override
+  ActionState<DownloadedFile> build() {
+    ref.watch(accountScopeOrNullProvider);
+    return const ActionIdle();
+  }
+
+  Future<void> export() async {
+    if (ref.read(accountScopeOrNullProvider)?.isMerchant != true) return;
+    await perform(() => ref.read(ordersRepositoryProvider).export(ref.read(merchantOrderFilterProvider)));
+  }
+}
+
+final orderExportProvider = NotifierProvider.autoDispose<OrderExportController, ActionState<DownloadedFile>>(
+  OrderExportController.new,
+);
+
+/// The status the retail list shows; null for all of them.
+final class RetailOrderStatusController extends Notifier<OrderStatus?> {
+  @override
+  OrderStatus? build() {
+    ref.watch(accountScopeOrNullProvider);
+    return null;
+  }
+
+  void choose(OrderStatus? status) => state = status;
+}
+
+final retailOrderStatusProvider = NotifierProvider.autoDispose<RetailOrderStatusController, OrderStatus?>(
+  RetailOrderStatusController.new,
+);
+
+/// The orders of a retail account, newest first.
+final class RetailOrdersController extends PagedNotifier<RetailOrder> {
+  @override
+  int get pageSize => 20;
+
+  @override
+  ReadPage<RetailOrder> source() {
+    final repository = watchOrdersOf(ref, AccountFamily.store);
+    final status = ref.watch(retailOrderStatusProvider);
+    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
+    return (start, limit, cancellation) =>
+        repository.retailOrders(status, start: start, limit: limit, cancellation: cancellation);
+  }
+
+  @override
+  Object idOf(RetailOrder item) => item.id;
+}
+
+final retailOrdersProvider = NotifierProvider.autoDispose<RetailOrdersController, AsyncValue<PagedState<RetailOrder>>>(
+  RetailOrdersController.new,
+);
+
+/// The front page of a merchant account.
+final class OrderDashboardController extends RefreshableNotifier<OrderDashboard> {
+  @override
+  Read<OrderDashboard> source() {
+    final repository = watchOrdersOf(ref, AccountFamily.client);
+    // It shows the wallet too, so what moves money reads it again.
+    ref.refreshOnLive({'order', 'wallet', 'payment', 'billing'}, () => unawaited(refresh()));
+    return (cancellation) => repository.dashboard(cancellation: cancellation);
+  }
+}
+
+final orderDashboardProvider = NotifierProvider.autoDispose<OrderDashboardController, AsyncValue<OrderDashboard>>(
+  OrderDashboardController.new,
+);
