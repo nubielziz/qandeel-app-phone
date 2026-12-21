@@ -94,6 +94,8 @@ final class SessionController extends Notifier<SessionState> {
   Future<void> signOut() async {
     _epoch++;
     await _repository.signOut();
+    // Also outdates a read that started while the server was being told.
+    _epoch++;
     if (ref.mounted) state = const SignedOut();
   }
 
