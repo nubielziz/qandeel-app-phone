@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Opens addresses outside the app.
+/// Opens addresses outside the app. Each answers false when the device cannot open the address.
 abstract interface class ExternalLauncher {
   /// Opens a page the person comes back from (a payment page) in the system's secure browser tab.
   Future<bool> openInBrowserTab(Uri address);

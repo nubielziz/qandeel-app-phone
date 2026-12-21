@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -14,7 +15,7 @@ import 'package:imei_hub/features/wallet/domain/payment_method.dart';
 import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
-import '../wallet/samples.dart' show signOut, withThrowingLauncher;
+import '../wallet/samples.dart' show signOut;
 import 'samples.dart';
 
 final _bank = PaymentMethodDto.fromJson(methodJson()).toDomain();
@@ -24,12 +25,14 @@ InvoiceDetail _detail({bool gateway = true}) => InvoiceDetailDto.fromJson(detail
 
 void main() {
   late TestApp app;
+  late ProviderSubscription<ActionState<InvoiceStart>> form;
+  late ProviderSubscription<ActionState<InvoicePayment>> sheet;
 
   setUp(() async {
     app = TestApp();
     await app.signIn(AccountFamily.client);
-    app.watch(invoiceFormProvider);
-    app.watch(invoiceReceiptProvider(312));
+    form = app.container.listen(invoiceFormProvider, (_, _) {});
+    sheet = app.container.listen(invoiceReceiptProvider(312), (_, _) {});
   });
 
   Future<InvoiceStart?> create({String amount = '250', PaymentMethod? method}) =>
@@ -74,15 +77,6 @@ void main() {
         expect(await create(), isA<InvoicePaymentNotOpened>(), reason: url);
       }
       expect(app.launcher.tabs, isEmpty);
-    });
-
-    test('is named when the launcher throws, and the form goes on', () async {
-      final broken = withThrowingLauncher(app)..listen(invoiceFormProvider, (_, _) {});
-      app.api.reply('POST', invoicesRoute, createdJson(paymentUrl: 'https://pay.example.com/session/abc'));
-      final start = await broken.read(invoiceFormProvider.notifier).send(method: _bank, amount: '250');
-      expect(start, isA<InvoicePaymentNotOpened>());
-      expect(start!.detail.invoice.id, 312);
-      expect(broken.read(invoiceFormProvider), isA<ActionDone<InvoiceStart>>());
     });
 
     test('keeps the key after a failure, takes a new one for another amount or method', () async {
@@ -147,6 +141,23 @@ void main() {
       expect(app.api.sent('GET', '/client/wallet'), hasLength(2));
     });
 
+    test('whose form is closed before the answer opens nothing, and the list on screen is read again', () async {
+      app.api.reply('GET', invoicesRoute, [invoiceJson()]);
+      app.watch(invoicesProvider);
+      await pumpEventQueue();
+      final answer = Completer<FakeReply>();
+      app.api.on('POST', invoicesRoute, (_) => answer.future);
+      final creating = create();
+      await pumpEventQueue();
+      form.close();
+      await pumpEventQueue();
+      answer.complete(FakeReply(201, createdJson(paymentUrl: 'https://pay.example.com/x')));
+      expect(await creating, isNull);
+      await pumpEventQueue();
+      expect(app.launcher.tabs, isEmpty);
+      expect(app.api.sent('GET', invoicesRoute), hasLength(2));
+    });
+
     test('a sign-out on the way opens nothing', () async {
       final answer = Completer<FakeReply>();
       app.api.on('POST', invoicesRoute, (_) => answer.future);
@@ -178,6 +189,21 @@ void main() {
       expect(request.headers.containsKey('idempotency-key'), isFalse);
       await pumpEventQueue();
       expect(app.api.sent('GET', invoiceRoute), hasLength(2));
+    });
+
+    test('whose sheet is closed before the answer still reaches the invoice on screen', () async {
+      await open();
+      final answer = Completer<FakeReply>();
+      app.api.on('POST', receiptRoute, (_) => answer.future);
+      app.api.reply('GET', invoiceRoute, detailJson(status: 'paid'));
+      final sending = sendReceipt();
+      await pumpEventQueue();
+      sheet.close();
+      await pumpEventQueue();
+      answer.complete(FakeReply(201, contractRoute('POST', receiptRoute).example));
+      await sending;
+      await pumpEventQueue();
+      expect(app.container.read(invoiceProvider(312)).requireValue.invoice.status, InvoiceStatus.paid);
     });
 
     test('names the method only for an invoice without one', () async {

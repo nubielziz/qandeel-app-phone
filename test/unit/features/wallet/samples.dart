@@ -1,8 +1,4 @@
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:imei_hub/core/core_providers.dart';
-import 'package:imei_hub/core/launch/external_launcher.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 import '../../../support/contract.dart';
@@ -58,23 +54,6 @@ Map<String, Object?> methodJson([Map<String, Object?> changes = const {}]) => {
   ...(contractRoute('GET', methodsRoute).example! as List<dynamic>).first as Map<String, dynamic>,
   ...changes,
 };
-
-final class _ThrowingLauncher implements ExternalLauncher {
-  @override
-  Future<bool> openInBrowserTab(Uri address) async => throw PlatformException(code: 'ACTIVITY_NOT_FOUND');
-
-  @override
-  Future<bool> openOutside(Uri address) async => throw PlatformException(code: 'ACTIVITY_NOT_FOUND');
-}
-
-/// The account and the API of [app] on a device that cannot open a page: the plugin then throws, it does not answer false.
-ProviderContainer withThrowingLauncher(TestApp app) => ProviderContainer.test(
-  overrides: [
-    apiClientProvider.overrideWithValue(app.container.read(apiClientProvider)),
-    accountScopeOrNullProvider.overrideWithValue(app.container.read(accountScopeOrNullProvider)),
-    externalLauncherProvider.overrideWithValue(_ThrowingLauncher()),
-  ],
-);
 
 /// Signs out as the app does, and waits for what follows from it.
 Future<void> signOut(TestApp app) async {

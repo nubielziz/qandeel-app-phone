@@ -9,7 +9,6 @@ import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/validation/field_issue.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
-import 'package:imei_hub/features/wallet/application/account_family_scope.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/statement.dart';
 

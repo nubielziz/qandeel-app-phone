@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -26,11 +27,12 @@ RetailWallet _wallet({String? frozenAt}) =>
 
 void main() {
   late TestApp app;
+  late ProviderSubscription<ActionState<TopUpStart>> form;
 
   setUp(() async {
     app = TestApp();
     await app.signIn(AccountFamily.store);
-    app.watch(topUpFormProvider);
+    form = app.container.listen(topUpFormProvider, (_, _) {});
   });
 
   Future<TopUpStart?> send({String amount = '50', PaymentMethod? method, RetailWallet? wallet}) => app.container
@@ -81,17 +83,24 @@ void main() {
     expect(app.api.sent('GET', topUpRoute), isEmpty);
   });
 
-  test('a launcher that throws is a page that could not be opened, and the form goes on', () async {
-    final broken = withThrowingLauncher(app)..listen(topUpFormProvider, (_, _) {});
-    app.api.reply('POST', topUpsRoute, onlineTopUpJson());
-    final form = broken.read(topUpFormProvider.notifier);
-    final start = await form.send(wallet: _wallet(), method: _online, amount: '50');
-    expect(start, isA<TopUpPaymentNotOpened>());
-    expect(start!.topUp.id, 42);
-    expect(broken.read(topUpFormProvider), isA<ActionDone<TopUpStart>>());
-    await pumpEventQueue();
-    expect(app.api.sent('GET', topUpRoute), isEmpty);
-  });
+  test(
+    'a form that is closed before its answer opens nothing, and the balance on screen is still read again',
+    () async {
+      app.api.reply('GET', walletRoute, walletJson());
+      app.watch(walletProvider);
+      final answer = Completer<FakeReply>();
+      app.api.on('POST', topUpsRoute, (_) => answer.future);
+      final sending = send(method: _online);
+      await pumpEventQueue();
+      form.close();
+      await pumpEventQueue();
+      answer.complete(FakeReply(201, onlineTopUpJson()));
+      expect(await sending, isNull);
+      await pumpEventQueue();
+      expect(app.launcher.tabs, isEmpty);
+      expect(app.api.sent('GET', walletRoute), hasLength(2));
+    },
+  );
 
   test('two taps send once', () async {
     final answer = Completer<FakeReply>();

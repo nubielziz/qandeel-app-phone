@@ -16,8 +16,6 @@ import 'package:imei_hub/features/invoices/domain/invoice_rules.dart';
 import 'package:imei_hub/features/invoices/domain/invoices_repository.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
-import 'package:imei_hub/features/wallet/application/account_family_scope.dart';
-import 'package:imei_hub/features/wallet/application/payment_page.dart';
 import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart';
@@ -128,14 +126,24 @@ final invoiceProvider = NotifierProvider.autoDispose.family<InvoiceController, A
   InvoiceController.new,
 );
 
-/// After an invoice changed: what is on screen of it, of the lists and of the money is read again.
-void _refreshInvoiceViews(Ref ref, {required int id}) {
-  if (ref.read(invoiceProvider(id).exists)) unawaited(ref.read(invoiceProvider(id).notifier).refresh());
-  if (ref.read(invoicesProvider.exists)) unawaited(ref.read(invoicesProvider.notifier).refresh());
-  if (ref.read(invoiceCountsProvider.exists)) unawaited(ref.read(invoiceCountsProvider.notifier).refresh());
-  if (ref.read(walletProvider.exists)) unawaited(ref.read(walletProvider.notifier).refresh());
-  if (ref.read(statementProvider.exists)) unawaited(ref.read(statementProvider.notifier).refresh());
+/// What shows the invoices and the money of a merchant. An action takes it before its request, so that it also works when the
+/// form is closed by the time the answer is there.
+final class _InvoiceViews {
+  _InvoiceViews(this._ref);
+
+  final Ref _ref;
+
+  /// Reads the invoice, the lists, the counts, the wallet and its statement again, as far as they are on screen.
+  void refresh(int invoice) {
+    if (_ref.read(invoiceProvider(invoice).exists)) unawaited(_ref.read(invoiceProvider(invoice).notifier).refresh());
+    if (_ref.read(invoicesProvider.exists)) unawaited(_ref.read(invoicesProvider.notifier).refresh());
+    if (_ref.read(invoiceCountsProvider.exists)) unawaited(_ref.read(invoiceCountsProvider.notifier).refresh());
+    if (_ref.read(walletProvider.exists)) unawaited(_ref.read(walletProvider.notifier).refresh());
+    if (_ref.read(statementProvider.exists)) unawaited(_ref.read(statementProvider.notifier).refresh());
+  }
 }
+
+final _invoiceViewsProvider = Provider<_InvoiceViews>(_InvoiceViews.new);
 
 /// Where a new invoice leads.
 @immutable
@@ -184,15 +192,19 @@ final class InvoiceFormController extends ActionNotifier<InvoiceStart> {
           if (problem != null) FieldFailure(field: 'amount', code: problem),
         ]);
       }
+      final views = ref.read(_invoiceViewsProvider);
       final detail = await _keys.guard([
         typed.amount,
         method.id,
       ], (key) => ref.read(invoicesRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key));
-      // Signed out on the way: nothing is opened for whoever is here now.
+      views.refresh(detail.invoice.id);
+      // The form was closed or the account signed out on the way: nothing is opened for whoever is here now.
       if (!ref.mounted) throw const CancelledFailure();
-      _refreshInvoiceViews(ref, id: detail.invoice.id);
       if (detail.paymentUrl == null || detail.invoice.status != InvoiceStatus.open) return InvoiceCreated(detail);
-      if (!await openPaymentPage(ref, detail.paymentPage)) return InvoicePaymentNotOpened(detail);
+      final page = detail.paymentPage;
+      if (page == null || !await ref.read(externalLauncherProvider).openInBrowserTab(page)) {
+        return InvoicePaymentNotOpened(detail);
+      }
       return InvoicePaymentOpened(detail);
     });
   }
@@ -227,16 +239,17 @@ final class InvoiceReceiptController extends ActionNotifier<InvoicePayment> {
         reference: note,
         also: [if (needsMethod && methodId == null) const FieldFailure(field: 'gatewayId', code: 'required')],
       );
+      final views = ref.read(_invoiceViewsProvider);
       try {
         final payment = await ref
             .read(invoicesRepositoryProvider)
             .sendReceipt(id, fileId: fileId!, reference: note, methodId: needsMethod ? methodId : null);
+        views.refresh(id);
         if (!ref.mounted) throw const CancelledFailure();
-        _refreshInvoiceViews(ref, id: id);
         return payment;
       } on ApiFailure catch (failure) {
         // The invoice moved on: what is on screen is old.
-        if (ref.mounted && failure.code == ApiCodes.conflict) _refreshInvoiceViews(ref, id: id);
+        if (failure.code == ApiCodes.conflict) views.refresh(id);
         rethrow;
       }
     });

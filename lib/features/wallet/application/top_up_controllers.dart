@@ -11,8 +11,6 @@ import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/state/refreshable_notifier.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
-import 'package:imei_hub/features/wallet/application/account_family_scope.dart';
-import 'package:imei_hub/features/wallet/application/payment_page.dart';
 import 'package:imei_hub/features/wallet/application/return_check_controller.dart';
 import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
@@ -28,14 +26,27 @@ import 'package:meta/meta.dart';
 
 final topUpRepositoryProvider = Provider<TopUpRepository>((ref) => ApiTopUpRepository(ref.watch(apiClientProvider)));
 
-/// Reads the wallet, its statement and the lists of top-ups again after money moved or a top-up changed. What nobody watches
-/// is left alone: it reads when it is opened.
-void refreshWalletViews(Ref ref) {
-  if (ref.read(walletProvider.exists)) unawaited(ref.read(walletProvider.notifier).refresh());
-  if (ref.read(statementProvider.exists)) unawaited(ref.read(statementProvider.notifier).refresh());
-  if (ref.read(latestTopUpsProvider.exists)) unawaited(ref.read(latestTopUpsProvider.notifier).refresh());
-  if (ref.read(topUpsProvider.exists)) unawaited(ref.read(topUpsProvider.notifier).refresh());
+/// What shows the money of a retail account. An action takes it before its request, so that it also works when the form is
+/// closed by the time the answer is there.
+final class WalletViews {
+  WalletViews(this._ref);
+
+  final Ref _ref;
+
+  /// Reads the wallet, its statement, the lists of top-ups and the top-up with this id again. What nobody watches is left
+  /// alone: it reads when it is opened.
+  void refresh({int? topUp}) {
+    if (_ref.read(walletProvider.exists)) unawaited(_ref.read(walletProvider.notifier).refresh());
+    if (_ref.read(statementProvider.exists)) unawaited(_ref.read(statementProvider.notifier).refresh());
+    if (_ref.read(latestTopUpsProvider.exists)) unawaited(_ref.read(latestTopUpsProvider.notifier).refresh());
+    if (_ref.read(topUpsProvider.exists)) unawaited(_ref.read(topUpsProvider.notifier).refresh());
+    if (topUp != null && _ref.read(topUpProvider(topUp).exists)) {
+      unawaited(_ref.read(topUpProvider(topUp).notifier).refresh());
+    }
+  }
 }
+
+final walletViewsProvider = Provider<WalletViews>(WalletViews.new);
 
 /// The ten newest top-ups, for the wallet itself.
 final class LatestTopUpsController extends RefreshableNotifier<List<TopUp>> {
@@ -140,6 +151,7 @@ final class TopUpFormController extends ActionNotifier<TopUpStart> {
         if (problem != null) FieldFailure(field: 'amount', code: problem.code),
       ];
       if (typed == null || method == null || refused.isNotEmpty) throw ValidationFailure(refused);
+      final views = ref.read(walletViewsProvider);
       final TopUp topUp;
       try {
         topUp = await _keys.guard([
@@ -148,12 +160,12 @@ final class TopUpFormController extends ActionNotifier<TopUpStart> {
         ], (key) => ref.read(topUpRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key));
       } on ApiFailure catch (failure) {
         // Such a refusal can mean that the wallet changed since it was read.
-        if (ref.mounted && (failure.status == 409 || failure.status == 422)) refreshWalletViews(ref);
+        if (failure.status == 409 || failure.status == 422) views.refresh();
         rethrow;
       }
-      // Signed out on the way: nothing is opened for whoever is here now.
+      views.refresh();
+      // The form was closed or the account signed out on the way: nothing is opened for whoever is here now.
       if (!ref.mounted) throw const CancelledFailure();
-      refreshWalletViews(ref);
       return _open(ref, topUp);
     });
   }
@@ -162,7 +174,10 @@ final class TopUpFormController extends ActionNotifier<TopUpStart> {
     if (topUp.method.kind != MethodKind.automatic || topUp.status != TopUpStatus.awaitingPayment) {
       return TopUpCreated(topUp);
     }
-    if (!await openPaymentPage(ref, topUp.paymentPage)) return TopUpPaymentNotOpened(topUp);
+    final page = topUp.paymentPage;
+    if (page == null || !await ref.read(externalLauncherProvider).openInBrowserTab(page)) {
+      return TopUpPaymentNotOpened(topUp);
+    }
     // The payment is followed from now on, whether or not a screen asks for it yet.
     if (ref.mounted) ref.listen(returnCheckProvider(topUp.id), (_, _) {});
     return TopUpPaymentOpened(topUp);
@@ -176,17 +191,18 @@ final topUpFormProvider = NotifierProvider.autoDispose<TopUpFormController, Acti
 /// Sends one action of the top-up [id]: its answer replaces what is shown, and a top-up that moved on is read again.
 Future<TopUp> _act(Ref ref, int id, Future<TopUp> Function() send) async {
   ref.requireFamily(AccountFamily.store);
+  final views = ref.read(walletViewsProvider);
   try {
     final topUp = await send();
-    if (!ref.mounted) throw const CancelledFailure();
+    if (!ref.mounted) {
+      views.refresh(topUp: id);
+      throw const CancelledFailure();
+    }
     if (ref.read(topUpProvider(id).exists)) ref.read(topUpProvider(id).notifier).take(topUp);
-    refreshWalletViews(ref);
+    views.refresh();
     return topUp;
   } on Failure catch (failure) {
-    if (ref.mounted && hasMovedOn(failure)) {
-      if (ref.read(topUpProvider(id).exists)) unawaited(ref.read(topUpProvider(id).notifier).refresh());
-      refreshWalletViews(ref);
-    }
+    if (hasMovedOn(failure)) views.refresh(topUp: id);
     rethrow;
   }
 }

@@ -94,10 +94,7 @@ final class ReturnCheckController extends Notifier<ReturnCheck> {
   }
 
   /// The end: the wallet, the lists and the top-up itself are read again.
-  void _finish() {
-    if (ref.read(topUpProvider(id).exists)) unawaited(ref.read(topUpProvider(id).notifier).refresh());
-    refreshWalletViews(ref);
-  }
+  void _finish() => ref.read(walletViewsProvider).refresh(topUp: id);
 }
 
 final returnCheckProvider = NotifierProvider.autoDispose.family<ReturnCheckController, ReturnCheck, int>(

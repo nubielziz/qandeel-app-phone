@@ -158,6 +158,24 @@ void main() {
       expect(shown().status, TopUpStatus.inReview);
     });
 
+    test('whose sheet is closed before the answer still reaches the top-up on screen', () async {
+      app.api.reply('GET', topUpRoute, topUpJson());
+      app.watch(topUpProvider(42));
+      final sheet = app.container.listen(topUpCancelProvider(42), (_, _) {});
+      await pumpEventQueue();
+      final answer = Completer<FakeReply>();
+      app.api.on('POST', cancelRoute, (_) => answer.future);
+      app.api.reply('GET', topUpRoute, topUpJson(status: 'cancelled'));
+      final cancelling = cancel();
+      await pumpEventQueue();
+      sheet.close();
+      await pumpEventQueue();
+      answer.complete(FakeReply(200, topUpJson(status: 'cancelled')));
+      await cancelling;
+      await pumpEventQueue();
+      expect(shown().status, TopUpStatus.cancelled);
+    });
+
     test('a sign-out on the way leaves nothing', () async {
       await open();
       final answer = Completer<FakeReply>();

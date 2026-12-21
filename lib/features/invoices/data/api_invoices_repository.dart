@@ -9,8 +9,6 @@ import 'package:imei_hub/features/invoices/domain/invoice.dart';
 import 'package:imei_hub/features/invoices/domain/invoice_filter.dart';
 import 'package:imei_hub/features/invoices/domain/invoices_repository.dart';
 
-const _path = '/client/invoices';
-
 final class ApiInvoicesRepository implements InvoicesRepository {
   const ApiInvoicesRepository(this._api);
 
@@ -23,7 +21,7 @@ final class ApiInvoicesRepository implements InvoicesRepository {
     required InvoiceFilter filter,
     RequestCancellation? cancellation,
   }) => _api.list(
-    _path,
+    '/client/invoices',
     decodeItem: (json) => object(InvoiceDto.fromJson)(json).toDomain(),
     query: listQuery(
       start: start,
@@ -37,7 +35,7 @@ final class ApiInvoicesRepository implements InvoicesRepository {
 
   @override
   Future<InvoiceDetail> invoice(int id, {RequestCancellation? cancellation}) => _api.get(
-    '$_path/${segment(id)}',
+    '/client/invoices/${segment(id)}',
     decode: (json) => object(InvoiceDetailDto.fromJson)(json).toDomain(),
     cancellation: cancellation,
   );
@@ -46,7 +44,7 @@ final class ApiInvoicesRepository implements InvoicesRepository {
   Future<InvoiceDetail> create({required Money amount, required int methodId, required String idempotencyKey}) =>
       _api.write(
         WriteMethod.post,
-        _path,
+        '/client/invoices',
         decode: (json) => object(CreatedInvoiceDto.fromJson)(json).toDomain(),
         body: {'amount': amount.amount, 'gatewayId': methodId},
         options: WriteOptions(idempotencyKey: idempotencyKey),
@@ -56,7 +54,7 @@ final class ApiInvoicesRepository implements InvoicesRepository {
   Future<InvoicePayment> sendReceipt(int id, {required int fileId, required String reference, int? methodId}) =>
       _api.write(
         WriteMethod.post,
-        '$_path/${segment(id)}/receipt',
+        '/client/invoices/${segment(id)}/receipt',
         decode: (json) => object(InvoicePaymentDto.fromJson)(json).toDomain(),
         body: {'fileId': fileId, if (reference.isNotEmpty) 'reference': reference, 'gatewayId': ?methodId},
       );

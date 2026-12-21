@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
+import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/account/application/account_providers.dart';
 import 'package:imei_hub/features/account/domain/api_key.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
@@ -9,10 +9,7 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 final class ApiKeysController extends PagedNotifier<ApiKey> {
   @override
   ReadPage<ApiKey> source() {
-    final family = ref.watchAccountScope().family;
-    if (!ref.watch(accountProvider.select((account) => account?.canSeeApiKeys ?? false))) {
-      throw const ApiFailure(status: 403, code: ApiCodes.rankNotAllowed);
-    }
+    final family = ref.watchFamily(AccountFamily.client).family;
     final repository = ref.watch(accountRepositoryProvider(family));
     return (start, limit, cancellation) => repository.apiKeys(start: start, limit: limit, cancellation: cancellation);
   }
