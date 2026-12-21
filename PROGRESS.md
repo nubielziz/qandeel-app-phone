@@ -1,6 +1,6 @@
 # Progress
 
-Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 218 tests pass.
+Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 273 tests pass.
 
 | Task of `docs/TASKS.md` | State |
 |---|---|
@@ -8,7 +8,7 @@ Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 218 tests pass
 | A1 Checks and display formats | done |
 | A2 Phones and countries | done |
 | A3 Links and error sentences | in work |
-| A4 Live connection | in work |
+| A4 Live connection | done |
 | A5 Anti-bot check | in work |
 | B4 Content (needs no A task) | in work |
 | B1 Sign-in, B2 Account, B3 Catalog, B5 Checkout, B6 Orders, B7 Wallet and files, B8 Notifications, B8 Support | open |

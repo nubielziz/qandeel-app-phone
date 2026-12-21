@@ -1,6 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:dio/dio.dart' show DioExceptionType;
+import 'package:dio/dio.dart' show DioException, DioExceptionType, RequestOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
@@ -183,6 +184,28 @@ void main() {
       app.container.read(apiClientProvider).events('/store/v1/me/stream'),
       emitsError(isA<ApiFailure>().having((f) => f.retryAfter?.inSeconds, 'retryAfter', 30)),
     );
+  });
+
+  test('a live stream that breaks off ends in a failure', () async {
+    Stream<String> broken(Exception error) async* {
+      yield 'event: hb\ndata: 1\n\n';
+      throw error;
+    }
+
+    final timeout = DioException(requestOptions: RequestOptions(), type: DioExceptionType.receiveTimeout);
+    app.api
+      ..on('GET', '/store/v1/me/stream', (_) => FakeReply.stream(broken(const SocketException('reset'))))
+      ..on('GET', '/store/v1/me/stream', (_) => FakeReply.stream(broken(timeout)));
+    for (final timedOut in [false, true]) {
+      await expectLater(
+        client.events('/store/v1/me/stream'),
+        emitsInOrder([
+          isA<ServerEvent>(),
+          emitsError(isA<NetworkFailure>().having((f) => f.timedOut, 'timedOut', timedOut)),
+          emitsDone,
+        ]),
+      );
+    }
   });
 
   test('names of downloads are never paths', () {

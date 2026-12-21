@@ -176,9 +176,15 @@ final class DioApiClient implements ApiClient {
       throw await _refusal(response, text, stamp: stamp, endsSession: true);
     }
     try {
-      yield* parseServerEvents(body.stream);
+      // Not `yield*`: it hands an error of the body to the listener as it is, past these `catch` clauses.
+      await for (final event in parseServerEvents(body.stream)) {
+        yield event;
+      }
     } on DioException catch (error) {
       throw _connectionFailure(error, cancellation);
+    } on Exception {
+      // The connection broke inside the answer, or sent bytes that are no text.
+      throw const NetworkFailure();
     }
   }
 
