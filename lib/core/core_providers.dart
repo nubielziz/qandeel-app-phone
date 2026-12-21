@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/antibot/human_check.dart';
 import 'package:imei_hub/core/environment.dart';
 import 'package:imei_hub/core/launch/external_launcher.dart';
+import 'package:imei_hub/core/links/app_link.dart';
 import 'package:imei_hub/core/network/api_client.dart';
 import 'package:imei_hub/core/network/dio_api_client.dart';
 import 'package:imei_hub/core/network/session_cookies.dart';
@@ -23,6 +24,9 @@ final humanCheckProvider = Provider<HumanCheck>((ref) => _missing('humanCheckPro
 final secureStoreProvider = Provider<SecureStore>((ref) => const DeviceSecureStore());
 
 final externalLauncherProvider = Provider<ExternalLauncher>((ref) => const UrlExternalLauncher());
+
+/// Reads links into destinations of this shop, and writes the addresses of its website.
+final appLinksProvider = Provider<AppLinks>((ref) => AppLinks(ref.watch(environmentProvider).shopOrigin));
 
 /// The current time. Tests replace it.
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);

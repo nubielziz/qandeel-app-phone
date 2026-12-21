@@ -1,13 +1,13 @@
 # Progress
 
-Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 273 tests pass.
+Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 424 tests pass.
 
 | Task of `docs/TASKS.md` | State |
 |---|---|
 | Base: network, session, errors, money, paging, cache, stores, shop settings, the bus of live events | done |
 | A1 Checks and display formats | done |
 | A2 Phones and countries | done |
-| A3 Links and error sentences | in work |
+| A3 Links and error sentences | done |
 | A4 Live connection | done |
 | A5 Anti-bot check | in work |
 | B4 Content (needs no A task) | in work |

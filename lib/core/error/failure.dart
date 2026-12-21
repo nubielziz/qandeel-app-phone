@@ -11,7 +11,7 @@ final class FieldFailure {
   /// A validation code (`too_small`, `invalid_imei`) or a business word (`WEAK_PASSWORD`, `not_available`).
   final String code;
 
-  /// The API's own English text. Only a fallback: `ErrorMessages` chooses the sentence by [code].
+  /// The API's own English text. Never shown: `fieldText` chooses the sentence by [code] and reads only a line number here.
   final String message;
 
   @override

@@ -8,7 +8,10 @@ lib/
     network/                ApiClient, DioApiClient, cookies, problem+json, SSE parser
     session/                AccountFamily, AccountScope, SessionSignals
     live/                   LiveConnection: one server-sent stream with back-off, cursor, duplicate check and "read again"
-    error/ json/ money/ paging/ cache/ storage/ state/ time/ files/ idempotency/ launch/ antibot/ lifecycle/
+    links/                  AppLinks: links of notifications, staff and emails as typed destinations
+    error/                  Failure, and failure_text.dart: one sentence per code
+    format/ validation/     what is shown (numbers, money, dates, phones, countries) and what is checked before sending
+    json/ money/ paging/ cache/ storage/ state/ time/ files/ idempotency/ launch/ antibot/ lifecycle/
   features/<name>/{domain,data,application}
 ```
 
