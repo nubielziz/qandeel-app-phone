@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -113,7 +114,12 @@ final class DioApiClient implements ApiClient {
     WriteOptions options = const WriteOptions(),
   }) async {
     final form = FormData.fromMap({
-      'file': MultipartFile.fromBytes(file.bytes, filename: file.name, contentType: DioMediaType.parse(file.mimeType)),
+      'file': MultipartFile.fromStream(
+        () => _pieces(file.bytes),
+        file.size,
+        filename: file.name,
+        contentType: DioMediaType.parse(file.mimeType),
+      ),
     });
     final response = await _write(
       WriteMethod.post,
@@ -124,6 +130,15 @@ final class DioApiClient implements ApiClient {
       timeout: const Duration(minutes: 5),
     );
     return _decode(response, decode);
+  }
+
+  /// The file in pieces, so that the progress follows what the connection takes instead of jumping to the end.
+  Stream<Uint8List> _pieces(Uint8List bytes) {
+    const size = 64 * 1024;
+    return Stream.fromIterable([
+      for (var start = 0; start < bytes.length; start += size)
+        Uint8List.sublistView(bytes, start, min(start + size, bytes.length)),
+    ]);
   }
 
   @override
