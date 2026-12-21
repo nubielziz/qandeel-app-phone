@@ -70,11 +70,36 @@ What comes after a successful step is never in the controller: watch the session
 
 | Need | Take |
 |---|---|
-| Settings (service types, contact, legal documents, payment methods, navigation row, categories) | `shopConfigProvider` |
+| Settings (service types on show, legal documents, payment methods) | `shopConfigProvider` |
+| The menu | `shopMenuProvider`: each item has its `destination`, a `label` or null, and `text`; null = the app's own words for this kind |
+| Contact | `ShopConfig.contact`: links with `kind` and `text`, opened with `externalLauncherProvider.openOutside(link.address)`; an empty list = no contact block |
 | Currency of public prices; choose another | `currencyProvider`, `.notifier.choose(code)` |
 | Countries of a form | `offeredCountriesProvider`; search with `searchCountries`, dial codes with `dialCountries` |
 
-`navigation: null` means the shop's own row. A `ServiceType.unknown` or `NavItemKind.unknown` is something newer than the app: leave it out.
+A `ShopLabel` is a small coloured word: `text` on `color`, written in black when `isTextBlack`, else in white. While the help centre is off
+(`helpCenterOnProvider`), a "Need help?" link of your own leads to support.
+
+## Catalog, search and home
+
+**Prices.** Whatever shows the price of one service (card, section, suggestion, service page) watches `ownPriceProvider(service.id)` and shows the service's own price only for `PublicPrice`:
+`PendingPrice` = a placeholder, never the public price; `OwnPrice(price)` = this merchant's price, without tax; `UnavailablePrice` = "not available for your account", and no buy button (`allowsBuying`);
+`FailedPrice` = no price. A price that sums up many services (`lowestPrice` of the overview) shows only while `publicPricesShownProvider` is true.
+
+| Need | Take | Notes |
+|---|---|---|
+| The list and a search | `catalogListProvider(CatalogQuery(…))`, 24 a page | The query is the whole state of the filters: build a new one for every change. With a `search` it is the text search. Orders to offer: `ServiceSort.offered(search:)` |
+| A link to the list | `linkedQueryProvider(destination)` | gives the query of a `ServicesDestination`; it waits for the categories when the link names one |
+| What only a search has | `catalogSearchInfoProvider(query)` | `didYouMean`; `truncated` = "showing the best matches"; `imei` = an IMEI was typed: offer the IMEI services with it. Nothing found: `popularSearchesProvider` |
+| Rows under category titles | `groupByCategory(items)` | only for `ServiceSort.group` |
+| Categories filter | `categoryMenuProvider(query)` | with the number of matches of a search |
+| Every category | `categoriesChosenFirstProvider` for a menu, `topCategoriesProvider` for the card of the home page | `name` and `label` can be staff's; an empty list = no card |
+| A service | `servicePageProvider((slug:, buyerCountry:, region:))` | null = not on sale. Under the price: `priceNotes(unit, rule)`. The order starts in the checkout (customers) or in the order form (merchants) |
+| Search box | `suggestionsProvider.notifier`: `open(text)` when it opens, `type(text)` on every change, `submit(text)` when a search or an option is chosen; what to draw: `searchOptionsProvider` | an option says what to do: a text searches, a service opens its page, a filter opens `queryForFilter(value, filter)`. `completionParts` and `titleParts` say which part is typed or marked |
+| Recent searches | `recentSearchesProvider.notifier.add / clear` | kept on the device; an IMEI, an email or a number is never kept |
+| Home page | `homeBannersProvider`, `homeSectionsProvider`, `catalogOverviewProvider` | a picture or a section leads to its `destination` / `viewAll`; null = it does not react to a tap. The three kinds of sections are the cases of `HomeSection`, already in order |
+
+**Merchants** have their own price list: `merchantPriceListProvider(MerchantPriceQuery(…))` (50 a page) and `priceExportProvider.notifier.export(query)`, which gives the file and takes only the type and the
+category of the query.
 
 ## Content and help
 

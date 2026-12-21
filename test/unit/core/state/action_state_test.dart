@@ -87,7 +87,18 @@ void main() {
     await pumpEventQueue();
     expect(state(), isA<ActionIdle<String>>());
     answer.complete('order of the first account');
-    await running;
+    expect(await running, isNull);
     expect(state(), isA<ActionIdle<String>>());
+  });
+
+  test('an answer that comes after the screen was closed is handed to nobody', () async {
+    final closing = NotifierProvider.autoDispose<_Send, ActionState<String>>(_Send.new);
+    final screen = container.listen(closing, (_, _) {});
+    final answer = Completer<String>();
+    final running = container.read(closing.notifier).send(() => answer.future);
+    screen.close();
+    await pumpEventQueue();
+    answer.complete('a file');
+    expect(await running, isNull);
   });
 }

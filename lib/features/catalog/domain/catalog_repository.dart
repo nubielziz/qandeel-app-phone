@@ -1,11 +1,21 @@
+import 'package:imei_hub/core/cache/cached_resource.dart';
+import 'package:imei_hub/core/files/file_types.dart';
+import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/paging/page.dart';
+import 'package:imei_hub/features/catalog/domain/catalog_category.dart';
+import 'package:imei_hub/features/catalog/domain/catalog_query.dart';
+import 'package:imei_hub/features/catalog/domain/home.dart';
+import 'package:imei_hub/features/catalog/domain/merchant_price_query.dart';
 import 'package:imei_hub/features/catalog/domain/merchant_service.dart';
+import 'package:imei_hub/features/catalog/domain/overview.dart';
+import 'package:imei_hub/features/catalog/domain/search_result.dart';
 import 'package:imei_hub/features/catalog/domain/service.dart';
+import 'package:imei_hub/features/catalog/domain/suggestions.dart';
 
-/// The services the shop sells: the public catalog, and a merchant's own one with its prices.
+/// The services the shop sells and, for a merchant, the services of its own catalog.
 abstract interface class CatalogRepository {
-  /// The page of a public service, priced in [currency]. The tax is added once the buyer's country is known, and the region for
-  /// the countries that tax by region.
+  /// A public service page: prices in [currency], tax of [buyerCountry] and [region] when they are known.
   Future<ServiceDetail> service(
     String slug, {
     required String currency,
@@ -14,6 +24,51 @@ abstract interface class CatalogRepository {
     RequestCancellation? cancellation,
   });
 
-  /// A service the signed-in merchant may order. `NOT_FOUND` means that it is not offered to this account.
   Future<MerchantServiceDetail> merchantService(int id, {RequestCancellation? cancellation});
+
+  /// The rows from [start] of the plain list, for a [query] without a search text.
+  Future<Page<Service>> services(
+    CatalogQuery query, {
+    required String currency,
+    required int start,
+    required int limit,
+    RequestCancellation? cancellation,
+  });
+
+  /// Page [page] (from 1) of the text search of [query].
+  Future<SearchPage> search(
+    CatalogQuery query, {
+    required String currency,
+    required int page,
+    RequestCancellation? cancellation,
+  });
+
+  /// What to offer for a typed [text]; the empty text gives the popular searches.
+  Future<SuggestAnswer> suggest(String text, {String? currency, RequestCancellation? cancellation});
+
+  CachedResource<List<CatalogCategory>> categories();
+
+  CachedResource<List<HomePicture>> banners();
+
+  CachedResource<List<HomeSection>> homeSections({required String currency});
+
+  CachedResource<CatalogOverview> overview({required String currency});
+
+  Future<Page<MerchantService>> merchantServices(
+    MerchantPriceQuery query, {
+    required int start,
+    required int limit,
+    RequestCancellation? cancellation,
+  });
+
+  /// The merchant's price list as a CSV file, narrowed to the type and category of [query].
+  Future<DownloadedFile> exportPrices(MerchantPriceQuery query);
+
+  /// What the signed-in merchant pays for these services, at most 100. One that is missing cannot be bought.
+  Future<Map<int, Money>> ownPrices(List<int> ids, {RequestCancellation? cancellation});
+
+  /// The searches made on this device.
+  Future<List<String>> recentSearches();
+
+  Future<void> saveRecentSearches(List<String> searches);
 }
