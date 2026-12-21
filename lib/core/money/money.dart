@@ -1,6 +1,10 @@
 import 'package:imei_hub/core/money/decimal_value.dart';
 import 'package:meta/meta.dart';
 
+/// The currency of the accounts: of every wallet, invoice and merchant price, and of every amount the API sends without a
+/// currency of its own.
+const accountCurrency = 'USD';
+
 /// An amount in a currency, exact to four decimals. The API sends amounts as text (`12.4900`); this never becomes a floating
 /// number. Only balances and statement lines can be negative.
 @immutable

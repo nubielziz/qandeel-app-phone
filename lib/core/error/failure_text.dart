@@ -132,6 +132,10 @@ const _fieldSentences = {
   'country_choice': 'Choose your country from the list.',
   'password_length': 'Use 10 to 128 characters.',
   'password_variety': 'Use at least 5 different characters.',
+  'passwords_differ': 'The two passwords do not match.',
+  'full_name_length': 'Enter your name, from 2 to 120 characters.',
+  'country_unsupported': 'We do not sell to this country yet.',
+  'code_shape': 'Enter the 6 digits.',
 };
 
 /// The problems of a list of IMEIs that name their line.

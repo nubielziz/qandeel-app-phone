@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/format/phone/country.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 
+import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
 
@@ -38,6 +41,44 @@ void main() {
     await app.signIn(AccountFamily.client);
     await app.container.read(currencyProvider.notifier).choose('GBP');
     expect(app.api.sent('PATCH', '/store/v1/me'), isEmpty);
+  });
+
+  test('the profile of a retail account shows the chosen currency too', () async {
+    await app.signIn(AccountFamily.store);
+    final me = contractRoute('GET', '/store/v1/me').example! as Map<String, dynamic>;
+    app.api.reply('PATCH', '/store/v1/me', {...me, 'currency': 'GBP'});
+    await app.container.read(currencyProvider.notifier).choose('GBP');
+    expect(app.container.read(accountProvider)?.currency, 'GBP');
+  });
+
+  test('takes over the currency the API gave the account, without sending it', () async {
+    final currency = app.container.read(currencyProvider.notifier);
+    expect((await currency.follow('GBP')).code, 'GBP');
+    expect(app.jsonStore.values['preference.currency'], '"GBP"');
+    expect((await currency.follow(null)).code, 'USD');
+    expect(app.container.read(currencyProvider).value?.code, 'USD');
+    expect(app.jsonStore.values, isNot(contains('preference.currency')));
+    expect(app.api.requests.where((request) => request.method != 'GET'), isEmpty);
+  });
+
+  test('offers the countries the shop sells to, and every country while its settings cannot be read', () async {
+    final config = contractRoute('GET', '/store/v1/config').example! as Map<String, dynamic>;
+    final rate = (config['taxRates'] as List).cast<Map<String, dynamic>>().first;
+    app = TestApp();
+    app.api
+      ..problem('GET', '/store/v1/config', 500, 'INTERNAL_ERROR')
+      ..reply('GET', '/store/v1/config', {
+        ...config,
+        'taxRates': [
+          {...rate, 'country': 'JO'},
+          {...rate, 'country': 'EG'},
+          {...rate, 'country': 'EG', 'region': 'Cairo'},
+        ],
+      });
+    expect(await app.container.read(offeredCountriesProvider.future), countries);
+    await app.container.read(shopConfigProvider.notifier).refresh();
+    final offered = await app.container.read(offeredCountriesProvider.future);
+    expect(offered.map((country) => country.code), ['EG', 'JO']);
   });
 
   test('shows the stored settings without a network and refreshes them later', () async {

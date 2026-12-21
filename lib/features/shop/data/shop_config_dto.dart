@@ -1,4 +1,5 @@
 import 'package:imei_hub/core/json/json.dart';
+import 'package:imei_hub/core/links/media_path.dart';
 import 'package:imei_hub/core/money/decimal_value.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:imei_hub/features/shop/domain/shop_config.dart';
@@ -118,7 +119,7 @@ final class PaymentMethodDto {
   final String? logoUrl;
 
   ShopPaymentMethod toDomain() =>
-      ShopPaymentMethod(code: code, name: name, supports3ds: supports3ds, preset: preset, logoPath: logoUrl);
+      ShopPaymentMethod(code: code, name: name, supports3ds: supports3ds, preset: preset, logoPath: mediaPath(logoUrl));
 }
 
 @JsonSerializable(createToJson: false)

@@ -32,10 +32,14 @@ There is no token: the session is an HttpOnly cookie, kept in the secure store b
 in use: a late 401 must not end a newer sign-in.
 
 Every private controller calls `ref.watchAccountScope()`. When the account or its family changes, all of them start again and nothing of the last account stays.
-A sign-out keeps the cookie `__Host-gsm_store_link` (it proves that this app asked for an emailed link) and the access tokens of guests.
+A sign-out keeps the cookie `__Host-gsm_store_link` (it proves that this app asked for an emailed link) and the access tokens of guests (`AccessTokens`), which are only kept while
+nobody is signed in.
 
 ## State
-- Reads: `AsyncNotifier`, `CachedNotifier` (public, copy on disk, refreshed in the background after 30 s) or `PagedNotifier` (lists).
+- Reads: `CachedNotifier` (public, copy on disk, refreshed in the background after 30 s), `RefreshableNotifier` (one value) or `PagedNotifier` (lists). A provider hands out an
+  `AsyncValue` in all three.
+- `RefreshableNotifier` and `PagedNotifier` keep their `AsyncValue` themselves and start empty in every `build`. An `AsyncNotifier` carries its last value into the next state, so the
+  wallet of an account would still be there after a sign-out; only public data may use one.
 - Actions: `ActionNotifier`; a second call while one runs does nothing.
 - Flows with several steps (sign-in, checkout, top-up): a sealed state of their own.
 - Riverpod's automatic retry is off: the network layer decides.
@@ -43,8 +47,8 @@ A sign-out keeps the cookie `__Host-gsm_store_link` (it proves that this app ask
 A failed refresh keeps what is on screen and returns the `Failure`.
 
 ## Live updates
-One stream per signed-in account feeds `LiveBus`. Features listen with `refreshOnLive`; no feature opens the account stream itself. `LiveResync` means that events may
-have been missed: read again.
+`accountStreamProvider` holds the one stream of the signed-in account. The notifications feature reads its own events from it and feeds `LiveBus`; support reads the ticket events. Every
+other feature listens to the bus with `refreshOnLive`. `LiveResync` means that events may have been missed: read again.
 
 ## What the UI phase adds
 A folder `presentation/` per feature, the app widget in `main.dart`, a router that reads `sessionControllerProvider`, and the view of the anti-bot check on the six

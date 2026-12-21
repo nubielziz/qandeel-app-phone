@@ -203,7 +203,7 @@ void main() {
 
     test('gives a value that still counts as a missing number', () {
       final value = phoneForCountry('', 'JO')!;
-      expect(checkPhone(value), 'required');
+      expect(checkPhone(value)?.code, 'required');
       expect(cleanPhone(value), '+962');
     });
   });
@@ -216,14 +216,14 @@ void main() {
 
     test('asks for a number when there is none, or only a calling code', () {
       for (final phone in ['', '  ', '+', '+962', '+962 ', '+1 242 ']) {
-        expect(checkPhone(phone), 'required', reason: phone);
+        expect(checkPhone(phone)?.code, 'required', reason: phone);
       }
     });
 
     test('refuses a number of the wrong shape', () {
       // One digit after the code makes it a number, not a missing one.
       for (final phone in ['12345', 'call me', '+962 7']) {
-        expect(checkPhone(phone), 'phone_shape', reason: phone);
+        expect(checkPhone(phone)?.code, 'phone_shape', reason: phone);
       }
     });
   });

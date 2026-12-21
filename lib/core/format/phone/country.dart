@@ -1,3 +1,4 @@
+import 'package:imei_hub/core/validation/field_issue.dart';
 import 'package:meta/meta.dart';
 
 /// A country a person can choose: its upper-case ISO 3166-1 alpha-2 code, which the API takes, and its name in English.
@@ -21,8 +22,9 @@ List<Country> shopCountries(Iterable<String> codes) {
     ..sort((a, b) => foldName(a.name).compareTo(foldName(b.name)));
 }
 
-/// What is wrong with the chosen country: `country_choice` when nothing is chosen or the menu does not offer it, else null.
-String? checkCountry(String country, Iterable<String> offered) => offered.contains(country) ? null : 'country_choice';
+/// What is wrong with the code of a chosen country: `country_choice` when nothing is chosen or it is not among [offered].
+FieldIssue? checkCountry(String country, Iterable<Country> offered) =>
+    offered.any((other) => other.code == country) ? null : const FieldIssue('country_choice');
 
 /// A name or a typed search in lower case, without accents and with a straight apostrophe, so any keyboard finds a country.
 String foldName(String name) =>

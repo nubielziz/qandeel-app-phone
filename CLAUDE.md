@@ -31,16 +31,29 @@ Read `PROGRESS.md` first, then the parts of `docs/` your task needs. This phase 
 | Path segment, list query | `segment()`, `listQuery()` |
 | Enum of the wire | `enum X implements WireEnum` with an `unknown('')` value, read with `wireValue` |
 | Amount, rate or percent | `Money`, `DecimalValue`; never `double` |
-| A list that loads by page | `PagedNotifier` |
+| A list that loads by page | `PagedNotifier` (`source()`, `idOf()`; `editItems`, `replaceItem` for live changes) |
+| One value that is read again (wallet, order, dashboard) | `RefreshableNotifier` (`source()`; `show()` for an action's answer) |
 | Public data with a copy on disk | `CachedResource` + `CachedNotifier`; never for account data |
 | One action (save, send, cancel) | `ActionNotifier` + `ActionState` |
-| A private controller | `ref.watchAccountScope()` first in `build`: it starts again when the account or its family changes |
-| Refresh after live events | `ref.refreshOnLive({'order'}, …)` |
+| A private controller | `ref.watchAccountScope()` first in `source()`; an action or a flow watches `accountScopeOrNullProvider` in `build` |
+| Refresh after live events | `ref.refreshOnLive({'order'}, …)`; tickets and notifications read `accountStreamProvider` |
+| A live stream of its own | `LiveConnection` with `ref.runLive(connection)` |
+| Change the profile, take over its currency | `sessionController.updateProfile(ProfileChanges(…))`, `currencyController.follow(code)` |
+| Service entities, the wallet | `catalogRepositoryProvider`, `walletProvider` |
+| Countries on offer, phone, IMEI, order fields, quantity, email, password | `offeredCountriesProvider`, `core/format/phone`, `core/validation` (each check gives a `FieldIssue?`) |
+| Texts of amounts, numbers, dates | `core/format` |
+| A sentence for a failure, a field or an issue | `failureText`, `fieldText`, `issueText`; a new code needs its sentence there |
+| Links | `appLinksProvider` → `AppDestination`; a picture only through `mediaPath` |
+| Tokens of a guest's orders and tickets | `guestOrdersProvider`, `guestTicketsProvider` (only while signed out) |
 | Pay or order once | `IdempotencyKeys.guard` |
 | Anti-bot token | `humanCheckProvider`, a new token for every attempt |
 | Time | `clockProvider`, never `DateTime.now()` in logic |
 
-- Sign-in and checkout calls pass `endsSession: false`: their 401 only refuses that action.
+- Calls of a visitor (sign-in, emailed links) and of the checkout pass `endsSession: false`: their 401 only refuses that action. Steps that already need a session (two-step
+  code, forced password, finishing a sign-up, sending the verification email again) keep the default.
+- Never keep account data in an `AsyncNotifier`, `FutureProvider` or `StreamProvider`: Riverpod carries the last value into the next state, so it would outlive a sign-out.
+- A notifier object lives on when `build` runs again. After an `await`, check something that belongs to that `build` (a captured `ref`, a `RequestCancellation`), never only `this.ref.mounted`,
+  and set every field again in `build`.
 - A write is never repeated by itself. A failure keeps what is on screen.
 - Two families, one interface: the account's `AccountFamily` picks the retail (`/store/v1`) or merchant (`/client`) data source.
 - Never log or store a body, cookie, token, email or IMEI. Account data stays in memory; secrets go to `SecureStore` only.

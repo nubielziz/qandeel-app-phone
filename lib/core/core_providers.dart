@@ -7,6 +7,7 @@ import 'package:imei_hub/core/network/api_client.dart';
 import 'package:imei_hub/core/network/dio_api_client.dart';
 import 'package:imei_hub/core/network/session_cookies.dart';
 import 'package:imei_hub/core/session/session_signals.dart';
+import 'package:imei_hub/core/storage/access_tokens.dart';
 import 'package:imei_hub/core/storage/json_store.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
 
@@ -22,6 +23,16 @@ final jsonStoreProvider = Provider<JsonStore>((ref) => _missing('jsonStoreProvid
 final humanCheckProvider = Provider<HumanCheck>((ref) => _missing('humanCheckProvider'));
 
 final secureStoreProvider = Provider<SecureStore>((ref) => const DeviceSecureStore());
+
+/// The orders a guest placed on this device.
+final guestOrdersProvider = Provider<AccessTokens>(
+  (ref) => AccessTokens(ref.watch(secureStoreProvider), 'guest.orders', ref.watch(clockProvider)),
+);
+
+/// The tickets a guest opened on this device.
+final guestTicketsProvider = Provider<AccessTokens>(
+  (ref) => AccessTokens(ref.watch(secureStoreProvider), 'guest.tickets', ref.watch(clockProvider)),
+);
 
 final externalLauncherProvider = Provider<ExternalLauncher>((ref) => const UrlExternalLauncher());
 

@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/domain/profile_changes.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 
+import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
 
@@ -66,5 +70,92 @@ void main() {
     await controller().signOut();
     expect(state(), isA<SignedOut>().having((s) => s.endedBy, 'endedBy', isNull));
     expect(await app.container.read(sessionCookiesProvider).family(), isNull);
+  });
+
+  group('a profile change', () {
+    Map<String, dynamic> me(Map<String, Object?> changes) => {
+      ...contractRoute('GET', '/store/v1/me').example! as Map<String, dynamic>,
+      ...changes,
+    };
+
+    test('sends only what changed to the route of the family, and the answer is the account', () async {
+      await app.signIn(AccountFamily.store);
+      app.api.reply('PATCH', '/store/v1/me', me({'phone': '', 'marketingOptIn': false}));
+      final updated = await controller().updateProfile(const ProfileChanges(phone: '', marketingOptIn: false));
+      expect(app.api.sent('PATCH', '/store/v1/me').single.body, {'phone': '', 'marketingOptIn': false});
+      expect(updated.marketingOptIn, isFalse);
+      expect(app.container.read(accountProvider), updated);
+
+      app = TestApp();
+      await app.signIn(AccountFamily.client);
+      app.api.example('PATCH', '/client/profile');
+      await controller().updateProfile(
+        const ProfileChanges(name: 'N', phone: '1', country: 'JO', company: 'C', address: 'A', taxId: 'T'),
+      );
+      expect(app.api.sent('PATCH', '/client/profile').single.body, {
+        'name': 'N',
+        'phone': '1',
+        'country': 'JO',
+        'company': 'C',
+        'address': 'A',
+        'taxId': 'T',
+      });
+    });
+
+    test('a refusal changes nothing and does not hold up the next change', () async {
+      await app.signIn(AccountFamily.store);
+      final before = app.container.read(accountProvider);
+      app.api
+        ..problem('PATCH', '/store/v1/me', 422, 'VALIDATION_FAILED')
+        ..reply('PATCH', '/store/v1/me', me({'name': 'Second'}));
+      final first = controller().updateProfile(const ProfileChanges(name: 'First'));
+      final second = controller().updateProfile(const ProfileChanges(name: 'Second'));
+      await expectLater(first, throwsA(isA<ApiFailure>()));
+      expect(app.container.read(accountProvider), before);
+      expect((await second).name, 'Second');
+    });
+
+    test('changes run one after the other, so the last one wins', () async {
+      await app.signIn(AccountFamily.store);
+      final slow = Completer<FakeReply>();
+      app.api
+        ..on('PATCH', '/store/v1/me', (_) => slow.future)
+        ..reply('PATCH', '/store/v1/me', me({'currency': 'EUR'}));
+      final first = controller().updateProfile(const ProfileChanges(currency: 'GBP'));
+      final second = controller().updateProfile(const ProfileChanges(currency: 'EUR'));
+      await pumpEventQueue();
+      expect(app.api.sent('PATCH', '/store/v1/me'), hasLength(1));
+      slow.complete(FakeReply(200, me({'currency': 'GBP'})));
+      await Future.wait([first, second]);
+      expect(app.container.read(accountProvider)?.currency, 'EUR');
+    });
+
+    test('a change that waited is not sent for the next account', () async {
+      await app.signIn(AccountFamily.store);
+      final slow = Completer<FakeReply>();
+      app.api.on('PATCH', '/store/v1/me', (_) => slow.future);
+      final first = controller().updateProfile(const ProfileChanges(name: 'First'));
+      final waiting = controller().updateProfile(const ProfileChanges(name: 'Second'));
+      await pumpEventQueue();
+      await app.signIn(AccountFamily.store, account: {'id': 99});
+      slow.complete(FakeReply(200, me({'name': 'First'})));
+      await first;
+      await expectLater(waiting, throwsA(isA<CancelledFailure>()));
+      expect(app.api.sent('PATCH', '/store/v1/me'), hasLength(1));
+      expect(app.container.read(accountProvider)?.id, 99);
+    });
+
+    test('a read that started before the change does not bring the old profile back', () async {
+      await app.signIn(AccountFamily.store);
+      final slow = Completer<FakeReply>();
+      app.api
+        ..on('GET', '/store/v1/me', (_) => slow.future)
+        ..reply('PATCH', '/store/v1/me', me({'name': 'New'}));
+      final read = controller().reloadAccount();
+      await controller().updateProfile(const ProfileChanges(name: 'New'));
+      slow.complete(FakeReply(200, me({'name': 'Old'})));
+      await read;
+      expect(app.container.read(accountProvider)?.name, 'New');
+    });
   });
 }

@@ -6,6 +6,7 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/session/account_scope.dart';
 import 'package:imei_hub/features/session/data/api_session_repository.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
+import 'package:imei_hub/features/session/domain/profile_changes.dart';
 import 'package:imei_hub/features/session/domain/session_repository.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 
@@ -20,6 +21,9 @@ final class SessionController extends Notifier<SessionState> {
   /// Grows with every change of the session, so an answer that belongs to an older one is dropped.
   int _epoch = 0;
   Future<void>? _restoring;
+
+  /// The last profile change that was asked for.
+  Future<void> _lastUpdate = Future.value();
 
   @override
   SessionState build() {
@@ -51,9 +55,28 @@ final class SessionController extends Notifier<SessionState> {
     };
   }
 
-  /// A profile change answered with the account's new version.
+  /// Saves changes of the signed-in account's profile and shows its new version. Throws a `Failure`.
+  ///
+  /// One change at a time: each answers the whole account, so a late answer to an older change would undo a newer one.
+  Future<AccountProfile> updateProfile(ProfileChanges changes) {
+    final owner = _account?.id;
+    final update = _lastUpdate.then((_) async {
+      final account = _account;
+      if (account == null || account.id != owner) throw const CancelledFailure();
+      final updated = await _repository.updateProfile(account.family, changes);
+      if (ref.mounted) profileChanged(updated);
+      return updated;
+    });
+    _lastUpdate = update.then((_) {}, onError: (_) {});
+    return update;
+  }
+
+  /// A call answered with the account's new version.
   void profileChanged(AccountProfile account) {
-    if (state case SignedIn(account: final current) when current.id == account.id) state = SignedIn(account);
+    if (_account?.id != account.id) return;
+    // A read that started before the change would bring the old profile back.
+    _epoch++;
+    state = SignedIn(account);
   }
 
   /// Reads the account again (after a change that answers nothing). A failure keeps what is known.
@@ -73,6 +96,11 @@ final class SessionController extends Notifier<SessionState> {
     await _repository.signOut();
     if (ref.mounted) state = const SignedOut();
   }
+
+  AccountProfile? get _account => switch (state) {
+    SignedIn(:final account) => account,
+    _ => null,
+  };
 
   Future<AccountProfile?> _load() async {
     final epoch = ++_epoch;

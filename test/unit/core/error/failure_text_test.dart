@@ -41,6 +41,13 @@ Set<String> _decidedCodes() {
   return {for (final match in RegExp("static const \\w+ = '([A-Z_]+)';").allMatches(body)) match.group(1)!};
 }
 
+/// The codes of the app's own checks, read from the sources of the whole app.
+Set<String> _checkCodes() => {
+  for (final file in Directory('lib').listSync(recursive: true).whereType<File>())
+    if (file.path.endsWith('.dart'))
+      for (final match in RegExp(r"FieldIssue\(\s*'([A-Za-z_]+)'").allMatches(file.readAsStringSync())) match.group(1)!,
+};
+
 void main() {
   group('every code has its own sentence', () {
     test('the codes of the contract', () {
@@ -58,6 +65,15 @@ void main() {
       expect([
         for (final code in codes)
           if (textOf(code) == _general) code,
+      ], isEmpty);
+    });
+
+    test('the codes of the checks in the app', () {
+      final codes = _checkCodes();
+      expect(codes, containsAll(['required', 'phone_shape', 'password_length']));
+      expect([
+        for (final code in codes)
+          if (issueText(code) == 'Check this field.') code,
       ], isEmpty);
     });
 

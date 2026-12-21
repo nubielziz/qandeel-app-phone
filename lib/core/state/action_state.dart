@@ -46,6 +46,8 @@ abstract class ActionNotifier<T> extends Notifier<ActionState<T>> {
   @protected
   Future<T?> perform(Future<T> Function() action) async {
     if (state.isRunning) return null;
+    // Dead as soon as `build` runs again (another account), unlike `this.ref`: the answer then belongs to nobody on screen.
+    final ref = this.ref;
     state = const ActionRunning();
     try {
       final value = await action();

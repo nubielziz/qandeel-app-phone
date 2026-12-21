@@ -8,7 +8,5 @@ abstract interface class ShopRepository {
   /// The code the person chose on this device, or null.
   Future<String?> chosenCurrency();
   Future<void> saveChosenCurrency(String code);
-
-  /// Saves the currency in the profile of a retail account.
-  Future<void> saveAccountCurrency(String code);
+  Future<void> forgetChosenCurrency();
 }

@@ -34,6 +34,5 @@ final class ApiShopRepository implements ShopRepository {
   Future<void> saveChosenCurrency(String code) => _store.write(_currencyKey, code);
 
   @override
-  Future<void> saveAccountCurrency(String code) =>
-      _api.run(WriteMethod.patch, '/store/v1/me', body: {'currency': code});
+  Future<void> forgetChosenCurrency() => _store.delete(_currencyKey);
 }

@@ -1,5 +1,6 @@
 import 'package:imei_hub/core/format/phone/calling_codes.dart';
 import 'package:imei_hub/core/money/money.dart';
+import 'package:imei_hub/core/validation/field_issue.dart';
 
 /// The digits of a number written the international way, without its `+` or `00`; null for a local number or nothing.
 String? internationalDigits(String value) {
@@ -96,9 +97,9 @@ String? phoneForCountry(String phone, String country) {
 }
 
 /// What is wrong with a phone box: `required` without a number, `phone_shape` for one the server would refuse, else null.
-String? checkPhone(String phone) {
-  if (isOnlyDialCode(phone)) return 'required';
-  return isPhone(phone) ? null : 'phone_shape';
+FieldIssue? checkPhone(String phone) {
+  if (isOnlyDialCode(phone)) return const FieldIssue('required');
+  return isPhone(phone) ? null : const FieldIssue('phone_shape');
 }
 
 final _neitherDigitNorPlus = RegExp(r'[^\d+]');

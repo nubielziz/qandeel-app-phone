@@ -66,10 +66,12 @@ final class FakeApi implements HttpClientAdapter {
 
   final bool checkContract;
   final List<SentRequest> requests = [];
-  final Map<String, List<ReplyWith>> _replies = {};
+  final Map<String, List<ReplyWith>> _waiting = {};
+  final Map<String, ReplyWith> _last = {};
 
-  /// Answers this route (`GET`, `/client/orders/{id}`). Several calls queue up: each answer is used once, the last one stays.
-  void on(String method, String template, ReplyWith reply) => (_replies['$method $template'] ??= []).add(reply);
+  /// Answers this route (`GET`, `/client/orders/{id}`). Several calls queue up: each answer is used once, and the last one stays
+  /// until there is another.
+  void on(String method, String template, ReplyWith reply) => (_waiting['$method $template'] ??= []).add(reply);
 
   /// Answers with a JSON body (or text) and the route's success status.
   void reply(String method, String template, Object? body, {int? status, Map<String, String> headers = const {}}) {
@@ -119,9 +121,9 @@ final class FakeApi implements HttpClientAdapter {
 
     final route = findRoute(request.method, request.path);
     if (checkContract) _check(request, route);
-    final queue = _replies['${request.method} ${route?.path ?? request.path}'];
-    if (queue == null || queue.isEmpty) fail('No answer was prepared for $request');
-    final handler = queue.length > 1 ? queue.removeAt(0) : queue.first;
+    final key = '${request.method} ${route?.path ?? request.path}';
+    if (_waiting[key] case final waiting? when waiting.isNotEmpty) _last[key] = waiting.removeAt(0);
+    final handler = _last[key] ?? fail('No answer was prepared for $request');
 
     final cancelled = Completer<FakeReply>();
     unawaited(

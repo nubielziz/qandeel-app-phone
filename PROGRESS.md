@@ -1,6 +1,6 @@
 # Progress
 
-Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 512 tests pass.
+Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 567 tests pass.
 
 | Task of `docs/TASKS.md` | State |
 |---|---|
@@ -11,12 +11,13 @@ Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 512 tests pass
 | A4 Live connection | done |
 | A5 Anti-bot check | done |
 | B4 Content (needs no A task) | done |
+| Shared code of the B tasks: service and wallet entities, the account's live stream, profile changes, guests' access tokens, a private state that forgets its account | done |
 | B1 Sign-in, B2 Account, B3 Catalog, B5 Checkout, B6 Orders, B7 Wallet and files, B8 Notifications, B8 Support | open |
 | C Integration tests, final review, documents | open |
 
 **Next step:** B1 to B8 together (support after the files part of B7), then C.
 
-Routes used so far: 10 of 107 (the session, the shop settings, and the five of B4).
+Routes used so far: 17 of 107.
 
 Not proven yet, because it was not run: an Android build, an iOS build, the app on a device (the anti-bot check in a real WebView above all), any
 call to a real API.

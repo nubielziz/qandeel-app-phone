@@ -7,38 +7,47 @@ import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/paging/page.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 
-typedef Fetch = Future<Page<int>> Function(int start, int limit, RequestCancellation cancellation);
+/// The filter of the list; null while nobody is signed in.
+final class _Filter extends Notifier<String?> {
+  @override
+  String? build() => 'all';
+
+  void change(String? filter) => state = filter;
+}
+
+final _filterProvider = NotifierProvider<_Filter, String?>(_Filter.new);
 
 class Numbers extends PagedNotifier<int> {
-  Numbers(this.source);
+  Numbers(this.read);
 
-  final Fetch Function() source;
+  final ReadPage<int> Function() read;
 
   @override
   int get pageSize => 3;
 
   @override
-  Future<PagedState<int>> build() => loadFirst();
-
-  @override
-  Future<Page<int>> fetch(int start, int limit, RequestCancellation cancellation) =>
-      source()(start, limit, cancellation);
+  ReadPage<int> source() {
+    if (ref.watch(_filterProvider) == null) throw const ApiFailure(status: 401, code: ApiCodes.unauthorized);
+    return (start, limit, cancellation) => read()(start, limit, cancellation);
+  }
 
   @override
   Object idOf(int item) => item;
+
+  void edit(List<int> Function(List<int> items) change) => editItems(change);
 }
 
 void main() {
-  late Fetch fetch;
+  late ReadPage<int> fetch;
   late ProviderContainer container;
-  late AsyncNotifierProvider<Numbers, PagedState<int>> provider;
+  late NotifierProvider<Numbers, AsyncValue<PagedState<int>>> provider;
 
   Page<int> slice(List<int> all, int start, int limit) =>
       Page(items: all.skip(start).take(limit).toList(), total: all.length);
 
   setUp(() {
     fetch = (start, limit, _) async => slice([1, 2, 3, 4, 5], start, limit);
-    provider = AsyncNotifierProvider(() => Numbers(() => fetch));
+    provider = NotifierProvider(() => Numbers(() => fetch));
     container = ProviderContainer.test(retry: (_, _) => null)..listen(provider, (_, _) {});
   });
 
@@ -46,7 +55,7 @@ void main() {
   Numbers list() => container.read(provider.notifier);
 
   test('loads page by page until the end', () async {
-    await container.read(provider.future);
+    await pumpEventQueue();
     expect(state().hasMore, isTrue);
     await list().loadMore();
     expect(state().items, [1, 2, 3, 4, 5]);
@@ -56,14 +65,14 @@ void main() {
   });
 
   test('shows a row once when rows moved to the next page', () async {
-    await container.read(provider.future);
+    await pumpEventQueue();
     fetch = (start, limit, _) async => slice([0, 1, 2, 3, 4, 5], start, limit);
     await list().loadMore();
     expect(state().items, [1, 2, 3, 4, 5]);
   });
 
   test('never loads two pages at once', () async {
-    await container.read(provider.future);
+    await pumpEventQueue();
     var calls = 0;
     fetch = (start, limit, _) async {
       calls++;
@@ -74,7 +83,7 @@ void main() {
   });
 
   test('keeps the rows when the next page fails, and tries again', () async {
-    await container.read(provider.future);
+    await pumpEventQueue();
     final working = fetch;
     fetch = (_, _, _) async => throw const NetworkFailure();
     await list().loadMore();
@@ -87,7 +96,7 @@ void main() {
   });
 
   test('a refresh cancels a running page, and its late answer changes nothing', () async {
-    await container.read(provider.future);
+    await pumpEventQueue();
     final late = Completer<Page<int>>();
     late RequestCancellation cancelled;
     fetch = (start, limit, cancellation) {
@@ -105,9 +114,102 @@ void main() {
   });
 
   test('a failed refresh keeps the rows and tells why', () async {
-    await container.read(provider.future);
+    await pumpEventQueue();
     fetch = (_, _, _) async => throw const NetworkFailure();
     expect(await list().refresh(), isA<NetworkFailure>());
     expect(state().items, [1, 2, 3]);
+  });
+
+  test('a failed refresh stops a running page, and the next try reads the same rows', () async {
+    await pumpEventQueue();
+    final working = fetch;
+    fetch = (start, _, cancellation) {
+      if (start == 0) throw const NetworkFailure();
+      final page = Completer<Page<int>>();
+      cancellation.onCancel(() => page.completeError(const CancelledFailure()));
+      return page.future;
+    };
+    final more = list().loadMore();
+    await list().refresh();
+    await more;
+    expect(state().isLoadingMore, isFalse);
+    fetch = working;
+    await list().loadMore();
+    expect(state().items, [1, 2, 3, 4, 5]);
+  });
+
+  test('a page that was asked during a refresh does not land on the new list', () async {
+    fetch = (start, limit, _) async => slice([1, 2, 3, 4, 5, 6, 7, 8, 9], start, limit);
+    await pumpEventQueue();
+    await list().loadMore();
+    final first = Completer<Page<int>>();
+    final third = Completer<Page<int>>();
+    fetch = (start, _, _) => start == 0 ? first.future : third.future;
+    final refreshed = list().refresh();
+    final more = list().loadMore();
+    first.complete(const Page(items: [1, 2, 3], total: 9));
+    await refreshed;
+    third.complete(const Page(items: [7, 8, 9], total: 9));
+    await more;
+    expect(state().items, [1, 2, 3]);
+    expect((state().nextStart, state().isLoadingMore), (3, false));
+  });
+
+  test('a refresh while the first page loads takes its place and never shows a failure', () async {
+    final seen = <AsyncValue<PagedState<int>>>[];
+    fetch = (_, _, cancellation) {
+      final first = Completer<Page<int>>();
+      cancellation.onCancel(() => first.completeError(const CancelledFailure()));
+      return first.future;
+    };
+    container
+      ..invalidate(provider)
+      ..listen(provider, (_, next) => seen.add(next));
+    await pumpEventQueue();
+    fetch = (start, limit, _) async => slice([7, 8], start, limit);
+    expect(await list().refresh(), isNull);
+    await pumpEventQueue();
+    expect(seen.where((value) => value.hasError), isEmpty);
+    expect(state().items, [7, 8]);
+  });
+
+  test('another filter starts empty, and a sign-out leaves no row behind', () async {
+    await pumpEventQueue();
+    container.read(_filterProvider.notifier).change('odd');
+    expect(container.read(provider), const AsyncLoading<PagedState<int>>());
+    await pumpEventQueue();
+    expect(state().items, [1, 2, 3]);
+    container.read(_filterProvider.notifier).change(null);
+    expect(
+      container.read(provider),
+      isA<AsyncError<PagedState<int>>>().having((state) => state.value, 'value', isNull),
+    );
+  });
+
+  test('the next page follows rows that left the list', () async {
+    await pumpEventQueue();
+    list().edit(
+      (items) => [
+        for (final item in items)
+          if (item != 2) item,
+      ],
+    );
+    expect((state().total, state().nextStart), (4, 2));
+    fetch = (start, limit, _) async => slice([1, 3, 4, 5], start, limit);
+    await list().loadMore();
+    expect(state().items, [1, 3, 4, 5]);
+    expect(state().hasMore, isFalse);
+  });
+
+  test('a new row on top never makes the next page skip one', () async {
+    await pumpEventQueue();
+    list().edit((items) => [0, ...items]);
+    expect(state().items, [0, 1, 2, 3]);
+    expect(state().total, 6);
+    fetch = (start, limit, _) async => slice([0, 1, 2, 3, 4, 5], start, limit);
+    await list().loadMore();
+    expect(state().items, [0, 1, 2, 3, 4, 5]);
+    list().edit((items) => [-1, ...items]);
+    expect(state().hasMore, isFalse);
   });
 }

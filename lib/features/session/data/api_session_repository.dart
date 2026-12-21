@@ -5,6 +5,7 @@ import 'package:imei_hub/core/network/session_cookies.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/data/account_profile_dto.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
+import 'package:imei_hub/features/session/domain/profile_changes.dart';
 import 'package:imei_hub/features/session/domain/session_repository.dart';
 
 final class ApiSessionRepository implements SessionRepository {
@@ -37,6 +38,26 @@ final class ApiSessionRepository implements SessionRepository {
       await forget();
       return null;
     }
+  }
+
+  @override
+  Future<AccountProfile> updateProfile(AccountFamily family, ProfileChanges changes) async {
+    final dto = await _api.write(
+      WriteMethod.patch,
+      family.isMerchant ? '/client/profile' : '/store/v1/me',
+      decode: object(AccountProfileDto.fromJson),
+      body: {
+        'name': ?changes.name,
+        'phone': ?changes.phone,
+        'country': ?changes.country,
+        'currency': ?changes.currency,
+        'marketingOptIn': ?changes.marketingOptIn,
+        'company': ?changes.company,
+        'address': ?changes.address,
+        'taxId': ?changes.taxId,
+      },
+    );
+    return dto.toDomain();
   }
 
   @override

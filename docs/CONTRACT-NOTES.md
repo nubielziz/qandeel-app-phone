@@ -6,6 +6,7 @@ Checked in the source of the backend (`e966578a`) and the shop (`7cb55f4`). The 
 - `Origin` must be the shop's address on writes without a session, live streams and CSV exports. The client always sends it.
 - Lists: `_start`, `_end`, `_sort`, `_order`, `q`; the total is in `x-total-count`. An undeclared parameter is `422`. `GET /store/v1/search` is different: `page`, `perPage`
   (at most 48) and `total` in the body.
+- The OpenAPI file declares no query for `GET /client/orders/export`; the route takes the one of `GET /client/orders` and ignores `_start` and `_end`. More than 100,000 orders is `422`.
 - `currency` is a query of home-sections, search, search/suggest, services and services/{slug}. It belongs in the cache key.
 - Six routes need `X-Turnstile-Token`: sign-in, password/forgot, magic-link, sign-up, checkout-sessions, guest tickets. A token works once.
 - `Idempotency-Key` is required on checkout `/pay` and `/balance-payment` and on the retail top-up create, cancel and receipt. It is optional, and always sent by the app, on
@@ -21,7 +22,7 @@ Checked in the source of the backend (`e966578a`) and the shop (`7cb55f4`). The 
 - A wrong password and an unknown address get the same answer. Do not add a hint.
 
 ## Money and payment
-- Amounts are text with four decimals. A checkout session locks its price for 30 minutes.
+- Amounts are text with four decimals, in US dollars unless a field beside them names another currency. A checkout session locks its price for 30 minutes.
 - The live shop returns no payment methods today, so a gateway checkout cannot be paid there right now. Show what the API returns.
 - A gateway order exists only after the gateway confirms: ask the checkout session every 3 s for 2 minutes, and again when the app is active.
 - The return address of a payment must be a page of the shop. The person closes the payment page by hand.

@@ -76,7 +76,7 @@ void main() {
   });
 
   group('checkCountry', () {
-    const offered = ['JO', 'US', 'GB'];
+    final offered = shopCountries(['JO', 'US', 'GB']);
 
     test('accepts a country the menu offers', () {
       expect(checkCountry('JO', offered), isNull);
@@ -84,7 +84,7 @@ void main() {
 
     test('asks for a choice when nothing is chosen or the menu does not offer it', () {
       for (final country in ['', 'FR', 'jo']) {
-        expect(checkCountry(country, offered), 'country_choice', reason: country);
+        expect(checkCountry(country, offered)?.code, 'country_choice', reason: country);
       }
     });
   });

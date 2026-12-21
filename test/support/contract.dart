@@ -19,7 +19,12 @@ final class ContractRoute {
     for (final parameter in (json['parameters'] as List).cast<Map<String, dynamic>>())
       if (parameter['in'] == place)
         place == 'header' ? (parameter['name'] as String).toLowerCase() : parameter['name'] as String,
+    if (place == 'query')
+      if (_queryOf[path] case final source?) ...contractRoute('GET', source).parameters(place),
   };
+
+  /// The OpenAPI file declares no query for the export, only says "the same filters, `q` and sort as `GET /client/orders`".
+  static const _queryOf = {'/client/orders/export': '/client/orders'};
 
   Set<String> get requiredHeaders => {
     for (final parameter in (json['parameters'] as List).cast<Map<String, dynamic>>())
