@@ -242,7 +242,7 @@ final class ConversationController extends Notifier<ConversationState> {
         _closeRefused(draft);
       } else {
         // The message may have arrived although its answer did not: the person sees that before sending it again.
-        if (failure is NetworkFailure) {
+        if (failure.isOutcomeUnknown) {
           await _reading;
           if (!life.isCancelled) await _reload();
         }
