@@ -14,6 +14,7 @@ import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
+import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_query.dart';
 import 'package:imei_hub/features/catalog/domain/search_result.dart' show SearchEngine, SearchInfo;
@@ -64,6 +65,7 @@ class SearchResults extends ConsumerWidget {
               key: ValueKey(shown),
               count: services.items.length,
               child: _Page(
+                found: services.isEmpty ? null : services.total,
                 slivers: [
                   SliverToBoxAdapter(child: head),
                   if (services.isEmpty)
@@ -89,15 +91,29 @@ class SearchResults extends ConsumerWidget {
 
 /// The scroll view of every state, so that a pull and large text always have room.
 class _Page extends StatelessWidget {
-  const _Page({required this.slivers});
+  const _Page({required this.slivers, this.found});
 
   final List<Widget> slivers;
+
+  /// How many services there are, for a screen reader: it does not see them come.
+  final int? found;
 
   @override
   Widget build(BuildContext context) => CustomScrollView(
     physics: const AlwaysScrollableScrollPhysics(),
     slivers: [
-      const SliverToBoxAdapter(child: SizedBox(height: 8)),
+      SliverToBoxAdapter(
+        child: Semantics(
+          container: found != null,
+          liveRegion: found != null,
+          label: switch (found) {
+            null => null,
+            1 => '1 service',
+            final found => '${formatNumber(found)} services',
+          },
+          child: const SizedBox(height: 8),
+        ),
+      ),
       ...slivers,
       SliverToBoxAdapter(child: SizedBox(height: 24 + MediaQuery.paddingOf(context).bottom)),
     ],
@@ -205,11 +221,13 @@ class _Grid extends StatelessWidget {
   Widget _tile(int index) {
     final tile = ServiceTile(services[index], place: 'search', imei: imei);
     if (index > 0 || !best) return tile;
-    return Stack(
-      children: [
-        tile,
-        const Positioned(left: 8, top: 8, child: IgnorePointer(child: _BestMatch())),
-      ],
+    return MergeSemantics(
+      child: Stack(
+        children: [
+          tile,
+          const Positioned(left: 8, top: 8, child: IgnorePointer(child: _BestMatch())),
+        ],
+      ),
     );
   }
 }

@@ -20,7 +20,7 @@ class SearchNothing extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(AppPage.side, 20, AppPage.side, 6),
+          padding: const EdgeInsets.fromLTRB(AppPage.side, 26, AppPage.side, 6),
           child: Semantics(
             container: true,
             liveRegion: true,

@@ -95,7 +95,7 @@ class _Start extends ConsumerWidget {
             children: [
               const Expanded(child: SearchHeading('Recent searches')),
               const SizedBox(width: 12),
-              LinkButton('Clear', onTap: ref.read(recentSearchesProvider.notifier).clear),
+              LinkButton('Clear', onTap: () => ref.read(recentSearchesProvider.notifier).clear()),
             ],
           ),
         ),

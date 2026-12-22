@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -43,34 +44,27 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   );
 
   @override
-  void initState() {
-    super.initState();
-    // A provider may not change while the page is being built.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _box.open(_text.text);
-    });
-  }
-
-  @override
   void dispose() {
     _focus.dispose();
     _text.dispose();
     super.dispose();
   }
 
-  /// Going back into the field offers suggestions again.
+  /// The field opens the suggestions each time it takes the focus, first with the page itself. This also asks again after answers
+  /// that failed.
   void _onFocus() {
-    if (!_focus.hasFocus || _typing) return;
+    if (!_focus.hasFocus) return;
     _box.open(_text.text);
-    setState(() => _typing = true);
+    if (!_typing) setState(() => _typing = true);
   }
 
   void _search(String text) {
     final query = CatalogQuery(search: text);
     if (!query.isSearch) return;
     unawaited(_box.submit(text));
-    // The same search once more is another try.
-    if (query == _query) ref.invalidate(catalogListProvider(query));
+    // The same search once more is another try. Services that are there stay.
+    final list = catalogListProvider(query);
+    if (query == _query && ref.read(list).hasError) ref.invalidate(list);
     _showResults(query);
   }
 
@@ -83,12 +77,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     });
   }
 
-  /// Puts [text] in the field, to go on typing there.
+  /// Puts [text] in the field, to go on typing there. Taking the focus asks for it too.
   void _fill(String text) {
     _text.value = _typed(text);
+    if (!_focus.hasFocus) return _focus.requestFocus();
     _box.type(text);
-    setState(() => _typing = true);
-    _focus.requestFocus();
+    // The back key puts the keyboard away and leaves the focus in the field.
+    unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
   }
 
   @override

@@ -121,7 +121,9 @@ void main() {
       await openShop(screen, recent: _recent);
       screen.api.reply('GET', searchRoute, found(griffins));
       await screen.show(const SearchPage());
+      screen.tester.testTextInput.hide();
       await screen.tap(find.bySemanticsLabel('Fill in gsx check'));
+      expect(screen.tester.testTextInput.isVisible, isTrue);
       expect(_fieldText(screen), 'gsx check ');
       expect(_asked(screen), ['', 'gsx check ']);
       expect(_searched(screen), isEmpty);
@@ -158,6 +160,27 @@ void main() {
       await screen.tap(find.text('Search for “frp”'));
       expect(_searched(screen), ['frp']);
       expect(find.byType(ServiceTile), findsNWidgets(4));
+    });
+
+    testScreen('going back into the field asks again after answers that failed', (screen) async {
+      var online = false;
+      screen.api
+        ..example('GET', '/store/v1/config')
+        ..on('GET', suggestRoute, (sent) => online ? suggestions(sent) : problemReply(500, 'INTERNAL_ERROR'));
+      await screen.show(const SearchPage());
+      await screen.type(_field, 'samsung f');
+      await screen.pass();
+      online = true;
+      await screen.type(_field, 'samsung fr');
+      await screen.pass();
+      // Two failures in a row: the box waits until it is opened again.
+      expect(_asked(screen), ['', 'samsung f']);
+
+      FocusManager.instance.primaryFocus!.unfocus();
+      await screen.pass();
+      await screen.tap(_field);
+      expect(_asked(screen), ['', 'samsung f', 'samsung fr']);
+      expect(find.text('Samsung FRP Bypass'), findsOneWidget);
     });
   });
 
@@ -260,6 +283,7 @@ void main() {
       await _search(screen, ' griffin ');
       expect(_searched(screen), ['griffin']);
       expect(_isFocused(screen), isFalse);
+      expect(find.bySemanticsLabel('4 services'), findsOneWidget);
       expect(find.text('Best match'), findsOneWidget);
       expect(find.text(r'$43.30'), findsOneWidget);
       final first = screen.tester.getTopLeft(find.byType(ServiceTile).first);
@@ -343,15 +367,19 @@ void main() {
       expect(find.text('Best match'), findsNothing);
     });
 
-    testScreen('a failure can be tried again', (screen) async {
+    testScreen('a failure can be tried again, also by searching for the same once more', (screen) async {
       await openShop(screen);
       screen.api
+        ..problem('GET', searchRoute, 500, 'INTERNAL_ERROR')
         ..problem('GET', searchRoute, 500, 'INTERNAL_ERROR')
         ..reply('GET', searchRoute, found(griffins));
       await screen.show(const SearchPage());
       await _search(screen, 'griffin');
       expect(find.text('This did not work'), findsOneWidget);
       expect(find.textContaining('req-1'), findsOneWidget);
+      await _search(screen, 'griffin');
+      expect(_searched(screen), ['griffin', 'griffin']);
+      expect(find.text('This did not work'), findsOneWidget);
       await screen.tap(find.text('Try again'));
       expect(find.byType(ServiceTile), findsNWidgets(4));
     });
@@ -371,25 +399,49 @@ void main() {
       expect(find.textContaining('connection'), findsOneWidget);
     });
 
-    testScreen('wait behind the suggestions, and back returns to them', (screen) async {
+    testScreen('wait behind the suggestions: back returns to them first, and then leaves', (screen) async {
       await openShop(screen);
       screen.api.reply('GET', searchRoute, found(griffins));
-      await screen.show(const SearchPage());
+      await screen.show(const Placeholder());
+      unawaited(
+        Navigator.push(
+          screen.tester.element(find.byType(Placeholder)),
+          MaterialPageRoute<void>(builder: (_) => const SearchPage()),
+        ),
+      );
+      await screen.pass();
       await _search(screen, 'griffin');
       await screen.tap(_field);
       expect(find.byType(ServiceTile), findsNothing);
       expect(find.text('Search for “griffin”'), findsOneWidget);
       await screen.type(_field, 'griffin tool');
       await screen.pass();
-      await screen.tap(find.bySemanticsLabel('Back'));
+      await screen.tester.binding.handlePopRoute();
+      await screen.pass();
       expect(_fieldText(screen), 'griffin');
       expect(_isFocused(screen), isFalse);
       expect(find.byType(ServiceTile), findsNWidgets(4));
+
+      // The same search once more keeps the services that are there.
+      await _search(screen, 'griffin');
+      expect(find.byType(ServiceTile), findsNWidgets(4));
       expect(_searched(screen), ['griffin']);
 
-      // The same search once more reads it again.
+      await screen.tap(find.bySemanticsLabel('Back'));
+      await screen.pass();
+      expect(find.byType(SearchPage), findsNothing);
+    });
+
+    testScreen('give way to an empty field when it is cleared', (screen) async {
+      await openShop(screen);
+      screen.api.reply('GET', searchRoute, found(griffins));
+      await screen.show(const SearchPage(text: 'griffin'));
       await _search(screen, 'griffin');
-      expect(_searched(screen), ['griffin', 'griffin']);
+      await screen.tap(find.bySemanticsLabel('Clear the search'));
+      expect(_isFocused(screen), isTrue);
+      expect(find.text('Popular searches'), findsOneWidget);
+      expect(find.byType(ServiceTile), findsNothing);
+      expect(_asked(screen), ['griffin', '']);
     });
   });
 
