@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
+import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
@@ -42,7 +43,6 @@ class _CancelSheet extends ConsumerWidget {
 
   Future<void> _cancel(BuildContext context, WidgetRef ref) async {
     final notices = NoticeHost.of(context);
-    final navigator = Navigator.of(context);
     final sheet = ModalRoute.of(context);
     final cancel = topUpCancelProvider(id);
     // The sheet can be closed before the answer comes, and it has to be told then too.
@@ -52,12 +52,12 @@ class _CancelSheet extends ConsumerWidget {
       final failure = answer.read().failure;
       final isOpen = sheet?.isCurrent ?? false;
       if (cancelled != null) {
-        if (isOpen) navigator.pop();
+        if (context.mounted) context.leavePage();
         notices.done('Top-up cancelled');
         Haptics.success();
         // A top-up that moved on in the meantime has nothing left to cancel: its page shows what it is now.
       } else if (failure != null && (!isOpen || hasMovedOn(failure))) {
-        if (isOpen) navigator.pop();
+        if (hasMovedOn(failure) && context.mounted) context.leavePage();
         notices.problem(topUpRefusals(failure, TopUpAction.cancel).first.text);
         Haptics.refusal();
       }

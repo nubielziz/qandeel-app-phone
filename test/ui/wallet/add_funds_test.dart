@@ -284,6 +284,23 @@ void main() {
     expect(screen.routes.visited, hasLength(1));
   });
 
+  testScreen('an answer under another page leads on once the form is seen again', (screen) async {
+    await merchantWith(screen, [designMethods.first]);
+    final answer = Completer<FakeReply>();
+    screen.api.on('POST', invoices.invoicesRoute, (_) => answer.future);
+    await screen.show(const AddFundsPage());
+    await quick(screen, r'$50');
+    await screen.tap(find.byType(AppButton));
+    await screen.cover();
+    answer.complete(FakeReply(201, invoices.createdJson()));
+    await screen.settle();
+    expect(screen.coveringPage, findsOneWidget);
+    expect(screen.routes.visited, isEmpty);
+
+    await screen.back();
+    expect(screen.routes.replaced, const [AppDestination.invoice(312)]);
+  });
+
   testScreen('a refused amount says why until it is changed', (screen) async {
     await customerWith(screen, [designMethods.first]);
     screen.api.problem(

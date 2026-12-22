@@ -145,7 +145,10 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
             _push(route, replace: replace);
             _signIn ??= route;
           case SignInLinkDestination() || SetPasswordLinkDestination() || VerifyEmailLinkDestination():
+            // The link goes on with the sign-in it takes the place of.
+            final wanted = _wanted;
             _pushInstead(route, of: _link ?? _signIn);
+            _wanted = wanted;
             _link = route;
           case CheckoutSessionDestination() || CheckoutResumeDestination() || CheckoutReturnDestination():
             // Two pages of one purchase would both follow its payment.
@@ -275,15 +278,17 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
         }),
       );
     } else if (now is SignedIn && before is! SignedIn) {
-      if (_signIn case final signIn?) {
-        _leave(_open.skipWhile((route) => route != signIn).where((route) => route != _link));
-      }
-      if (_link == null) _continue();
+      // Also a sign-in that took the place of a link's page. Any other link lies under it.
+      if (_signIn case final signIn?) _leave(_open.skipWhile((route) => route != signIn));
+      _continue();
+    } else if (now is SignedOut && _signIn == null && _link == null) {
+      _wanted = null;
     }
   }
 
-  /// Opens what a visitor asked for before the sign-in.
+  /// Opens what a visitor asked for before the sign-in. The page of a link is read first.
   void _continue() {
+    if (_link != null) return;
     final wanted = _wanted;
     _wanted = null;
     if (wanted != null) to(wanted);
@@ -344,8 +349,13 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
     }
     if (route == _link) {
       _link = null;
-      // The navigator is still busy with this page.
-      if (_signedIn) scheduleMicrotask(_continue);
+      if (_signedIn) {
+        // The navigator is still busy with this page.
+        scheduleMicrotask(_continue);
+      } else if (_ref.read(sessionControllerProvider) is! SignInPending) {
+        // A sign-in that still asks for a step goes on without the link.
+        _wanted = null;
+      }
     }
     moved();
   }

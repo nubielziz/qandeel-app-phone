@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
@@ -30,7 +31,7 @@ class NewTicketPage extends ConsumerStatefulWidget {
   ConsumerState<NewTicketPage> createState() => _NewTicketPageState();
 }
 
-class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormState {
+class _NewTicketPageState extends ConsumerState<NewTicketPage> with LeavesOnce, TicketFormState {
   /// The order the person chose, with null for none of them. Null before a choice: the order of the page then counts.
   (int?,)? _chosen;
 
