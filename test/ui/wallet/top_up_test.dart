@@ -203,6 +203,24 @@ void main() {
     });
   }
 
+  testScreen('the question closes under another page, and that one stays', (screen) async {
+    await _open(screen, _topUp());
+    await screen.tap(find.text('Cancel top-up'));
+    await screen.settle();
+    final answer = Completer<FakeReply>();
+    screen.api.on('POST', _cancelPath, (_) => answer.future);
+    await screen.tap(find.text('Yes, cancel it'));
+    await screen.cover();
+    answer.complete(FakeReply(200, _closed('cancelled')));
+    await screen.settle();
+    expect(screen.coveringPage, findsOneWidget);
+    expect(find.text('Top-up cancelled'), findsOneWidget);
+
+    await screen.back();
+    expect(find.byType(TopUpPage), findsOneWidget);
+    expect(find.text('Cancel this top-up?'), findsNothing);
+  });
+
   testScreen('a top-up that moved on cannot be cancelled, and shows what it is now', (screen) async {
     await _open(screen, _topUp());
     await screen.tap(find.text('Cancel top-up'));

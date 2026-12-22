@@ -10,6 +10,7 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/keypad.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
@@ -44,7 +45,7 @@ class AddFundsPage extends ConsumerStatefulWidget {
   ConsumerState<AddFundsPage> createState() => _AddFundsPageState();
 }
 
-class _AddFundsPageState extends ConsumerState<AddFundsPage> {
+class _AddFundsPageState extends ConsumerState<AddFundsPage> with LeavesOnce {
   /// With less than this under the amount, for a large text with a refusal below, the head scrolls away with the page.
   static const _leastRoom = 200.0;
 
@@ -316,10 +317,12 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> {
     });
     final (place, isPageMissing) = merchant ? await _invoice(method) : await _topUp(method, wallet!);
     if (place == null || !mounted) return;
-    if (isPageMissing) {
-      NoticeHost.of(context).problem('The payment page could not be opened. Try again from here.');
-    }
-    Go.of(context).to(place, replace: true);
+    leave(() {
+      if (isPageMissing) {
+        NoticeHost.of(context).problem('The payment page could not be opened. Try again from here.');
+      }
+      Go.of(context).to(place, replace: true);
+    });
   }
 
   /// Where the new invoice is shown, and whether its payment page did not open; null when there is none.

@@ -427,7 +427,7 @@ class _NotificationsState extends State<_Notifications> {
             child: AppButton('Send a notification', kind: ButtonKind.outline, onTap: () => setState(() => _count++)),
           ),
           const SizedBox(width: 8),
-          BellButton(unread: _count, onTap: _nothing),
+          BellButton(unread: _count, news: _count, onTap: _nothing),
         ],
       ),
       const SizedBox(height: 10),

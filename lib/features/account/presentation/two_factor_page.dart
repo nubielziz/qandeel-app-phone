@@ -1,9 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
+import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
@@ -31,7 +30,7 @@ class _TwoFactorPageState extends ConsumerState<TwoFactorPage> {
   void _leave(String news) {
     _leaving = true;
     NoticeHost.of(context).done(news);
-    unawaited(Navigator.maybePop(context));
+    context.leavePage();
   }
 
   void _onStep(TwoFactorState? before, TwoFactorState now) {

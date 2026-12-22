@@ -22,6 +22,8 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/support/application/ticket_list_controllers.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_access.dart';
@@ -103,6 +105,28 @@ class AccountTickets extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The place of the tickets while the account they belong to cannot be read. It is still on the phone: another try brings it back.
+class UnreachableTickets extends ConsumerWidget {
+  const UnreachableTickets(this.failure, {super.key});
+
+  final Failure failure;
+
+  Future<Failure?> _restore(BuildContext context, WidgetRef ref) async {
+    await ref.read(sessionControllerProvider.notifier).restore();
+    if (!context.mounted) return null;
+    return switch (ref.read(sessionControllerProvider)) {
+      SessionUnreachable(:final failure) => failure,
+      _ => null,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SupportSection(
+    'Your tickets',
+    child: _NotLoaded(failure, onRetry: () => refreshOrTell(context, () => _restore(context, ref))),
+  );
 }
 
 /// The tickets a visitor opened on this phone. The shop knows no list for them, so the app keeps the way back.

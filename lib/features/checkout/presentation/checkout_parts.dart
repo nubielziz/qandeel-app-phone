@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
@@ -235,39 +234,6 @@ class ValueCard extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// Leaves a page for another one by itself: once, and only while the page is the one on screen. A page that is covered meanwhile
-/// leaves as soon as it is seen again.
-mixin LeavesOnce<T extends ConsumerStatefulWidget> on ConsumerState<T> {
-  VoidCallback? _way;
-  bool _left = false;
-
-  /// Whether the page is on its way out, so that it keeps what it shows until it is covered.
-  bool get hasLeft => _left;
-
-  void leave(VoidCallback way) {
-    if (_left) return;
-    _way = way;
-    _leave();
-  }
-
-  // A state can arrive while the page is being built, when nothing may be opened.
-  void _leave() => scheduleMicrotask(() {
-    final way = _way;
-    if (way == null || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
-    _way = null;
-    _left = true;
-    way();
-  });
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Called again when a page above this one closes.
-    ModalRoute.isCurrentOf(context);
-    if (_way != null) _leave();
-  }
 }
 
 /// A page of the checkout that only tells why there is nothing to do on it.

@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
@@ -285,16 +286,6 @@ extension SpentLink on Failure {
 }
 
 extension LinkPageOfContext on BuildContext {
-  /// Whether the page is still open. It lives on for a moment while it leaves.
-  bool get isOpenPage => mounted && (ModalRoute.of(this)?.isActive ?? false);
-
-  /// Closes the page, also from under another one: a sign-in that asks for a code opens that page over it.
-  void leavePage() {
-    if (!isOpenPage) return;
-    final route = ModalRoute.of(this)!;
-    route.isCurrent ? Navigator.pop(this) : Navigator.removeRoute(this, route);
-  }
-
   /// Says that the link did its work, but the account could not be read. The link is used up, so only the reading is tried again.
   void tellUnread(SessionController session) {
     if (!isOpenPage) return;

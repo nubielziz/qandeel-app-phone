@@ -326,6 +326,24 @@ void main() {
       expect(screen.api.sent('POST', _setUp), isEmpty, reason: 'no new secret for a page that leaves');
     });
 
+    testScreen('leaves from under another page without closing that one', (screen) async {
+      await _on(screen);
+      final answer = Completer<FakeReply>();
+      screen.api.on('POST', _disable, (_) => answer.future);
+      accountIs(screen, {'twofaEnabled': false});
+      await _openOver(screen);
+      await screen.type(_field, '654321');
+      await screen.tap(find.text('Turn off'));
+      await screen.cover();
+      answer.complete(FakeReply(204, null));
+      await screen.settle();
+      expect(screen.coveringPage, findsOneWidget);
+
+      await screen.back();
+      expect(find.byType(TwoFactorPage), findsNothing);
+      expect(find.text('Security'), findsOneWidget);
+    });
+
     testScreen('keeps it on after a wrong code', (screen) async {
       await _on(screen);
       screen.api.problem('POST', _disable, 422, 'VALIDATION_FAILED', errors: [(field: 'code', code: 'invalid')]);

@@ -172,6 +172,23 @@ void main() {
       expect(screen.routes.replaced, [const AppDestination.ticket(1043)]);
     });
 
+    testScreen('goes to the ticket once the form is seen again, not from under another page', (screen) async {
+      await account(screen);
+      final answer = Completer<FakeReply>();
+      screen.api.on('POST', '/client/tickets', (_) => answer.future);
+      await screen.show(const NewTicketPage());
+      await write(screen);
+      await screen.tap(_open);
+      await screen.cover();
+      answer.complete(FakeReply(201, exampleOf('POST', '/client/tickets')));
+      await screen.settle();
+      expect(screen.coveringPage, findsOneWidget);
+      expect(screen.routes.visited, isEmpty);
+
+      await screen.back();
+      expect(screen.routes.replaced, [const AppDestination.ticket(1043)]);
+    });
+
     testScreen('keeps the words when the shop refuses, and can send again', (screen) async {
       await account(screen);
       screen.api
