@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/app.dart';
 import 'package:imei_hub/app/ui/device/phone_channel.dart';
+import 'package:imei_hub/app/ui/icons/app_icon.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/launch/launch_mark.dart';
 import 'package:imei_hub/app/ui/launch/launch_page.dart';
 import 'package:imei_hub/app/ui/navigation/app_stage.dart';
@@ -211,15 +213,37 @@ void main() {
       final before = asked();
       await tester.runAsync(() => tester.tap(find.text('Try again')));
       await pass(tester, 300);
-      expect(find.bySemanticsLabel('Try again, please wait'), findsOneWidget);
+      expect(find.bySemanticsLabel('Try again, in progress'), findsOneWidget);
       await tester.runAsync(() => tester.tap(find.text('Try again'), warnIfMissed: false));
       answer.complete(reply);
       await pass(tester, 1000);
       expect(asked(), before + 1);
       expect(find.byType(next), findsOneWidget);
-      expect(find.bySemanticsLabel('Try again, please wait'), findsNothing);
+      expect(find.bySemanticsLabel('Try again, in progress'), findsNothing);
     }
     expect(find.byType(UnreachablePage), findsNothing);
+  });
+
+  appTest('a phone that keeps its store closed is not taken for a shop out of reach', (tester) async {
+    usePhone(tester);
+    final semantics = tester.ensureSemantics();
+    app.secureStore.isLocked = true;
+    await open(tester);
+    const title = 'Your account could not be opened';
+    expect(find.text(title), findsOneWidget);
+    expect(
+      [for (final node in find.semantics.byFlag(SemanticsFlag.namesRoute).evaluate()) node.label],
+      [title],
+      reason: 'the area says the same name',
+    );
+    expect(tester.widgetList<AppIcon>(find.byType(AppIcon)).map((icon) => icon.icon), [LucideIcons.lock]);
+    expect(find.textContaining('shop'), findsNothing);
+
+    app.secureStore.isLocked = false;
+    await tester.tap(find.text('Try again'));
+    await pass(tester, 1000);
+    expect(find.byType(WelcomePage), findsOneWidget, reason: 'nobody was signed in');
+    semantics.dispose();
   });
 
   appTest('looking around while trying again keeps the tabs when the account comes', (tester) async {

@@ -17,6 +17,7 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
 import 'package:imei_hub/features/wallet/application/top_up_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
@@ -30,36 +31,45 @@ class WalletPage extends ConsumerWidget {
   const WalletPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      switch (ref.watch(accountProvider.select((account) => account?.family))) {
-        final family? => _AccountWallet(family),
-        null => const _Visitor(),
-      };
+  Widget build(BuildContext context, WidgetRef ref) => switch (ref.watch(sessionControllerProvider)) {
+    SignedIn(:final account) => _AccountWallet(account.family),
+    SessionUnreachable(:final failure) => _WithoutWallet(
+      FailureMessage(failure, onRetry: ref.read(sessionControllerProvider.notifier).restore),
+    ),
+    SignedOut() || SignInPending() || SessionRestoring() => const _WithoutWallet(_Visitor()),
+  };
 }
 
-class _Visitor extends StatelessWidget {
-  const _Visitor();
+/// The tab while there is no account to show: only why.
+class _WithoutWallet extends StatelessWidget {
+  const _WithoutWallet(this.message);
+
+  final Widget message;
 
   @override
   Widget build(BuildContext context) => ListView(
     padding: EdgeInsets.only(bottom: AppNavigationBar.roomOf(context)),
     children: [
       const TabHeader('Wallet'),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, 0),
-        child: StageMessage(
-          icon: LucideIcons.wallet,
-          title: 'Sign in to see your wallet',
-          text: 'Your balance and every top-up and payment are kept with your account.',
-          actions: [
-            AppButton('Sign in', kind: ButtonKind.stage, onTap: () => Go.of(context).to(const AppDestination.signIn())),
-            AppButton(
-              'Create account',
-              kind: ButtonKind.stageQuiet,
-              onTap: () => Go.of(context).to(const AppDestination.signUp()),
-            ),
-          ],
-        ),
+      Padding(padding: const EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, 0), child: message),
+    ],
+  );
+}
+
+class _Visitor extends StatelessWidget {
+  const _Visitor();
+
+  @override
+  Widget build(BuildContext context) => StageMessage(
+    icon: LucideIcons.wallet,
+    title: 'Sign in to see your wallet',
+    text: 'Your balance and every top-up and payment are kept with your account.',
+    actions: [
+      AppButton('Sign in', kind: ButtonKind.stage, onTap: () => Go.of(context).to(const AppDestination.signIn())),
+      AppButton(
+        'Create account',
+        kind: ButtonKind.stageQuiet,
+        onTap: () => Go.of(context).to(const AppDestination.signUp()),
       ),
     ],
   );

@@ -218,7 +218,7 @@ void main() {
       expect(reads(screen), 1);
 
       await screen.tap(find.text('Yes, cancel the order'));
-      await screen.tester.tap(find.bySemanticsLabel('Yes, cancel the order, please wait'), warnIfMissed: false);
+      await screen.tester.tap(find.bySemanticsLabel('Yes, cancel the order, in progress'), warnIfMissed: false);
       await screen.pass();
       expect(screen.api.sent('POST', _cancelRoute), hasLength(1));
 
@@ -259,12 +259,12 @@ void main() {
       await screen.pass(1000);
       expect(find.text('Cancel this order?'), findsNothing);
       // The button still waits for its answer, so it asks nothing again.
-      await screen.tester.tap(find.bySemanticsLabel('Cancel order, please wait'), warnIfMissed: false);
+      await screen.tester.tap(find.bySemanticsLabel('Cancel order, in progress'), warnIfMissed: false);
       await screen.pass();
       expect(find.text('Cancel this order?'), findsNothing);
       answer.complete(problemReply(409, 'ORDER_NOT_OPEN'));
       await screen.pass();
-      expect(find.bySemanticsLabel('Cancel order, please wait'), findsNothing);
+      expect(find.bySemanticsLabel('Cancel order, in progress'), findsNothing);
       expect(find.text('Order cancelled. The amount was returned to your wallet.'), findsNothing);
       expect(find.textContaining('no longer open'), findsOneWidget);
     });

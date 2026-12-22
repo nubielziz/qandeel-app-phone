@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/restore_button.dart';
 import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -18,7 +19,6 @@ import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
 import 'package:imei_hub/features/orders/domain/order_dashboard.dart';
-import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
 
 const _title = 'Account';
@@ -275,31 +275,18 @@ class VisitorHead extends StatelessWidget {
 }
 
 /// The head while a session is stored but its account cannot be read. Nothing is lost: another try brings it back.
-class UnreachableHead extends ConsumerStatefulWidget {
+class UnreachableHead extends StatelessWidget {
   const UnreachableHead(this.failure, {super.key});
 
   final Failure failure;
 
   @override
-  ConsumerState<UnreachableHead> createState() => _UnreachableHeadState();
-}
-
-class _UnreachableHeadState extends ConsumerState<UnreachableHead> {
-  bool _busy = false;
-
-  Future<void> _retry() async {
-    setState(() => _busy = true);
-    await ref.read(sessionControllerProvider.notifier).restore();
-    if (mounted) setState(() => _busy = false);
-  }
-
-  @override
   Widget build(BuildContext context) => _CentredHead(
-    icon: LucideIcons.wifiOff,
+    icon: unreachableIcon(failure),
     title: 'Your account could not be read',
-    text: failureText(widget.failure),
-    reference: failureReference(widget.failure),
-    child: AppButton('Try again', kind: ButtonKind.stage, busy: _busy, onTap: _retry),
+    text: failureText(failure),
+    reference: failureReference(failure),
+    child: const RestoreButton(),
   );
 }
 

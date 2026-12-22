@@ -97,7 +97,7 @@ void main() {
       expect(tester.getSize(button), size);
       await tester.tap(button);
       expect(paid, 1);
-      expect(_stop('Pay, please wait'), isSemantics(isButton: true, isEnabled: false, hasTapAction: false));
+      expect(_stop('Pay, in progress'), isSemantics(isButton: true, isEnabled: false, hasTapAction: false));
 
       await tester.pumpWidget(pay());
       await _run(tester, Motion.enter);
@@ -650,23 +650,23 @@ void main() {
       expect(await signs(const AppPage(child: SizedBox()), Brightness.dark), Brightness.light);
     });
 
-    testWidgets('the bell says its number and swings only when it grows', (tester) async {
+    testWidgets('the bell says its number and swings only for news', (tester) async {
       usePhone(tester);
-      Future<bool> swings({required int unread}) async {
-        await tester.pumpWidget(_column([BellButton(unread: unread, onTap: () {})]));
+      Future<bool> swings({required int unread, required int news}) async {
+        await tester.pumpWidget(_column([BellButton(unread: unread, news: news, onTap: () {})]));
         await _run(tester, Motion.swing ~/ 8);
         final angle = _movement(tester, Swing).entry(1, 0).abs();
         await _run(tester, Motion.swing);
         return angle > 0.05;
       }
 
-      expect(await swings(unread: 1), isFalse, reason: 'it was unread when the page opened');
+      expect(await swings(unread: 1, news: 0), isFalse, reason: 'it was unread when the page opened');
       expect(_spoken(tester), ['Notifications, 1 unread']);
-      expect(await swings(unread: 120), isTrue);
+      expect(await swings(unread: 120, news: 1), isTrue);
       expect(_spoken(tester), ['Notifications, 120 unread']);
-      expect(await swings(unread: 0), isFalse);
+      expect(await swings(unread: 0, news: 1), isFalse);
       expect(_spoken(tester), ['Notifications']);
-      expect(await swings(unread: 1), isTrue);
+      expect(await swings(unread: 1, news: 2), isTrue);
     });
   });
 
@@ -827,7 +827,7 @@ void main() {
       AppButton('Pay', busy: changed, onTap: () {}),
       AppField(controller: text, label: 'Email address', error: changed ? _problem : null),
       SwitchRow(title: 'Hide my balance', on: changed, onChanged: (_) {}),
-      BellButton(unread: changed ? 1 : 0, onTap: () {}),
+      BellButton(unread: changed ? 1 : 0, news: changed, onTap: () {}),
       ImeiBoxes(changed ? _imei : _otherImei),
       const Breathing(label: 'Loading', child: Bone()),
       const Expanded(child: NoticeHost(child: SizedBox.expand())),

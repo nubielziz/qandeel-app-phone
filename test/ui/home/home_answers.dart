@@ -9,6 +9,7 @@ import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/catalog/presentation/home_page.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
@@ -142,17 +143,19 @@ final List<Map<String, Object?>> usualSections = [
   ),
 ];
 
-/// What the shop shows to everybody. [bannersFail] is the answer for the banners instead of [banners].
+/// What the shop shows to everybody. [bannersFail] is the answer for the banners instead of [banners], and [names] are those the
+/// staff gave the kinds of services.
 void answerShop(
   FakeApi api, {
   List<Map<String, Object?>>? banners,
   List<Map<String, Object?>>? sections,
   ReplyWith? bannersFail,
+  Map<String, String> names = const {},
 }) {
   Map<String, Object?> type(String type, Map<String, Object?> label) => {
     'kind': 'type',
     'serviceType': type,
-    'text': null,
+    'text': names[type],
     'href': null,
     'label': label,
   };
@@ -293,6 +296,17 @@ Future<void> signInCustomer(
     ..reply('GET', '/store/v1/me/orders', latest, headers: {'x-total-count': '${latest.length}'})
     ..reply('GET', '/store/v1/me/notifications/unread-count', {'unread': 0});
   await screen.signIn(AccountFamily.store);
+}
+
+/// The session of a merchant is stored, but there is no connection to read the account.
+Future<void> leaveAccountUnread(LiveScreen screen) async {
+  screen.api.on('GET', '/client/auth/me', (_) => FakeReply.unreachable());
+  screen.container.read(sessionControllerProvider);
+  await screen.tester.pump();
+  await screen.tester.runAsync(() async {
+    await screen.app.storeSession(AccountFamily.client);
+    await screen.container.read(sessionControllerProvider.notifier).restore();
+  });
 }
 
 /// A checkout that was left before it was paid. [owner] is the account that opened it.

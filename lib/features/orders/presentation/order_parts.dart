@@ -350,13 +350,7 @@ class OrderTile extends StatelessWidget {
       ),
     );
     if (isDone) return Semantics(container: true, liveRegion: true, child: tile);
-    return Pressable(
-      onTap: onTap,
-      busy: busy,
-      label: busy ? '$label, please wait' : null,
-      radius: corners,
-      child: tile,
-    );
+    return Pressable(onTap: onTap, busy: busy, label: busy ? busyLabel(label) : null, radius: corners, child: tile);
   }
 }
 

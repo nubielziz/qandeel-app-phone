@@ -8,6 +8,7 @@ import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/navigation/app_stage.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -132,7 +133,11 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
           excluding: covered,
           child: ExcludeSemantics(
             excluding: covered,
-            child: NotificationListener(onNotification: _hold, child: widget.child),
+            child: TickerMode(
+              // Nothing moves or reads on where nobody sees it. The launch ends first, so that the tabs are there once it opens.
+              enabled: !covered || ref.watch(appStageProvider) is LaunchStage,
+              child: NotificationListener(onNotification: _hold, child: widget.child),
+            ),
           ),
         ),
         // It covers at once and leaves softly. On its way out a tap is meant for the page below, not for "Sign out".

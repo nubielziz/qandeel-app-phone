@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/semantics.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide LockState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/times.dart';
+import 'package:imei_hub/app/ui/device/app_lock.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
@@ -222,14 +223,17 @@ class _InboxState extends ConsumerState<_Inbox> {
     widget.onShown(_newest ?? 0);
   }
 
-  /// No toast tells a screen reader of what arrives on this page.
-  void _readOut(List<NotificationItem> arrived) => SemanticsService.sendAnnouncement(
-    View.of(context),
-    arrived.length == 1
-        ? 'New notification: ${arrived.single.title}'
-        : '${formatNumber(arrived.length)} new notifications',
-    Directionality.of(context),
-  );
+  /// No toast tells a screen reader of what arrives on this page. Behind the fingerprint nobody may hear it.
+  void _readOut(List<NotificationItem> arrived) {
+    if (ref.read(appLockProvider) != LockState.open) return;
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      arrived.length == 1
+          ? 'New notification: ${arrived.single.title}'
+          : '${formatNumber(arrived.length)} new notifications',
+      Directionality.of(context),
+    );
+  }
 
   /// The number of unread ones stands over the list and is asked for apart from it.
   Future<Failure?> _readAgain() {

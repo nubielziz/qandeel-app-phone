@@ -64,7 +64,7 @@ class AppButton extends StatelessWidget {
       onTap: onTap,
       busy: busy,
       radius: corners,
-      label: busy ? '$label, please wait' : null,
+      label: busy ? busyLabel(label) : null,
       child: Between(
         on: onTap == null && !busy,
         builder: (context, off, _) {
@@ -111,6 +111,9 @@ class AppButton extends StatelessWidget {
 
   static const _none = Color(0x00000000);
 }
+
+/// What a screen reader says of a button whose request is on its way.
+String busyLabel(String label) => '$label, in progress';
 
 /// Changes a label for a small ring and back. The ring waits a moment, so a fast answer does not flicker.
 class _Busy extends StatefulWidget {

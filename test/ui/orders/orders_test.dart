@@ -198,7 +198,7 @@ void main() {
       await screen.tap(find.text('Completed').last);
       await screen.tester.tap(find.text('Export CSV'));
       await screen.tester.pump();
-      await screen.tester.tap(find.bySemanticsLabel('Export CSV, please wait'), warnIfMissed: false);
+      await screen.tester.tap(find.bySemanticsLabel('Export CSV, in progress'), warnIfMissed: false);
       await screen.settle();
       expect(screen.api.sent('GET', _export).single.query, containsPair('status', ['completed']));
       expect(screen.lastQuery(_merchantList)['status'], ['completed']);
@@ -220,7 +220,7 @@ void main() {
       await screen.tap(find.text('Export CSV'));
       await screen.tap(_field('Sort by'));
       await screen.settle();
-      expect(find.bySemanticsLabel('Export CSV, please wait'), findsNothing);
+      expect(find.bySemanticsLabel('Export CSV, in progress'), findsNothing);
       await screen.tap(find.text('Oldest first'));
       await screen.tap(find.text('Apply filters'));
       expect(screen.lastQuery(_merchantList)['_order'], ['asc']);
