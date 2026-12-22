@@ -52,8 +52,11 @@ class _TrackedOrder extends ConsumerWidget {
   final TrackedOrder order;
   final String token;
 
-  /// A supplier writes the delivery time in its own words; only a plain span fits into the sentence.
-  static final _span = RegExp(r'^\d.{0,22}$');
+  /// The shop writes some delivery times in words of its own, such as "24/7"; only a plain span fits into the sentence.
+  static final _span = RegExp(
+    r'^(?:\d+(?:\s*(?:-|–|to)\s*\d+)?\s*(?:(?:business|working) )?(?:min|hr|hour|day|week)[a-z]*\s*)+$',
+    caseSensitive: false,
+  );
 
   bool _has(TimelineType type) => order.timeline.any((entry) => entry.type == type);
 
@@ -64,7 +67,7 @@ class _TrackedOrder extends ConsumerWidget {
     TimelineType.completed: 'Completed',
     TimelineType.rejected: OrderMoment.rejected,
     TimelineType.refund: 'Refunded',
-    TimelineType.reopened: 'Reopened',
+    TimelineType.reopened: 'Being checked again',
   };
 
   List<OrderMoment> get _moments => [
@@ -110,14 +113,13 @@ class _TrackedOrder extends ConsumerWidget {
       ),
       onRefresh: () => refreshOrTell(context, ref.read(trackedOrderProvider(token).notifier).refresh),
       bottom: order.status == OrderStatus.rejected ? RejectedButtons(onServices: services, onSupport: support) : null,
-      content: (context, {required isOver}) => !isOver
-          ? [
-              OrderSteps(_moments, status: order.status),
-              OrderNote('This page shows the result as soon as it is ready.', onSupport: support),
-              if (_details.isNotEmpty) OrderCard(title: 'Details', rows: _details),
-              OrderTiles([receipt]),
-            ]
-          : order.status == OrderStatus.rejected
+      running: [
+        OrderSteps(_moments, status: order.status),
+        OrderNote('This page shows the result as soon as it is ready.', onSupport: support),
+        if (_details.isNotEmpty) OrderCard(title: 'Details', rows: _details),
+        OrderTiles([receipt]),
+      ],
+      over: order.status == OrderStatus.rejected
           ? [
               if (_has(TimelineType.refund))
                 const ReturnedCard(title: 'Refunded', text: 'Your payment for this order was returned.'),
@@ -140,16 +142,7 @@ class _TrackedOrder extends ConsumerWidget {
                 receipt,
               ]),
               OrderNote('If something is wrong, our team can help.', onSupport: support),
-              OrderCard(
-                title: 'Details',
-                rows: [
-                  ..._details,
-                  ...momentRows([
-                    OrderMoment(_entryNames[TimelineType.created]!, order.placedAt),
-                    if (order.completedAt case final at?) OrderMoment(_entryNames[TimelineType.completed]!, at),
-                  ]),
-                ],
-              ),
+              OrderCard(title: 'Details', rows: [..._details, ...momentRows(_moments)]),
             ],
     );
   }

@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -10,6 +11,7 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The shape of an order while it is read.
@@ -99,7 +101,7 @@ class OrderWaiting extends StatelessWidget {
 }
 
 /// The page of an order that could not be read, or that there is not.
-class OrderNotShown extends StatelessWidget {
+class OrderNotShown extends ConsumerWidget {
   const OrderNotShown(this.title, {required this.failure, required this.onRetry, super.key});
 
   final String title;
@@ -116,7 +118,7 @@ class OrderNotShown extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     void toOrders() => Go.of(context).to(const AppDestination.orders());
     final failure = this.failure;
     return AppPage(
@@ -127,7 +129,10 @@ class OrderNotShown extends StatelessWidget {
             ? StageMessage(
                 icon: LucideIcons.searchX,
                 title: 'We could not find this order',
-                text: 'The link may be incomplete or no longer valid. Your orders are listed in your account.',
+                text: [
+                  'The link may be incomplete or no longer valid.',
+                  if (!ref.watch(signedOutProvider)) 'Your orders are listed in your account.',
+                ].join(' '),
                 actions: [AppButton('Back to my orders', kind: ButtonKind.stage, onTap: toOrders)],
               )
             : FailureMessage(

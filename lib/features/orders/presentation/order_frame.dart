@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
@@ -68,7 +66,8 @@ class OrderFrame extends StatefulWidget {
     required this.action,
     required this.headline,
     required this.onRefresh,
-    required this.content,
+    required this.running,
+    required this.over,
     super.key,
     this.bottom,
   });
@@ -80,8 +79,11 @@ class OrderFrame extends StatefulWidget {
   final OrderHeadline headline;
   final Future<void> Function() onRefresh;
 
-  /// The cards of the page. [isOver] is false until the ring has told that the order is over.
-  final List<Widget> Function(BuildContext context, {required bool isOver}) content;
+  /// The cards of the page until the ring has told that the order is over.
+  final List<Widget> running;
+
+  /// The cards from then on.
+  final List<Widget> over;
 
   /// The buttons under a page of an order that is over.
   final Widget? bottom;
@@ -93,19 +95,8 @@ class OrderFrame extends StatefulWidget {
 class _OrderFrameState extends State<OrderFrame> {
   final _scroll = ScrollController();
 
-  late final Timer _minute;
-
   late bool _wasOver = widget.headline.isOver;
   late bool _told = _wasOver;
-
-  @override
-  void initState() {
-    super.initState();
-    // The steps say how long ago something happened.
-    _minute = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (!widget.headline.isOver) setState(() {});
-    });
-  }
 
   @override
   void didUpdateWidget(OrderFrame old) {
@@ -116,7 +107,6 @@ class _OrderFrameState extends State<OrderFrame> {
 
   @override
   void dispose() {
-    _minute.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -129,7 +119,7 @@ class _OrderFrameState extends State<OrderFrame> {
     final bottom = _told ? widget.bottom : null;
     // Two large buttons would take half of a small phone away from the page: there they are its last part.
     final apart = bottom != null && !context.largeText;
-    final parts = [...widget.content(context, isOver: _told), if (bottom != null && !apart) bottom];
+    final parts = [...(_told ? widget.over : widget.running), if (bottom != null && !apart) bottom];
     return AppPage(
       bottom: apart ? _news(parts.length, BottomBar(child: bottom)) : null,
       child: LayoutBuilder(

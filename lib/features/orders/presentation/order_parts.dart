@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -37,14 +39,35 @@ String? endedText(OrderStatus status, {required DateTime placed, required DateTi
 }
 
 /// The way of an order: what happened, the stage it is at now, and what follows.
-class OrderSteps extends ConsumerWidget {
+class OrderSteps extends ConsumerStatefulWidget {
   const OrderSteps(this.moments, {required this.status, super.key});
 
   final List<OrderMoment> moments;
   final OrderStatus status;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OrderSteps> createState() => _OrderStepsState();
+}
+
+class _OrderStepsState extends ConsumerState<OrderSteps> {
+  /// The steps say how long ago something happened.
+  late final Timer _minute;
+
+  @override
+  void initState() {
+    super.initState();
+    _minute = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _minute.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final OrderSteps(:moments, :status) = widget;
     final now = ref.watch(clockProvider)();
     // Beside large words there is no room for a time.
     final large = context.largeText;
@@ -165,9 +188,11 @@ class OrderValue extends StatelessWidget {
   }
 }
 
-/// The rows of the moments of an order, with their exact times.
+final _spaceInTime = RegExp(' (?=[AP]M|UTC)');
+
+/// The rows of the moments of an order, with their exact times. On a narrow phone the time stands whole under its day.
 List<Widget> momentRows(Iterable<OrderMoment> moments) => [
-  for (final moment in moments) OrderValue(moment.title, formatDateTime(moment.at)),
+  for (final moment in moments) OrderValue(moment.title, formatDateTime(moment.at).replaceAll(_spaceInTime, '\u00a0')),
 ];
 
 /// The money of an order came back.
