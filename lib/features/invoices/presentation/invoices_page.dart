@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
+import 'package:imei_hub/app/ui/motion/new_row.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
@@ -77,30 +78,28 @@ class _Invoices extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     void more() => ref.read(invoicesProvider.notifier).loadMore();
+    void retry() => ref
+      ..invalidate(invoicesProvider)
+      ..invalidate(invoiceCountsProvider);
+    final invoices = ref.watch(invoicesProvider);
     final status = ref.watch(invoiceFilterProvider).status;
     return PullToRefresh(
       onRefresh: () => refreshOrTell(context, () => _readAgain(ref)),
       child: LoadsMore(
-        onMore: more,
+        // After a failure the button at the end asks again, and not every move of the list.
+        onMore: invoices.value?.loadMoreFailure == null ? more : () {},
         child: Loaded(
-          ref.watch(invoicesProvider),
+          invoices,
           waiting: const SingleChildScrollView(
             physics: NeverScrollableScrollPhysics(),
             padding: _padding,
             child: InvoicesBones(),
           ),
-          onRetry: () => ref
-            ..invalidate(invoicesProvider)
-            ..invalidate(invoiceCountsProvider),
+          onRetry: retry,
           failure: (failure) => SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: _padding,
-            child: FailureMessage(
-              failure,
-              onRetry: () => ref
-                ..invalidate(invoicesProvider)
-                ..invalidate(invoiceCountsProvider),
-            ),
+            child: FailureMessage(failure, onRetry: retry),
           ),
           builder: (list) => list.items.isEmpty
               ? SingleChildScrollView(
@@ -124,18 +123,38 @@ class _Invoices extends ConsumerWidget {
 }
 
 /// The rows on one card, built only as far as they are seen.
-class _List extends StatelessWidget {
+class _List extends StatefulWidget {
   const _List(this.list, {required this.onMore, super.key});
-
-  static const _corner = Radius.circular(20);
 
   final PagedState<Invoice> list;
   final VoidCallback onMore;
 
   @override
+  State<_List> createState() => _ListState();
+}
+
+class _ListState extends State<_List> {
+  static const _corner = Radius.circular(20);
+
+  /// The invoices that came just now. Only for the next frame: a row that is out of sight then is simply there later.
+  final _new = <int>{};
+
+  @override
+  void didUpdateWidget(_List old) {
+    super.didUpdateWidget(old);
+    final known = {for (final invoice in old.list.items) invoice.id};
+    final ids = [for (final invoice in widget.list.items) invoice.id];
+    // What stands above the known ones is new; what stands under them is a later page.
+    final came = ids.takeWhile((id) => !known.contains(id)).toList();
+    if (came.isEmpty || came.length == ids.length) return;
+    _new.addAll(came);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _new.clear());
+  }
+
+  @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final items = list.items;
+    final items = widget.list.items;
     return Arrivals(
       count: items.length,
       child: CustomScrollView(
@@ -157,11 +176,16 @@ class _List extends StatelessWidget {
                     top: index == 0 ? _corner : Radius.zero,
                     bottom: index == items.length - 1 ? _corner : Radius.zero,
                   );
+                  final invoice = items[index];
                   return CustomPaint(
+                    key: ValueKey(invoice.id),
                     foregroundPainter: index == 0 ? TopLight(corners, colors.sheen) : null,
                     child: ClipRRect(
                       borderRadius: corners,
-                      child: Arrival(key: ValueKey(items[index].id), index: index, child: InvoiceRow(items[index])),
+                      child: NewRow(
+                        isNew: _new.contains(invoice.id),
+                        child: Arrival(index: index, child: InvoiceRow(invoice)),
+                      ),
                     ),
                   );
                 },
@@ -171,7 +195,7 @@ class _List extends StatelessWidget {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(AppPage.side, 0, AppPage.side, AppPage.side),
-              child: ListEnd(list, onMore: onMore),
+              child: ListEnd(widget.list, onMore: widget.onMore),
             ),
           ),
         ],

@@ -48,11 +48,20 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> {
   /// With less than this under the amount, for a large text with a refusal below, the head scrolls away with the page.
   static const _leastRoom = 200.0;
 
+  /// The names the API gives them in a refusal.
+  static const _amountField = 'amount';
+  static const _methodField = 'gatewayId';
+
   String _typed = '';
 
   /// The id of the method the person chose.
   int? _chosen;
+
+  /// Counts the tries to send: a refusal shakes and comes into view once for each.
   int _attempt = 0;
+
+  /// The fields that changed since the last try: what was said about them no longer holds.
+  final _changed = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -172,25 +181,39 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> {
         : null;
     final draft = FundsDraft(typed: _typed, method: method, wallet: wallet?.limits);
     final failure = form.failure;
-    final refusals = failure == null
-        ? null
-        : merchant
-        ? invoiceCreateRefusals(failure, method: method)
-        : topUpRefusals(failure, TopUpAction.create, method: method, limits: wallet?.limits);
-    String? refusalOf(String? field) => refusals?.where((refusal) => refusal.field == field).firstOrNull?.text;
-    final ofForm = refusalOf(null);
-    final ofAmount = refusalOf('amount');
-    final ofMethod = refusalOf('gatewayId');
+    final refused = {
+      if (failure != null)
+        for (final refusal
+            in merchant
+                ? invoiceCreateRefusals(failure, method: method)
+                : topUpRefusals(failure, TopUpAction.create, method: method, limits: wallet?.limits))
+          refusal.field: refusal.text,
+    };
+    final ofForm = refused[null];
+    final ofAmount = _changed.contains(_amountField) ? null : refused[_amountField];
+    final ofMethod = _changed.contains(_methodField) ? null : refused[_methodField];
 
     // A short phone keeps its room for the keys, so that the amount stays in sight.
     final short = AddFundsHead.isShort(context);
     final around = short ? 12.0 : AppPage.side;
 
-    void change(VoidCallback edit) {
+    void type(String typed) {
       if (busy) return;
-      setState(edit);
-      // What is wrong with the form as a whole stays until the next try, to be read again.
-      if (failure != null && ofForm == null) _reset(merchant: merchant);
+      setState(() {
+        _typed = typed;
+        _changed.add(_amountField);
+      });
+    }
+
+    Future<void> choose() async {
+      if (busy || methods == null) return;
+      final chosen = await chooseMethod(context, methods, chosen: method, onHold: onHold);
+      if (chosen == null || !mounted) return;
+      setState(() {
+        _chosen = chosen.id;
+        // The limits of the amount follow the method.
+        _changed.addAll(const [_methodField, _amountField]);
+      });
     }
 
     return AppPage(
@@ -227,13 +250,13 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> {
               ),
               child: _Refused(
                 isHead: true,
-                signal: ofAmount == null ? null : (ofAmount, _attempt),
+                attempt: ofAmount == null ? null : _attempt,
                 child: AddFundsHead(
                   draft: draft,
                   waiting: !ready,
                   error: ofAmount,
                   attempt: _attempt,
-                  onQuick: (amount) => change(() => _typed = FundsDraft.typedFor(amount)),
+                  onQuick: (amount) => type(FundsDraft.typedFor(amount)),
                 ),
               ),
             ),
@@ -249,19 +272,11 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> {
                     ready: ready,
                     waiting: const MethodCardBones(),
                     child: _Refused(
-                      // The first one that is wrong comes into view, and that is the amount.
-                      signal: ofMethod == null || ofAmount != null ? null : (ofMethod, _attempt),
+                      // The first one that was wrong comes into view, and that is the amount.
+                      attempt: ofMethod == null || refused.containsKey(_amountField) ? null : _attempt,
                       child: Shake(
-                        signal: ofMethod == null ? null : (ofMethod, _attempt),
-                        child: MethodCard(
-                          method,
-                          onChange: ready && methods.length > 1
-                              ? () async {
-                                  final chosen = await chooseMethod(context, methods, chosen: method, onHold: onHold);
-                                  if (chosen != null && mounted) change(() => _chosen = chosen.id);
-                                }
-                              : null,
-                        ),
+                        signal: ofMethod == null ? null : _attempt,
+                        child: MethodCard(method, onChange: ready && methods.length > 1 ? choose : null),
                       ),
                     ),
                   ),
@@ -282,9 +297,9 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> {
                   // The keys take the room that is left on the screen, as far as a finger finds them well.
                   keyHeight: ((room.viewportMainAxisExtent - room.precedingScrollExtent - 2 * around - 3 * 8) / 4)
                       .clamp(48, 88),
-                  onDigit: (digit) => change(() => _typed = FundsDraft.after(_typed, digit)),
-                  onPoint: () => change(() => _typed = FundsDraft.after(_typed, '.')),
-                  onDelete: () => change(() => _typed = _typed.isEmpty ? '' : _typed.substring(0, _typed.length - 1)),
+                  onDigit: (digit) => type(FundsDraft.after(_typed, digit)),
+                  onPoint: () => type(FundsDraft.after(_typed, '.')),
+                  onDelete: () => type(_typed.isEmpty ? '' : _typed.substring(0, _typed.length - 1)),
                 ),
               ),
             ),
@@ -294,11 +309,11 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> {
     );
   }
 
-  void _reset({required bool merchant}) =>
-      merchant ? ref.read(invoiceFormProvider.notifier).reset() : ref.read(topUpFormProvider.notifier).reset();
-
   Future<void> _send(PaymentMethod? method, RetailWallet? wallet, {required bool merchant}) async {
-    setState(() => _attempt++);
+    setState(() {
+      _attempt++;
+      _changed.clear();
+    });
     final (place, isPageMissing) = merchant ? await _invoice(method) : await _topUp(method, wallet!);
     if (place == null || !mounted) return;
     if (isPageMissing) {
@@ -331,11 +346,12 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> {
   }
 }
 
-/// Scrolls [child] into view for each new [signal]: what was refused can be out of sight on a small phone.
+/// Scrolls [child] into view when it was refused, which can be out of sight on a small phone.
 class _Refused extends StatefulWidget {
-  const _Refused({required this.signal, required this.child, this.isHead = false});
+  const _Refused({required this.attempt, required this.child, this.isHead = false});
 
-  final Object? signal;
+  /// The try that refused it, or null.
+  final int? attempt;
   final Widget child;
 
   /// Whether this is the head, which is always in view but may be closed: the top of the page opens it.
@@ -349,7 +365,7 @@ class _RefusedState extends State<_Refused> {
   @override
   void didUpdateWidget(_Refused old) {
     super.didUpdateWidget(old);
-    if (widget.signal == null || widget.signal == old.signal) return;
+    if (widget.attempt == null || widget.attempt == old.attempt) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final duration = context.motion(Motion.change);

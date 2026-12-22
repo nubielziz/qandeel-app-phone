@@ -51,7 +51,7 @@ class AddFundsHead extends StatelessWidget {
   /// Why the amount was refused.
   final String? error;
 
-  /// Counts the tries to send, so that the same refusal shakes again.
+  /// Counts the tries to send: a refusal shakes once for each.
   final int attempt;
 
   /// The limits are still being read.
@@ -81,7 +81,7 @@ class AddFundsHead extends StatelessWidget {
                 child: Column(
                   children: [
                     Shake(
-                      signal: error == null ? null : (error, attempt),
+                      signal: error == null ? null : attempt,
                       child: TypedAmount(draft, style: _style(context)),
                     ),
                     const SizedBox(height: 6),
