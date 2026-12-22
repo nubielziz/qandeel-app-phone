@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
+import 'package:imei_hub/app/ui/common/quiet_toasts.dart';
 import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/calm.dart';
@@ -24,6 +25,7 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
+import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/orders/application/merchant_order_controllers.dart';
 import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/orders/domain/merchant_order.dart';
@@ -38,10 +40,13 @@ class PlacedPage extends StatelessWidget {
   final Rect? from;
 
   @override
-  Widget build(BuildContext context) => PayHandover(
-    from: from,
-    builder: (context, ringKey, {required landed}) =>
-        _Placed(order, ringKey: ringKey, handedOver: from != null, landed: landed),
+  Widget build(BuildContext context) => QuietToasts(
+    only: NotificationCategory.order,
+    child: PayHandover(
+      from: from,
+      builder: (context, ringKey, {required landed}) =>
+          _Placed(order, ringKey: ringKey, handedOver: from != null, landed: landed),
+    ),
   );
 }
 

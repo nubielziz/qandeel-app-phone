@@ -28,6 +28,24 @@ final _shownUnreadProvider = Provider<_ShownUnread>((ref) {
   return _ShownUnread();
 });
 
+/// The orders whose end a ring has told already, so that no other ring tells it again. An order is known by its number, or
+/// by the hash of the token that opens it.
+final class ToldEnds {
+  final _told = <Object>{};
+
+  bool has(Object order) => _told.contains(order);
+  void add(Object order) => _told.add(order);
+
+  /// The order was opened again: its next end is news.
+  void forget(Object order) => _told.remove(order);
+}
+
+/// Kept in memory, and each account has its own.
+final toldEndsProvider = Provider<ToldEnds>((ref) {
+  ref.watch(accountScopeOrNullProvider);
+  return ToldEnds();
+});
+
 /// The bell of the account's notifications. A visitor has none.
 class AccountBell extends ConsumerStatefulWidget {
   const AccountBell({super.key, this.color});

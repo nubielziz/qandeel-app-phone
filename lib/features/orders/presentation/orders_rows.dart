@@ -28,7 +28,11 @@ final class OrderEntry {
     this.extra,
     this.price,
     this.onTap,
-  });
+    Object? endKey,
+  }) : endKey = endKey ?? id;
+
+  /// What a told end of the order is remembered by, which its page must be able to name too.
+  final Object endKey;
 
   /// What the row is known by while the list changes. Never the token that opens a guest's order.
   final Object id;

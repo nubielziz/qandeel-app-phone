@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/quiet_toasts.dart';
 import 'package:imei_hub/app/ui/device/phone_channel.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -14,6 +15,7 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/validation/imei.dart';
+import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/orders/application/merchant_order_controllers.dart';
 import 'package:imei_hub/features/orders/domain/merchant_order.dart';
 import 'package:imei_hub/features/orders/domain/order_action_notes.dart';
@@ -35,12 +37,15 @@ class MerchantOrderPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final title = 'Order #$id';
     final refresh = ref.watch(merchantOrderProvider(id).notifier).refresh;
-    return Loaded(
-      ref.watch(merchantOrderProvider(id)),
-      waiting: OrderWaiting(title),
-      onRetry: refresh,
-      failure: (failure) => OrderNotShown(title, failure: failure, onRetry: refresh),
-      builder: (detail) => _MerchantOrder(detail, title: title),
+    return QuietToasts(
+      only: NotificationCategory.order,
+      child: Loaded(
+        ref.watch(merchantOrderProvider(id)),
+        waiting: OrderWaiting(title),
+        onRetry: refresh,
+        failure: (failure) => OrderNotShown(title, failure: failure, onRetry: refresh),
+        builder: (detail) => _MerchantOrder(detail, title: title),
+      ),
     );
   }
 }
@@ -172,6 +177,7 @@ class _MerchantOrder extends ConsumerWidget {
     );
     void support() => go.to(AppDestination.newTicket(order: order.id));
     return OrderFrame(
+      orderKey: _order.id,
       title: title,
       action: AppIconButton(
         LucideIcons.share2,

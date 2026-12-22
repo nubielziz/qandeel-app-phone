@@ -8,6 +8,7 @@ import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/notifications/application/notification_feed.dart';
 import 'package:imei_hub/features/notifications/application/toast_controller.dart';
+import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/notifications/domain/notification_toast.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
@@ -41,10 +42,16 @@ final class _Harness {
   void wait(Duration duration) => time.elapse(duration);
 
   /// A new item arrives. Items are numbered from 1.
-  void arrive({bool live = true, String? title, String body = 'Done.', String? link = '/account/orders'}) {
+  void arrive({
+    bool live = true,
+    String category = 'order',
+    String? title,
+    String body = 'Done.',
+    String? link = '/account/orders',
+  }) {
     final id = ++_next;
     streams.created(
-      itemJson(id, title: title, body: body, link: link),
+      itemJson(id, category: category, title: title, body: body, link: link),
       live: live,
     );
     settle();
@@ -166,6 +173,45 @@ void main() {
       h.controller.screenClosed();
       h.arrive();
       expect(h.words, ['Item 1', 'Item 4']);
+    });
+  });
+
+  test('leaves out what the open screen shows itself, and tells the rest', () {
+    _run((h) {
+      h.controller.screenOpened(NotificationCategory.order);
+      h.arrive();
+      h.arrive(category: 'payment');
+      expect(h.words, ['Item 2']);
+
+      h.controller.screenClosed(NotificationCategory.order);
+      h.wait(_window);
+      h.arrive();
+      expect(h.words, ['Item 2', 'Item 3']);
+    });
+  });
+
+  test('forgets what is held of the category of a screen that opens, and keeps the rest', () {
+    _run((h) {
+      h.arrive(category: 'support');
+      h.arrive();
+      h.arrive(category: 'payment');
+      h.arrive();
+      h.controller.screenOpened(NotificationCategory.order);
+      h.wait(_window * 2);
+      expect(h.words, ['Item 1', 'Item 3']);
+    });
+  });
+
+  test('stays quiet for one screen while another one that opened closes', () {
+    _run((h) {
+      // The new screen speaks before the one it covers does.
+      h.controller.screenOpened(NotificationCategory.order);
+      h.controller.screenOpened(NotificationCategory.billing);
+      h.controller.screenClosed(NotificationCategory.order);
+      h.arrive(category: 'billing');
+      expect(h.words, isEmpty);
+      h.arrive();
+      expect(h.words, ['Item 2']);
     });
   });
 

@@ -187,6 +187,8 @@ class CustomerOrders extends ConsumerWidget {
     ];
     return OrderEntry(
       id: order.id,
+      // Its page is opened with the token and knows no number.
+      endKey: trackingToken?.hashCode,
       number: order.number,
       status: order.status,
       service: order.serviceName,

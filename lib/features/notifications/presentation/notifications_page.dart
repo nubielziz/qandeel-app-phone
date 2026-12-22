@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart' hide LockState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/quiet_toasts.dart';
 import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/device/app_lock.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -29,7 +30,6 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/notifications/application/notification_controllers.dart';
-import 'package:imei_hub/features/notifications/application/toast_controller.dart';
 import 'package:imei_hub/features/notifications/application/unread_count_controller.dart';
 import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/notifications/domain/notification_list.dart';
@@ -52,7 +52,6 @@ class NotificationsPage extends ConsumerStatefulWidget {
 }
 
 class _NotificationsPageState extends ConsumerState<NotificationsPage> {
-  late final NotificationToastController _toasts = ref.read(notificationToastProvider.notifier);
   NotificationView _view = NotificationView.all;
 
   /// The lists that were opened: the one out of sight stays as it is until the page closes.
@@ -60,22 +59,6 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
 
   /// The newest notification among the rows on screen: one that waits above them was not seen yet.
   int _newestShown = 0;
-  bool _onTop = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final onTop = ModalRoute.isCurrentOf(context) ?? true;
-    if (onTop == _onTop) return;
-    _onTop = onTop;
-    onTop ? _toasts.screenOpened() : _toasts.screenClosed();
-  }
-
-  @override
-  void dispose() {
-    if (_onTop) _toasts.screenClosed();
-    super.dispose();
-  }
 
   void _tell(ActionState<int> state) {
     final notices = NoticeHost.of(context);
@@ -95,40 +78,42 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       ref.listen(notificationListProvider(view), (_, _) {});
     }
     final unread = ref.watch(unreadCountProvider) ?? 0;
-    return AppPage(
-      bar: TopBar(
-        'Notifications',
-        actions: [
-          _markAll(context, unread),
-          if (ref.watch(accountProvider.select((account) => account?.canSetNotificationPreferences ?? false)))
-            AppIconButton(
-              LucideIcons.settings,
-              label: 'Notification settings',
-              onTap: () => Go.of(context).to(const AppDestination.notificationPreferences()),
+    return QuietToasts(
+      child: AppPage(
+        bar: TopBar(
+          'Notifications',
+          actions: [
+            _markAll(context, unread),
+            if (ref.watch(accountProvider.select((account) => account?.canSetNotificationPreferences ?? false)))
+              AppIconButton(
+                LucideIcons.settings,
+                label: 'Notification settings',
+                onTap: () => Go.of(context).to(const AppDestination.notificationPreferences()),
+              ),
+          ],
+        ),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, 0),
+              child: ConnectedButtons(
+                label: 'Show notifications',
+                value: _view,
+                onChanged: (view) => setState(() {
+                  _view = view;
+                  _opened.add(view);
+                }),
+                choices: [
+                  const Choice(NotificationView.all, 'All'),
+                  Choice(NotificationView.unread, 'Unread', count: unread == 0 ? null : unreadBadge(unread)),
+                ],
+              ),
             ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, 0),
-            child: ConnectedButtons(
-              label: 'Show notifications',
-              value: _view,
-              onChanged: (view) => setState(() {
-                _view = view;
-                _opened.add(view);
-              }),
-              choices: [
-                const Choice(NotificationView.all, 'All'),
-                Choice(NotificationView.unread, 'Unread', count: unread == 0 ? null : unreadBadge(unread)),
-              ],
+            Expanded(
+              child: _Inbox(_view, key: ValueKey(_view), onShown: (newest) => _newestShown = newest),
             ),
-          ),
-          Expanded(
-            child: _Inbox(_view, key: ValueKey(_view), onShown: (newest) => _newestShown = newest),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

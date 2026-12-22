@@ -4,12 +4,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/app_lock.dart';
 import 'package:imei_hub/app/ui/device/owner_check.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
+import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
+import 'package:imei_hub/app/ui/navigation/shell.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/checkout/presentation/placed_page.dart';
+import 'package:imei_hub/features/invoices/presentation/invoice_page.dart';
 import 'package:imei_hub/features/notifications/presentation/notification_toasts.dart';
 import 'package:imei_hub/features/notifications/presentation/notifications_page.dart';
+import 'package:imei_hub/features/orders/presentation/merchant_order_page.dart';
+import 'package:imei_hub/features/orders/presentation/orders_page.dart';
+import 'package:imei_hub/features/orders/presentation/tracked_order_page.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_api.dart';
@@ -59,6 +68,63 @@ void main() {
       expect(find.text('View'), findsNothing);
     });
   }
+
+  for (final (name, category, page) in <(String, String, Widget Function())>[
+    ('Order placed', 'order', () => const PlacedPage(PlacedOrder.merchant(7, service: 'S', type: ServiceType.imei))),
+    ('the page of a merchant order', 'order', () => const MerchantOrderPage(7)),
+    ('the page of a tracked order', 'order', () => const TrackedOrderPage('guest-token')),
+    ('the Orders tab', 'order', () => const AppPage(child: OrdersPage())),
+    ('the page of an invoice', 'billing', () => const InvoicePage(7)),
+  ]) {
+    testScreen('$name tells its own news, and no notice says it again', (screen) async {
+      for (final path in [
+        '/client/orders',
+        '/client/orders/{id}',
+        '/client/invoices/{id}',
+        '/store/v1/orders/{token}',
+      ]) {
+        screen.api.problem('GET', path, 404, 'NOT_FOUND');
+      }
+      final streams = await open(screen, page: NotificationToasts(child: page()));
+      streams.created(itemJson(50, category: category, title: 'Told by the page'));
+      await screen.pass();
+      expect(find.textContaining('Told by the page'), findsNothing);
+      streams.created(itemJson(51, category: 'support', title: 'A reply'));
+      await screen.pass();
+      expect(find.textContaining('A reply'), findsOneWidget);
+
+      await screen.cover();
+      await screen.pass(3000);
+      streams.created(itemJson(52, category: category, title: 'Heard elsewhere'));
+      await screen.pass();
+      expect(find.textContaining('Heard elsewhere'), findsOneWidget);
+    });
+  }
+
+  testScreen('the Orders tab is quiet only while it is the open one', (screen) async {
+    screen.api.problem('GET', '/client/orders', 404, 'NOT_FOUND');
+    final streams = await open(
+      screen,
+      page: NotificationToasts(
+        child: Shell(pageOf: (tab) => tab == AppTab.orders ? const OrdersPage() : const SizedBox.expand()),
+      ),
+    );
+    final shell = screen.tester.state<ShellState>(find.byType(Shell));
+    Future<void> arrives(int id, String title) async {
+      await screen.pass(3000);
+      streams.created(itemJson(id, title: title));
+      await screen.pass();
+    }
+
+    shell.open(AppTab.orders);
+    await screen.pass();
+    await arrives(50, 'On the tab');
+    expect(find.textContaining('On the tab'), findsNothing);
+    shell.open(AppTab.home);
+    await screen.pass();
+    await arrives(51, 'At home');
+    expect(find.textContaining('At home'), findsOneWidget);
+  });
 
   testScreen('one without a link or a text leads to the notifications', (screen) async {
     final streams = await open(screen);

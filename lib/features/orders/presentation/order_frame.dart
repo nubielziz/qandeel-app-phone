@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
@@ -49,8 +51,9 @@ final class OrderHeadline {
 ///
 /// An order that was over before has a small head. One that ends while it is looked at keeps the large one: its ring closes there,
 /// and only then the result or the refund rises.
-class OrderFrame extends StatefulWidget {
+class OrderFrame extends ConsumerStatefulWidget {
   const OrderFrame({
+    required this.orderKey,
     required this.title,
     required this.action,
     required this.headline,
@@ -61,6 +64,8 @@ class OrderFrame extends StatefulWidget {
     this.bottom,
   });
 
+  /// What [ToldEnds] knows the order by.
+  final Object orderKey;
   final String title;
 
   /// The button at the end of the bar.
@@ -78,10 +83,10 @@ class OrderFrame extends StatefulWidget {
   final Widget? bottom;
 
   @override
-  State<OrderFrame> createState() => _OrderFrameState();
+  ConsumerState<OrderFrame> createState() => _OrderFrameState();
 }
 
-class _OrderFrameState extends State<OrderFrame> {
+class _OrderFrameState extends ConsumerState<OrderFrame> {
   late bool _wasOver = widget.headline.isOver;
   late bool _told = _wasOver;
 
@@ -92,10 +97,15 @@ class _OrderFrameState extends State<OrderFrame> {
   void didUpdateWidget(OrderFrame old) {
     super.didUpdateWidget(old);
     // A finished order can be opened again by the team.
-    if (!widget.headline.isOver) {
-      _wasOver = _told = false;
-      _running = widget.running;
-    }
+    if (widget.headline.isOver) return;
+    if (old.headline.isOver) ref.read(toldEndsProvider).forget(widget.orderKey);
+    _wasOver = _told = false;
+    _running = widget.running;
+  }
+
+  void _tellEnd() {
+    ref.read(toldEndsProvider).add(widget.orderKey);
+    setState(() => _told = true);
   }
 
   /// Rises after the ring; on a page that opened with the order over, everything is simply there.
@@ -121,7 +131,7 @@ class _OrderFrameState extends State<OrderFrame> {
               physics: const AlwaysScrollableScrollPhysics(),
               child: Column(
                 children: [
-                  _OrderHead(widget, small: _wasOver, onOver: () => setState(() => _told = true)),
+                  _OrderHead(widget, small: _wasOver, onOver: _tellEnd),
                   Padding(
                     padding: EdgeInsets.fromLTRB(AppPage.side, _wasOver ? 16 : 14, AppPage.side, 24 + padding.bottom),
                     child: AnimatedSwitcher(

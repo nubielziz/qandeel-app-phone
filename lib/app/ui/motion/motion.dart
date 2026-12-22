@@ -124,7 +124,7 @@ abstract final class Motion {
 
 extension MotionOfContext on BuildContext {
   /// Whether the person turned animations off: changes are then shown at once or with a short fade, and nothing loops.
-  bool get stillMotion => MediaQuery.disableAnimationsOf(this);
+  bool get stillMotion => MediaQuery.disableAnimationsOf(this) || MediaQuery.reduceMotionOf(this);
 
   /// [duration], or no time at all when animations are off.
   Duration motion(Duration duration) => stillMotion ? Duration.zero : duration;

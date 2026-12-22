@@ -139,6 +139,17 @@ void main() {
       expect(screen.routes.visited, [const AppDestination.services(), const AppDestination.newTicket(order: 2478)]);
     });
 
+    testScreen('that ended just now is not asked about any more, while its cards still stand', (screen) async {
+      await open(screen, runningOrder({'id': 2478, 'canCancel': true}), next: rejectedOrder());
+      await screen.tester.pump(_period);
+      await screen.pass(300);
+      await screen.tap(find.text('Cancel order'));
+      expect(find.text('Cancel this order?'), findsNothing);
+      await screen.pass(3000);
+      expect(find.text('Cancel order'), findsNothing);
+      expect(find.text('Choose another service'), findsOneWidget);
+    });
+
     testScreen('shows its result without waiting for a ring that stands still', (screen) async {
       final felt = _haptics(screen.tester);
       await open(screen, runningOrder({'id': 2483}), next: finishedOrder());

@@ -50,6 +50,9 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
   /// A valid IMEI stands in its boxes, until the person wants to type again.
   late bool _boxed = _isImei && isValidImei(widget.value);
 
+  /// Whether the number in the boxes was typed here just now: only then its digits come in one by one.
+  bool _typed = false;
+
   bool get _isImei => widget.field.type == OrderFieldType.imei;
 
   FocusNode get _focus => widget.focus ?? (_own ??= FocusNode());
@@ -63,6 +66,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
       selection: TextSelection.collapsed(offset: widget.value.length),
     );
     // It came from outside, such as the number of the search.
+    _typed = false;
     _boxed = _isImei && isValidImei(widget.value);
   }
 
@@ -76,7 +80,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
   void _type(String typed) {
     widget.onChanged(typed);
     if (!_isImei || !isValidImei(typed)) return;
-    setState(() => _boxed = true);
+    setState(() => _boxed = _typed = true);
     FocusManager.instance.primaryFocus?.unfocus();
   }
 
@@ -184,7 +188,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
           focusNode: _focus,
           skipTraversal: true,
           includeSemantics: false,
-          child: ImeiBoxes(normalizeImei(widget.value), arrives: true),
+          child: ImeiBoxes(normalizeImei(widget.value), arrives: _typed),
         ),
         Opening(
           child: widget.error == null
@@ -192,7 +196,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
                   padding: const EdgeInsets.only(top: 11),
                   child: Row(
                     children: [
-                      DrawnIcon(LucideIcons.circleCheck, size: 16, color: colors.success),
+                      DrawnIcon(LucideIcons.circleCheck, size: 16, color: colors.success, first: _typed),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text('This IMEI is valid.', style: AppType.smallStrong.copyWith(color: colors.success)),

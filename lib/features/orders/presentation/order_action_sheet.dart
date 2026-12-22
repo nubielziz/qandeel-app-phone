@@ -58,6 +58,9 @@ enum OrderAction {
 
 /// Asks before [action] is done. The order below does not change by itself while the question is open.
 Future<void> askOrderAction(BuildContext context, WidgetRef ref, int orderId, OrderAction action) async {
+  // The button of an order that ended just now stays until its ring has closed.
+  final order = ref.read(merchantOrderProvider(orderId)).value?.order;
+  if (order != null && !action.isOpenIn(order)) return;
   final release = ref.read(merchantOrderProvider(orderId).notifier).hold();
   ref.read(orderActionProvider(orderId).notifier).reset();
   try {

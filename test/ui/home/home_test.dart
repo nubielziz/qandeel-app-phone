@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
+import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/cards.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
+import 'package:imei_hub/app/ui/parts/voice_wave.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/presentation/home_head.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
@@ -504,6 +506,47 @@ void main() {
       screen.app.launcher.succeeds = false;
       await screen.tap(find.text('Open the bot'));
       expect(find.text('Telegram could not be opened.'), findsOneWidget);
+    });
+  });
+
+  group('the voice example', () {
+    String example(String key) =>
+        (((voiceSectionJson['voiceSearch']! as Map<String, Object?>)['examples']! as List<Object?>).first!
+                as Map<String, Object?>)[key]!
+            as String;
+
+    testScreen('has its answer to read before the voice was heard', (screen) async {
+      answerShop(screen.api, sections: [voiceSectionJson]);
+      final understood = example('understood');
+      await screen.show(homeInShell());
+      await screen.tester.scrollUntilVisible(find.text(understood), 200, scrollable: find.byType(Scrollable).first);
+      for (final fade in screen.tester.widgetList<FadeTransition>(
+        find.ancestor(of: find.text(understood), matching: find.byType(FadeTransition)),
+      )) {
+        expect(fade.opacity.value, 1);
+      }
+      await screen.pass(2500);
+    });
+
+    testScreen('is not heard behind the navigation bar', (screen) async {
+      answerShop(screen.api, sections: [voiceSectionJson]);
+      await screen.show(homeInShell());
+      await scrollBy(screen, 100);
+      double heard() => screen.tester.widget<VoiceWave>(find.byType(VoiceWave, skipOffstage: false)).way.value;
+      final said = '\u201c${example('transcript')}\u201d';
+      Rect card() => screen.tester.getRect(
+        find.ancestor(of: find.text(said, skipOffstage: false), matching: find.byType(PlayOnce, skipOffstage: false)),
+      );
+      final bar = screen.tester.getRect(find.bySemanticsLabel('Main navigation')).top;
+      // Most of it is inside the list, and all of that behind the bar.
+      await scrollBy(screen, card().top - bar - 2);
+      expect(card().top, inInclusiveRange(bar, designPhone.height - 0.6 * card().height));
+      await screen.pass(2500);
+      expect(heard(), 0);
+
+      await scrollBy(screen, 200);
+      await screen.pass(2500);
+      expect(heard(), 1);
     });
   });
 

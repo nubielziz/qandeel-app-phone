@@ -214,12 +214,12 @@ class BellButton extends StatelessWidget {
               child: AppIcon(LucideIcons.bell, size: 22, color: color),
             ),
           ),
-          if (unread > 0)
-            Positioned(
-              top: 5,
-              right: 4,
-              child: Pop(signal: news, child: CountBadge(unread)),
-            ),
+          Positioned(
+            top: 5,
+            right: 4,
+            // Always there, so that the first unread one swells too.
+            child: Pop(signal: news, child: unread > 0 ? CountBadge(unread) : const SizedBox.shrink()),
+          ),
         ],
       ),
     ),

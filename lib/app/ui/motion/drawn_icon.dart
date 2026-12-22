@@ -12,7 +12,7 @@ class DrawnIcon extends StatefulWidget {
   final double stroke;
   final Color? color;
 
-  /// False where the first icon is simply there, and only another one is news.
+  /// False where the first icon is simply there, also when it comes back, and only another one is news.
   final bool first;
 
   /// For an icon that stays and can be chosen: it draws itself again when this becomes true, over its own faint shape.
@@ -32,6 +32,13 @@ class _DrawnIconState extends State<DrawnIcon> with SingleTickerProviderStateMix
     value: widget.first ? 0 : 1,
   );
   late final CurvedAnimation _stroke = CurvedAnimation(parent: _draw, curve: Motion.changeCurve);
+  late final LucideIcon _usual;
+
+  @override
+  void initState() {
+    super.initState();
+    _usual = widget.icon;
+  }
 
   @override
   void didChangeDependencies() {
@@ -42,7 +49,11 @@ class _DrawnIconState extends State<DrawnIcon> with SingleTickerProviderStateMix
   @override
   void didUpdateWidget(DrawnIcon old) {
     super.didUpdateWidget(old);
-    if (old.icon != widget.icon || (widget.chosen ?? false) && !(old.chosen ?? false)) _draw.value = 0;
+    if (old.icon != widget.icon) {
+      _draw.value = !widget.first && widget.icon == _usual ? 1 : 0;
+    } else if ((widget.chosen ?? false) && !(old.chosen ?? false)) {
+      _draw.value = 0;
+    }
     _go();
   }
 

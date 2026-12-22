@@ -13,6 +13,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/icons/svg_path.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
+import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
@@ -1124,6 +1125,37 @@ void main() {
       expect(await swings(unread: 0, news: 1), isFalse);
       expect(_spoken(tester), ['Notifications']);
       expect(await swings(unread: 1, news: 2), isTrue);
+    });
+
+    testWidgets('the number of the bell swells also when it is the first one', (tester) async {
+      usePhone(tester);
+      Future<void> bell(int unread, int news) =>
+          tester.pumpWidget(_column([BellButton(unread: unread, news: news, onTap: () {})]));
+      await bell(0, 0);
+      await bell(1, 1);
+      await _run(tester, Motion.pop ~/ 3);
+      expect(_movement(tester, Pop).getMaxScaleOnAxis(), greaterThan(1.15));
+      await _run(tester, Motion.pop);
+    });
+
+    testWidgets('the first running order makes the number on Orders swell, the first number read does not', (
+      tester,
+    ) async {
+      usePhone(tester);
+      Future<double> size(int? running) async {
+        await tester.pumpWidget(_column([AppNavigationBar(tab: AppTab.home, onTab: (_) {}, runningOrders: running)]));
+        await _run(tester, Motion.pop ~/ 3);
+        final size = _movement(tester, Pop).getMaxScaleOnAxis();
+        await _run(tester, Motion.pop);
+        return size;
+      }
+
+      await tester.pumpWidget(_column([AppNavigationBar(tab: AppTab.home, onTab: (_) {}, runningOrders: null)]));
+      expect(await size(2), 1, reason: 'it was so when the app started');
+      expect(await size(1), 1);
+      expect(await size(0), 1);
+      expect(_spoken(tester), isNot(contains(contains('running'))));
+      expect(await size(1), greaterThan(1.15));
     });
   });
 

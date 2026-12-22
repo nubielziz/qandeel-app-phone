@@ -174,16 +174,17 @@ class OrdersInstead extends StatelessWidget {
 /// The orders in two groups: those that are on their way and those that are over.
 ///
 /// An order that ends while it is on screen stays where it is until its ring has closed, and then slides in under "Finished".
-class OrderGroups extends StatefulWidget {
+/// One whose end was told already, on its own page, stands there at once.
+class OrderGroups extends ConsumerStatefulWidget {
   const OrderGroups(this.orders, {super.key});
 
   final List<OrderEntry> orders;
 
   @override
-  State<OrderGroups> createState() => _OrderGroupsState();
+  ConsumerState<OrderGroups> createState() => _OrderGroupsState();
 }
 
-class _OrderGroupsState extends State<OrderGroups> {
+class _OrderGroupsState extends ConsumerState<OrderGroups> {
   /// Orders that are over and whose ring still tells it.
   final _closing = <Object>{};
 
@@ -196,10 +197,12 @@ class _OrderGroupsState extends State<OrderGroups> {
   void didUpdateWidget(OrderGroups old) {
     super.didUpdateWidget(old);
     final before = {for (final order in old.orders) order.id: order.status};
-    for (final OrderEntry(:id, :status) in widget.orders) {
+    final told = ref.read(toldEndsProvider);
+    for (final OrderEntry(:id, :status, :endKey) in widget.orders) {
       if (status.isOpen) {
         _closing.remove(id);
-      } else if (before[id]?.isOpen ?? false) {
+        if (before[id]?.isOpen == false) told.forget(endKey);
+      } else if ((before[id]?.isOpen ?? false) && !told.has(endKey)) {
         _closing.add(id);
       }
     }
@@ -208,8 +211,10 @@ class _OrderGroupsState extends State<OrderGroups> {
     if (came.length < widget.orders.length) _slideIn(came);
   }
 
-  void _ended(Object id) {
+  void _ended(OrderEntry order) {
+    final id = order.id;
     if (!_closing.contains(id)) return;
+    ref.read(toldEndsProvider).add(order.endKey);
     setState(() => _closing.remove(id));
     _slideIn([id]);
   }
@@ -299,7 +304,7 @@ class _OrderGroupsState extends State<OrderGroups> {
                         decoration: BoxDecoration(
                           border: index == 0 ? null : Border(top: BorderSide(color: colors.stageLine)),
                         ),
-                        child: RunningOrderRow(order, onOver: () => _ended(order.id)),
+                        child: RunningOrderRow(order, onOver: () => _ended(order)),
                       ),
                     ),
                 ],
