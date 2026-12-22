@@ -4,7 +4,8 @@ import 'package:imei_hub/features/session/domain/profile_changes.dart';
 
 /// The stored session and the account behind it.
 abstract interface class SessionRepository {
-  /// The signed-in account, or null when there is no usable session. Throws a `Failure` when the API cannot be asked.
+  /// The signed-in account, or null when no session is stored. Throws a `Failure` when the API cannot be asked, and the refusal
+  /// that ends the session, which reaches the app like that of any other call.
   Future<AccountProfile?> currentAccount();
 
   /// Saves the changes and returns the account as it is now.

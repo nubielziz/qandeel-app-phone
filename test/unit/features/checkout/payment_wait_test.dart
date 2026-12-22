@@ -1,0 +1,198 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
+import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
+import 'package:imei_hub/features/checkout/application/countdown_controller.dart';
+import 'package:imei_hub/features/checkout/application/open_checkout_controller.dart';
+import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
+import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
+import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
+
+import '../../../support/fake_api.dart';
+import '../../../support/test_app.dart';
+import 'checkout_fixtures.dart';
+
+const _short = Duration(milliseconds: 10);
+
+Map<String, Object?> get _paid => checkoutJson({'status': 'paid', 'trackingToken': orderToken});
+
+/// A checkout that waits for its payment, in fake time.
+void _waiting(void Function(FakeAsync time, TestApp app) body, {Map<String, Object?>? answer}) {
+  fakeAsync((time) {
+    final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+    app.api.reply('GET', session, answer ?? checkoutJson());
+    app.watch(paymentWaitProvider(token));
+    time.elapse(_short);
+    body(time, app);
+  });
+}
+
+extension on TestApp {
+  PaymentWaitState get waiting => container.read(paymentWaitProvider(token));
+  List<SentRequest> get asked => api.sent('GET', session);
+  void appIs({required bool active}) => container.read(appActiveProvider.notifier).report(active: active);
+}
+
+void main() {
+  test('asks at once and then every 3 seconds, until the payment has its order', () {
+    _waiting((time, app) {
+      app.container
+          .read(unfinishedCheckoutStoreProvider)
+          .keep(const UnfinishedCheckout(token: token, slug: slug, quantity: 1, ownerId: null))
+          .ignore();
+      expect(app.asked, hasLength(1));
+      time.elapse(const Duration(seconds: 3));
+      expect(app.asked, hasLength(2));
+      app.api.reply('GET', session, checkoutJson({'status': 'paid'}));
+      time.elapse(const Duration(seconds: 3));
+      expect(app.waiting, isA<WaitingForPayment>());
+      // The record stays until the order is there.
+      UnfinishedCheckout? record;
+      app.container.read(unfinishedCheckoutStoreProvider).read().then((value) => record = value);
+      time.elapse(_short);
+      expect(record, isNotNull);
+      app.api.reply('GET', session, _paid);
+      time.elapse(const Duration(seconds: 3));
+      expect((app.waiting as PaymentReceived).checkout.trackingToken, orderToken);
+      time.elapse(const Duration(seconds: 30));
+      expect(app.asked, hasLength(4));
+    });
+  });
+
+  test('a guest keeps the order, the record goes and the open checkout is read again', () {
+    _waiting((time, app) {
+      app.container
+          .read(unfinishedCheckoutStoreProvider)
+          .keep(const UnfinishedCheckout(token: token, slug: slug, quantity: 1, ownerId: null))
+          .ignore();
+      app.watch(openCheckoutProvider(token));
+      time.elapse(_short);
+      app.api.reply('GET', session, _paid);
+      time.elapse(const Duration(seconds: 3));
+      time.elapse(_short);
+      List<String>? orders;
+      app.container.read(guestOrdersProvider).all().then((all) => orders = [for (final order in all) order.token]);
+      UnfinishedCheckout? record;
+      app.container.read(unfinishedCheckoutStoreProvider).read().then((value) => record = value);
+      time.elapse(_short);
+      expect(orders, [orderToken]);
+      expect(record, isNull);
+      expect(app.container.read(openCheckoutProvider(token)), isA<CheckoutPaid>());
+    });
+  });
+
+  test('waits longer after a 429 and after a failure, and goes on', () {
+    _waiting((time, app) {
+      app.api.problem('GET', session, 429, 'RATE_LIMITED', headers: {'retry-after': '20'});
+      time.elapse(const Duration(seconds: 3));
+      expect((app.waiting as WaitingForPayment).note, startsWith('Many checks in a short time.'));
+      final limited = app.asked.length;
+      time.elapse(const Duration(seconds: 19));
+      expect(app.asked, hasLength(limited));
+      app.api.problem('GET', session, 500, 'INTERNAL_ERROR');
+      time.elapse(const Duration(seconds: 1));
+      expect(app.asked, hasLength(limited + 1));
+      time.elapse(const Duration(seconds: 4));
+      expect(app.asked, hasLength(limited + 1));
+      app.api.reply('GET', session, checkoutJson());
+      time.elapse(const Duration(seconds: 1));
+      expect(app.asked, hasLength(limited + 2));
+      expect((app.waiting as WaitingForPayment).note, isNull);
+    });
+  });
+
+  test('a checkout that does not exist ends the wait', () {
+    fakeAsync((time) {
+      final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+      app.api.problem('GET', session, 404, 'NOT_FOUND');
+      app.watch(paymentWaitProvider(token));
+      time.elapse(const Duration(seconds: 30));
+      expect(app.waiting, isA<WaitNotFound>());
+      expect(app.asked, hasLength(1));
+    });
+  });
+
+  test('gives up after 2 minutes until "check again"', () {
+    _waiting((time, app) {
+      time.elapse(const Duration(minutes: 2));
+      expect((app.waiting as WaitTimedOut).reference, token.substring(0, 8));
+      final asked = app.asked.length;
+      expect(asked, 41);
+      time.elapse(const Duration(minutes: 1));
+      expect(app.asked, hasLength(asked));
+      app.container.read(paymentWaitProvider(token).notifier).checkAgain();
+      time.elapse(const Duration(seconds: 3));
+      expect(app.asked, hasLength(asked + 2));
+      expect(app.waiting, isA<WaitingForPayment>());
+    });
+  });
+
+  test('does not ask while the app is away and asks at once when it is back, with 2 minutes again', () {
+    _waiting((time, app) {
+      app.appIs(active: false);
+      time.elapse(const Duration(minutes: 5));
+      expect(app.asked, hasLength(1));
+      expect(app.waiting, isA<WaitingForPayment>());
+      app.appIs(active: true);
+      time.elapse(_short);
+      expect(app.asked, hasLength(2));
+      time.elapse(const Duration(minutes: 1));
+      expect(app.waiting, isA<WaitingForPayment>());
+    });
+  });
+
+  test('reads once at a time, also when the app comes back during a slow read', () {
+    fakeAsync((time) {
+      final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+      final slow = Completer<FakeReply>();
+      app.api
+        ..on('GET', session, (_) => slow.future)
+        ..reply('GET', session, checkoutJson());
+      app.watch(paymentWaitProvider(token));
+      time.elapse(const Duration(seconds: 10));
+      app.appIs(active: false);
+      app.appIs(active: true);
+      time.elapse(const Duration(seconds: 10));
+      expect(app.asked, hasLength(1));
+      slow.complete(FakeReply(200, checkoutJson()));
+      time.elapse(const Duration(seconds: 4));
+      expect(app.asked, hasLength(2));
+    });
+  });
+
+  test('another account starts the wait over, without what the last one saw', () {
+    fakeAsync((time) {
+      final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+      app.api.reply('GET', session, _paid);
+      signInRetail(app).ignore();
+      time.elapse(_short);
+      app.watch(paymentWaitProvider(token));
+      time.elapse(_short);
+      expect(app.waiting, isA<PaymentReceived>());
+      app.api
+        ..reply('POST', '/client/auth/logout', null, status: 204)
+        ..on('GET', session, (_) => Completer<FakeReply>().future);
+      app.container.read(sessionControllerProvider.notifier).signOut().ignore();
+      time.elapse(_short);
+      expect(app.waiting, isA<WaitingForPayment>());
+    });
+  });
+
+  test('the countdown ticks down to zero with the clock', () {
+    fakeAsync((time) {
+      final app = TestApp(clock: time.getClock(beforeExpiry).now);
+      final end = beforeExpiry.add(const Duration(seconds: 2));
+      app.watch(countdownProvider(end));
+      expect(app.container.read(countdownProvider(end)), 2);
+      time.elapse(const Duration(seconds: 1));
+      expect(app.container.read(countdownProvider(end)), 1);
+      time.elapse(const Duration(seconds: 5));
+      expect(app.container.read(countdownProvider(end)), 0);
+      expect(time.periodicTimerCount, 0);
+    });
+  });
+}

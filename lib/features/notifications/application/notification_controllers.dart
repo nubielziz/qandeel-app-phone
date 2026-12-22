@@ -14,6 +14,7 @@ import 'package:imei_hub/features/notifications/domain/notification_event.dart';
 import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/notifications/domain/notification_list.dart';
 import 'package:imei_hub/features/notifications/domain/notifications_repository.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 final notificationsRepositoryProvider = Provider<NotificationsRepository>(
@@ -175,13 +176,7 @@ final class NotificationReader {
 final notificationReaderProvider = Provider<NotificationReader>(NotificationReader.new);
 
 /// "Mark all as read". The result is how many items were marked.
-final class MarkAllReadController extends ActionNotifier<int> {
-  @override
-  ActionState<int> build() {
-    ref.watch(accountScopeOrNullProvider);
-    return super.build();
-  }
-
+final class MarkAllReadController extends AccountActionNotifier<int> {
   /// Marks everything up to the newest item of [shown], so that what arrives meanwhile stays unread. Does nothing for an
   /// empty list.
   Future<void> markAll(List<NotificationItem> shown) async {

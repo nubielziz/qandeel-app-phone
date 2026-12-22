@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/features/notifications/application/notification_feed.dart';
 import 'package:imei_hub/features/notifications/domain/notification_event.dart';
 import 'package:imei_hub/features/notifications/domain/notification_item.dart';
@@ -12,7 +13,7 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 ///
 /// A live item toasts at once and opens a window of three seconds. What arrives within it is held and shown at its end, as
 /// the item itself or as one "how many", which opens the next window.
-final class NotificationToastController extends Notifier<NotificationToast?> {
+final class NotificationToastController extends Notifier<NotificationToast?> with BuildLife<NotificationToast?> {
   static const _window = Duration(seconds: 3);
 
   Timer? _timer;
@@ -56,7 +57,8 @@ final class NotificationToastController extends Notifier<NotificationToast?> {
   }
 
   void _onEvent(NotificationEvent event) {
-    if (event is! NotificationArrived || !event.isLive || _screenOpen || !ref.read(appActiveProvider)) return;
+    if (event is! NotificationArrived || !event.isLive || isOver(ref)) return;
+    if (_screenOpen || !ref.read(appActiveProvider)) return;
     if (_timer == null) {
       _show(_toastOf(event.item));
     } else {
@@ -67,7 +69,10 @@ final class NotificationToastController extends Notifier<NotificationToast?> {
 
   void _show(NotificationToast toast) {
     state = toast;
-    _timer = Timer(_window, _endWindow);
+    final ref = this.ref;
+    _timer = Timer(_window, () {
+      if (!isOver(ref)) _endWindow();
+    });
   }
 
   void _endWindow() {

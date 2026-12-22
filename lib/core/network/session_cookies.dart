@@ -1,4 +1,5 @@
 import 'package:cookie_jar/cookie_jar.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
 
@@ -7,7 +8,7 @@ import 'package:imei_hub/core/storage/secure_store.dart';
 /// The API's session is an HttpOnly cookie. Next to it lives a readable CSRF cookie whose name tells the account's family.
 final class SessionCookies {
   SessionCookies({required SecureStore store, required this.apiBase})
-    : jar = PersistCookieJar(storage: _SecureCookieStorage(store));
+    : jar = _SessionJar(storage: _SecureCookieStorage(store));
 
   static const _csrfClient = 'csrf_token_client';
   static const _csrfStore = 'csrf_token_store';
@@ -60,6 +61,25 @@ final class SessionCookies {
   }
 }
 
+/// A jar for which a damaged record is no record.
+final class _SessionJar extends PersistCookieJar {
+  _SessionJar({super.storage});
+
+  @override
+  Future<List<Cookie>> loadForRequest(Uri uri) async {
+    try {
+      return await super.loadForRequest(uri);
+    } on StorageFailure {
+      rethrow;
+    } catch (_) {
+      // Whatever went wrong inside the record: the package has deleted it by now.
+      return super.loadForRequest(uri);
+    }
+  }
+}
+
+/// The records of the jar in the secure store. A change the store refuses only costs the next start of the app: until then the
+/// jar has its cookies in memory, so no answer of the API is lost for it.
 final class _SecureCookieStorage implements Storage {
   const _SecureCookieStorage(this._store);
 
@@ -73,15 +93,23 @@ final class _SecureCookieStorage implements Storage {
   Future<String?> read(String key) => _store.read('$_prefix$key');
 
   @override
-  Future<void> write(String key, String value) => _store.write('$_prefix$key', value);
+  Future<void> write(String key, String value) => _tried(_store.write('$_prefix$key', value));
 
   @override
-  Future<void> delete(String key) => _store.delete('$_prefix$key');
+  Future<void> delete(String key) => _tried(_store.delete('$_prefix$key'));
 
   @override
   Future<void> deleteAll(List<String> keys) async {
     for (final key in keys) {
       await delete(key);
+    }
+  }
+
+  Future<void> _tried(Future<void> change) async {
+    try {
+      await change;
+    } on StorageFailure {
+      // See above.
     }
   }
 }

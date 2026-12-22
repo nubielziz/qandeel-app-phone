@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/antibot/turnstile_providers.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/environment.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/storage/json_store.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
@@ -54,6 +55,12 @@ Future<ProviderContainer> bootstrap({AppEnvironment? environment}) async {
 Future<void> forgetSecretsOfAnOldInstall(SecureStore store, Directory support) async {
   final marker = File('${support.path}/installed');
   if (marker.existsSync()) return;
-  await store.clear();
-  await marker.create(recursive: true);
+  try {
+    await store.clear();
+    await marker.create(recursive: true);
+  } on StorageFailure {
+    // Without the marker the next start tries again; this one goes on.
+  } on FileSystemException {
+    // The same for a full disk.
+  }
 }

@@ -27,8 +27,12 @@ final class FakeHumanCheck implements HumanCheck {
   /// Thrown instead of giving a token.
   Exception? failure;
 
+  /// Waited for before a token is given.
+  Future<void>? gate;
+
   @override
   Future<String> token() async {
+    if (gate case final gate?) await gate;
     if (failure case final failure?) throw failure;
     return 'token-${++asked}';
   }

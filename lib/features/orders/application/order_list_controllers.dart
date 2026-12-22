@@ -13,6 +13,7 @@ import 'package:imei_hub/features/orders/domain/order_dashboard.dart';
 import 'package:imei_hub/features/orders/domain/order_filters.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/retail_order.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 /// Which orders the merchant list shows. Another account starts with all of them.
@@ -51,13 +52,7 @@ final merchantOrdersProvider =
     );
 
 /// The CSV file of the orders the merchant list shows.
-final class OrderExportController extends ActionNotifier<DownloadedFile> {
-  @override
-  ActionState<DownloadedFile> build() {
-    ref.watch(accountScopeOrNullProvider);
-    return const ActionIdle();
-  }
-
+final class OrderExportController extends AccountActionNotifier<DownloadedFile> {
   Future<DownloadedFile?> export() => perform(() {
     ref.requireFamily(AccountFamily.client);
     return ref.read(ordersRepositoryProvider).export(ref.read(merchantOrderFilterProvider));

@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/core/state/refreshable_notifier.dart';
+import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:meta/meta.dart';
 
 /// How often an open order is read again.
@@ -13,7 +16,7 @@ const _afterDeadline = Duration(seconds: 2);
 
 /// An order on screen that reads itself again while it can still change by itself. These reads keep what is shown, also
 /// when they fail.
-abstract class OpenOrderNotifier<T> extends RefreshableNotifier<T> {
+abstract class OpenOrderNotifier<T> extends RefreshableNotifier<T> with BuildLife<AsyncValue<T>> {
   final _holds = <Object>{};
 
   /// Keeps the timed reads off until the returned function is called, for as long as a dialog is open. Holds add up,
@@ -28,8 +31,13 @@ abstract class OpenOrderNotifier<T> extends RefreshableNotifier<T> {
   @protected
   Read<T> orderSource();
 
+  /// The timed reads end with the status that closes the order.
   @protected
-  bool isOpen(T order);
+  OrderStatus? statusOf(T order);
+
+  /// One of the reads that this order starts by itself found another status.
+  @protected
+  void movedOn() {}
 
   /// Until when the order can be cancelled, when that ends by itself.
   @protected
@@ -44,12 +52,24 @@ abstract class OpenOrderNotifier<T> extends RefreshableNotifier<T> {
     final read = orderSource();
     final ref = this.ref;
 
+    OrderStatus? status() => switch (state.value) {
+      final order? => statusOf(order),
+      _ => null,
+    };
+
+    Future<void> readByItself() async {
+      final before = status();
+      await refresh();
+      if (isOver(ref)) return;
+      if (status() case final now? when before != null && now != before) movedOn();
+    }
+
     void readUnlessHeld() {
-      if (ref.read(appActiveProvider) && !isBusy && _holds.isEmpty) unawaited(refresh());
+      if (ref.read(appActiveProvider) && !isBusy && _holds.isEmpty) unawaited(readByItself());
     }
 
     final period = Timer.periodic(_period, (_) {
-      if (state.value case final order? when isOpen(order)) readUnlessHeld();
+      if (status()?.isOpen ?? false) readUnlessHeld();
     });
 
     DateTime? deadline;
@@ -66,7 +86,7 @@ abstract class OpenOrderNotifier<T> extends RefreshableNotifier<T> {
     });
 
     ref.listen(appActiveProvider, (_, active) {
-      if (active) unawaited(refresh());
+      if (active) unawaited(readByItself());
     });
     ref.onDispose(() {
       period.cancel();

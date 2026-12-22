@@ -45,6 +45,34 @@ void main() {
     expect(state(), isA<SignedIn>());
   });
 
+  test('an account that cannot be read is no sign-out, and is asked for again', () async {
+    final account = contractRoute('GET', '/store/v1/me').example! as Map<String, dynamic>;
+    await app.storeSession(AccountFamily.store);
+    app.api
+      ..reply('GET', '/store/v1/me', {...account, 'createdAt': 'yesterday'})
+      ..reply('GET', '/store/v1/me', account);
+    await controller().restore();
+    expect(state(), isA<SessionUnreachable>().having((s) => s.failure, 'failure', isA<InvalidResponseFailure>()));
+    await controller().restore();
+    expect(state(), isA<SignedIn>());
+  });
+
+  test('a locked device is no sign-out: the stored session is there once it is unlocked', () async {
+    final before = TestApp();
+    await before.storeSession(AccountFamily.store);
+    app.secureStore
+      ..values.addAll(before.secureStore.values)
+      ..isLocked = true;
+    app.api.example('GET', '/store/v1/me');
+    await controller().restore();
+    expect(state(), isA<SessionUnreachable>().having((s) => s.failure, 'failure', isA<StorageFailure>()));
+    expect(app.api.requests, isEmpty);
+
+    app.secureStore.isLocked = false;
+    await controller().restore();
+    expect(state(), isA<SignedIn>());
+  });
+
   test('forgets a cookie the API no longer accepts, but keeps the link cookie', () async {
     await app.storeSession(AccountFamily.store);
     final cookies = app.container.read(sessionCookiesProvider);
@@ -55,6 +83,18 @@ void main() {
     expect(await cookies.csrfToken(), isNull);
     final left = await cookies.jar.loadForRequest(cookies.apiBase);
     expect(left.map((c) => c.name), ['__Host-gsm_store_link']);
+  });
+
+  test('says why a stored session is over', () async {
+    for (final (status, code) in [(401, 'UNAUTHORIZED'), (403, 'ACCOUNT_SUSPENDED')]) {
+      app = TestApp();
+      await app.storeSession(AccountFamily.store);
+      app.api.problem('GET', '/store/v1/me', status, code);
+      await expectLater(controller().opened(), throwsA(isA<ApiFailure>().having((f) => f.code, 'code', code)));
+      expect(state(), isA<SignedOut>().having((s) => s.endedBy?.code, 'endedBy', code));
+      await pumpEventQueue();
+      expect(await app.container.read(sessionCookiesProvider).csrfToken(), isNull);
+    }
   });
 
   test('a refused read of the session before keeps the cookies of the new sign-in', () async {
@@ -87,6 +127,38 @@ void main() {
     await controller().signOut();
     expect(state(), isA<SignedOut>().having((s) => s.endedBy, 'endedBy', isNull));
     expect(await app.container.read(sessionCookiesProvider).family(), isNull);
+  });
+
+  test('a read that the sign-out overtakes on the server is not told as the end of the session', () async {
+    await app.signIn(AccountFamily.store);
+    final leaving = Completer<FakeReply>();
+    app.api
+      ..on('POST', '/client/auth/logout', (_) => leaving.future)
+      ..problem('GET', '/store/v1/me', 401, 'UNAUTHORIZED');
+    final states = <SessionState>[];
+    app.container.listen(sessionControllerProvider, (_, state) => states.add(state));
+
+    final signingOut = controller().signOut();
+    await controller().reloadAccount();
+    expect(states, isEmpty);
+    leaving.complete(FakeReply(204, null));
+    await signingOut;
+    expect(states.single, isA<SignedOut>().having((s) => s.endedBy, 'endedBy', isNull));
+
+    // The next session can be ended again.
+    await app.signIn(AccountFamily.store);
+    app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+    expect(state(), isA<SignedOut>().having((s) => s.endedBy?.code, 'endedBy', 'UNAUTHORIZED'));
+  });
+
+  test('signs out also on a device that refuses its secure store', () async {
+    await app.signIn(AccountFamily.store);
+    app.api.on('POST', '/client/auth/logout', (_) => FakeReply(204, null));
+    app.secureStore.isLocked = true;
+    await controller().signOut();
+    expect(state(), isA<SignedOut>());
+    expect(app.api.sent('POST', '/client/auth/logout'), hasLength(1));
+    expect(await app.container.read(sessionCookiesProvider).csrfToken(), isNull);
   });
 
   group('a profile change', () {

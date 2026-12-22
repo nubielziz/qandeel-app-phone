@@ -32,22 +32,19 @@ final class ApiSupportRepository implements SupportRepository {
     required int limit,
     Set<TicketStatus> statuses = const {},
     RequestCancellation? cancellation,
-  }) async {
-    final page = await _api.list(
-      _listPath(family),
-      decodeItem: object(TicketRowDto.fromJson),
-      query: listQuery(
-        start: start,
-        limit: limit,
-        sort: const [('updatedAt', SortOrder.desc)],
-        filters: {
-          'status': [for (final status in statuses) status.wire],
-        },
-      ),
-      cancellation: cancellation,
-    );
-    return page.map((row) => row.toDomain());
-  }
+  }) => _api.list(
+    _listPath(family),
+    decodeItem: (json) => object(TicketRowDto.fromJson)(json).toDomain(),
+    query: listQuery(
+      start: start,
+      limit: limit,
+      sort: const [('updatedAt', SortOrder.desc)],
+      filters: {
+        'status': [for (final status in statuses) status.wire],
+      },
+    ),
+    cancellation: cancellation,
+  );
 
   @override
   Future<CreatedTicket> open(AccountFamily family, AccountTicketForm form, {required List<int> fileIds}) => _api.write(

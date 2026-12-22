@@ -3,7 +3,6 @@ import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/session/account_scope.dart';
-import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/account/data/api_account_repository.dart';
 import 'package:imei_hub/features/account/domain/account_repository.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
@@ -29,12 +28,3 @@ final accountReloadProvider = Provider<Future<void> Function(AccountScope)>(
     await ref.read(sessionControllerProvider.notifier).reloadAccount();
   },
 );
-
-/// An action of the signed-in account: its result is forgotten, and a late answer dropped, when the account changes.
-abstract class AccountActionNotifier<T> extends ActionNotifier<T> {
-  @override
-  ActionState<T> build() {
-    ref.watch(accountScopeOrNullProvider);
-    return super.build();
-  }
-}

@@ -23,6 +23,9 @@ final class SessionController extends Notifier<SessionState> {
   int _epoch = 0;
   Future<void>? _restoring;
 
+  /// While the person's own sign-out is on its way, a refusal of the ended session is no news.
+  bool _signingOut = false;
+
   /// The last profile change that was asked for.
   Future<void> _lastUpdate = Future.value();
 
@@ -51,7 +54,7 @@ final class SessionController extends Notifier<SessionState> {
     final account = await _load();
     if (account != null) return account;
     throw switch (state) {
-      SessionUnreachable(:final failure) => failure,
+      SessionUnreachable(:final failure) || SignedOut(endedBy: final failure?) => failure,
       _ => const ApiFailure(status: 401, code: ApiCodes.unauthorized),
     };
   }
@@ -94,10 +97,15 @@ final class SessionController extends Notifier<SessionState> {
 
   Future<void> signOut() async {
     _epoch++;
-    await _repository.signOut();
-    // Also outdates a read that started while the server was being told.
-    _epoch++;
-    if (ref.mounted) state = const SignedOut();
+    _signingOut = true;
+    try {
+      await _repository.signOut();
+    } finally {
+      _signingOut = false;
+      // Also outdates a read that started while the server was being told.
+      _epoch++;
+      if (ref.mounted) state = const SignedOut();
+    }
   }
 
   AccountProfile? get _account => switch (state) {
@@ -119,6 +127,7 @@ final class SessionController extends Notifier<SessionState> {
   }
 
   void _ended(Failure reason) {
+    if (_signingOut) return;
     _epoch++;
     state = SignedOut(endedBy: reason);
     unawaited(_repository.forget());

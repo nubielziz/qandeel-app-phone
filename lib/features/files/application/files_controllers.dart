@@ -10,6 +10,7 @@ import 'package:imei_hub/features/files/data/api_files_repository.dart';
 import 'package:imei_hub/features/files/domain/file_rules.dart';
 import 'package:imei_hub/features/files/domain/files_repository.dart';
 import 'package:imei_hub/features/files/domain/stored_file.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:meta/meta.dart';
 
@@ -118,7 +119,7 @@ final fileUploadProvider = NotifierProvider.autoDispose.family<FileUploadControl
 );
 
 /// The download of one stored file of a merchant account.
-final class FileDownloadController extends ActionNotifier<DownloadedFile> {
+final class FileDownloadController extends AccountActionNotifier<DownloadedFile> {
   FileDownloadController(this.id);
 
   final int id;
@@ -128,7 +129,6 @@ final class FileDownloadController extends ActionNotifier<DownloadedFile> {
 
   @override
   ActionState<DownloadedFile> build() {
-    ref.watch(accountScopeOrNullProvider);
     final cancellation = _cancellation = RequestCancellation();
     ref.onDispose(cancellation.cancel);
     return super.build();

@@ -37,7 +37,7 @@ described here when it is merged (`PROGRESS.md` says which are). The doc comment
 | `SignedOut(endedBy)` | the public shop; with `endedBy`, say once why the session ended |
 | `SignInPending(newPassword)` / `(code)` | the forced new password / the two-step code; the API gives ten minutes |
 | `SignedIn(account)` | everything; `account.family` picks retail or merchant screens |
-| `SessionUnreachable(failure)` | "cannot reach the shop" with `restore()` as "try again"; nothing is lost |
+| `SessionUnreachable(failure)` | `failureText(failure)` (the shop cannot be reached, or the device is locked and keeps its secure store closed) with `restore()` as "try again"; nothing is lost |
 
 What an account may see comes from its getters: `canUseInvoices`, `canSeeApiKeys`, `canSetNotificationPreferences`, `canUseTwoFactor`, `canRequestErasure`, `isEmailVerified`. `signOut()` ends the session.
 
@@ -168,17 +168,47 @@ Every amount here is in US dollars. The website may add an estimate in the shop'
 
 The providers of one family answer the other with `RANK_NOT_ALLOWED` and send nothing: choose the screen by `accountProvider`.
 
+## Checkout
+
+Customers buy here; visitors too, but only when the build (`GUEST_CHECKOUT`) and the shop both allow it. A merchant never does: every step leads to its own order form. The app watches `unfinishedCheckoutProvider` from its start, so that a record never waits for another account.
+
+| Need | Take | Notes |
+|---|---|---|
+| The form of a service | `checkoutFormProvider((slug: …, quantity: …))` | `quantity` null = the service's own; states below |
+| The checkout that is open | `openCheckoutProvider(token)` | also for `AppDestination.checkoutSession` and `checkoutResume`; states below |
+| The wait for the payment | `paymentWaitProvider(token)` | also for `checkoutReturn`. It asks every 3 s while the app is in front, for two minutes: `WaitingForPayment(note)`, `PaymentReceived(checkout)` = open the order by its `trackingToken`, `WaitTimedOut(reference)` with `checkAgain()`, `WaitNotFound` |
+| Time left of the price | `countdownProvider(checkout.expiresAt)` | seconds; `clockText` writes them |
+| "Continue your checkout" | `unfinishedCheckoutProvider` | null = none; else open its `token` |
+
+**The form** is `FormSignIn`, `FormMerchant(serviceId)` (open `orderFormProvider(serviceId)`), `FormClosed(gone)`, `FormClosed(file)` (lead to support: the team handles these), `FormUnavailable(failure)` with `retry()`, `FormReady`, or `FormOpened(token)`: go on with the token. `FormReady` has
+- the boxes: the email (`emailLocked` for an account), the country when `asksCountry` (from `offeredCountriesProvider`), a region when `regions` is not empty, `service.fields`, the quantity when `asksQuantity`. Set them with `setEmail`, `setCountry`, `setRegion`, `setInput(key, text)`, `setQuantity`; `submit()` opens the checkout.
+  Sentences stand in `errors` under `email`, `country`, `region`, `quantity` and `inputs.<key>`;
+- `estimatedNet`, `estimatedTax`, `estimatedTotal`: estimates, with tax once `isTaxKnown`. `pricing` = a new price is on its way. `quantityChanged` = say that the service sells other quantities now;
+- `problem`: a message for the whole form, with a `reference` for support and a `wayOut` (`signIn`, `support`, `reopen`, `addFunds`).
+
+**The open checkout**:
+- `CheckoutLoading`, `CheckoutLoadFailed(failure)` with `retry()`, `CheckoutNotFound`, `CheckoutForMerchant(checkout)` (open `orderFormProvider(checkout.service.id)`).
+- `CheckoutOpen`: the amounts are `checkout.display`; the balance pays `checkout.usd`. One box for each of `checkout.consent.requiredPurposes`, ticked by `accepted`, set with `accept(purpose, …)`; `unticked` are the forgotten ones; `marketing` is optional. The ways to pay are `balance` (with its `note(checkout.currency)`)
+  and `checkout.paymentMethods`; `choice` null = there is none. `choose(…)`, then `pay()`.
+- `payment`: `PaymentSending` = busy. `PaymentPage(opened: …)` = the payment page is open in a browser tab: show the wait, and offer the page again with `openPaymentPage()`, which never starts a second payment.
+- `problem` as in the form. `reopen` opens the form with `restart`.
+- `CheckoutPaid`: without a `trackingToken` the order is being made, so show the wait.
+- `CheckoutAwaitingPayment`: the price lock ended after a payment page was handed out. Show the wait, and offer `restart` only after `WaitTimedOut`: earlier it invites a second payment.
+- `CheckoutExpired`: offer `restart`; null = the service is not on sale, lead to the catalog.
+
 ## Orders
 
 **Merchants** order from their price list. The amounts are in US dollars.
 
 | Need | Take | Notes |
 |---|---|---|
-| Dashboard | `orderDashboardProvider` | follows live events |
+| Dashboard | `orderDashboardProvider` | see "Fresh values" below |
 | List, filter, CSV | `merchantOrdersProvider` (`PagedState`), `merchantOrderFilterProvider.notifier.apply(MerchantOrderFilter(…))`, `orderExportProvider.notifier.export()` | days are `YYYY-MM-DD`. The file has the same filters as the list; `EXPORT_TOO_LARGE` has its sentence |
 | One order | `merchantOrderProvider(id)`: `order`, `answers`, `events` | It is read every 30 s while it is open and on live events. While a dialog is up, call `hold()` of its notifier and the function it returns when the dialog closes, so nothing moves under the person. `OrderResult.codes` = a list of codes to copy, else plain text |
 | Cancel, ask for verification | `orderActionProvider(id).notifier.cancel() / verify()` | show the buttons by `order.canCancel` and `order.canVerify`; ask first. `orderActionNotes(order)` gives the sentence under each |
 | The order form | `orderFormProvider(serviceId)` | see below |
+
+**Fresh values.** The API tells a merchant nothing live about the result of an order. The list, the dashboard and the wallet are read again when the app comes back to the front, after every action, and when an open order is read with another status. Give the list and the dashboard a pull to refresh (`refresh()`).
 
 The order form is `OrderFormLoading`, `OrderFormUnavailable` (not for sale to this account), `OrderFormFailed(failure)` or `OrderFormOpen`. Two steps, `step`: the details, then the review.
 - `setQuantity`, `setField`, `setFile` while typing; `proceed()` checks and returns the first box with a message, to focus it; `editDetails()` goes back; `place()` orders.

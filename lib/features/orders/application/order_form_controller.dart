@@ -5,6 +5,7 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/idempotency/idempotency_keys.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/merchant_service.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
@@ -20,7 +21,7 @@ import 'package:imei_hub/features/wallet/domain/wallet.dart';
 
 /// Ordering one service as a merchant: the details, the review and the send. What was entered stays while the step
 /// changes and while the service is read again.
-final class OrderFormController extends Notifier<OrderFormState> {
+final class OrderFormController extends Notifier<OrderFormState> with BuildLife<OrderFormState> {
   OrderFormController(this.serviceId);
 
   final int serviceId;
@@ -112,11 +113,11 @@ final class OrderFormController extends Notifier<OrderFormState> {
     try {
       final order = await keys.guard(body, (key) => _send(ref, repository, body, key));
       bus.add(ordersChanged);
-      if (ref.mounted) {
+      if (!isOver(ref)) {
         _update((open) => open.copyWith(isSending: false, isWaiting: false, placedOrderId: order.id));
       }
     } on Failure catch (failure) {
-      if (!ref.mounted || failure is CancelledFailure) return;
+      if (isOver(ref) || failure is CancelledFailure) return;
       await _refused(failure);
     }
   }
@@ -127,11 +128,11 @@ final class OrderFormController extends Notifier<OrderFormState> {
       try {
         return await repository.place(body, idempotencyKey: key);
       } on ApiFailure catch (failure) {
-        if (failure.code != ApiCodes.idempotencyInProgress || retry >= maxInProgressRetries || !ref.mounted) rethrow;
+        if (failure.code != ApiCodes.idempotencyInProgress || retry >= maxInProgressRetries || isOver(ref)) rethrow;
         _update((open) => open.copyWith(isWaiting: true));
         await Future<void>.delayed(inProgressWait(failure.retryAfter));
         // The form was closed, or another account signed in.
-        if (!ref.mounted) throw const CancelledFailure();
+        if (isOver(ref)) throw const CancelledFailure();
       }
     }
   }
@@ -180,7 +181,7 @@ final class OrderFormController extends Notifier<OrderFormState> {
     final reading = _reading = RequestCancellation();
     try {
       final detail = await ref.read(catalogRepositoryProvider).merchantService(serviceId, cancellation: reading);
-      if (!ref.mounted || reading.isCancelled) return null;
+      if (isOver(ref) || reading.isCancelled) return null;
       _isOutdated = false;
       state = switch (state) {
         final OrderFormOpen open => _reread(open, detail),
@@ -188,7 +189,7 @@ final class OrderFormController extends Notifier<OrderFormState> {
       };
       return null;
     } on Failure catch (failure) {
-      if (!ref.mounted || reading.isCancelled) return null;
+      if (isOver(ref) || reading.isCancelled) return null;
       if (failure case ApiFailure(status: 404)) {
         state = const OrderFormUnavailable();
       } else if (state is OrderFormOpen) {

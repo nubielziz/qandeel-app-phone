@@ -10,7 +10,9 @@ import 'package:imei_hub/core/storage/access_tokens.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/open_order_notifier.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
+import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/tracked_order.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 /// The orders a guest opened on this device, newest first; none while someone is signed in.
@@ -58,23 +60,17 @@ final class TrackedOrderController extends OpenOrderNotifier<TrackedOrder?> {
   }
 
   @override
-  bool isOpen(TrackedOrder? order) => order?.status.isOpen ?? false;
+  OrderStatus? statusOf(TrackedOrder? order) => order?.status;
 }
 
 final trackedOrderProvider = NotifierProvider.autoDispose
     .family<TrackedOrderController, AsyncValue<TrackedOrder?>, String>(TrackedOrderController.new);
 
 /// The receipt of a tracked order. `NOT_FOUND` means the order has none, `UNAVAILABLE` to try again.
-final class ReceiptController extends ActionNotifier<DownloadedFile> {
+final class ReceiptController extends AccountActionNotifier<DownloadedFile> {
   ReceiptController(this.token);
 
   final String token;
-
-  @override
-  ActionState<DownloadedFile> build() {
-    ref.watch(accountScopeOrNullProvider);
-    return const ActionIdle();
-  }
 
   Future<DownloadedFile?> download() => perform(() => ref.read(ordersRepositoryProvider).receipt(token));
 }

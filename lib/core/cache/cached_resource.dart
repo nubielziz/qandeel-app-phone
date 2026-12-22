@@ -98,7 +98,8 @@ abstract class CachedNotifier<T> extends AsyncNotifier<T> {
       if (ref.mounted && identical(resource, _resource)) state = AsyncData(value);
       return null;
     } on Failure catch (failure, stack) {
-      if (ref.mounted && identical(resource, _resource) && !state.hasValue) state = AsyncError(failure, stack);
+      // The state first: reading it runs a `build` that waits, which may take another resource.
+      if (ref.mounted && !state.hasValue && identical(resource, _resource)) state = AsyncError(failure, stack);
       return failure;
     }
   }

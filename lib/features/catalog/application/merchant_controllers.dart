@@ -9,6 +9,7 @@ import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/merchant_price_query.dart';
 import 'package:imei_hub/features/catalog/domain/merchant_service.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 /// The services and prices of the merchant's own catalog, 50 a page.
@@ -39,13 +40,7 @@ final merchantPriceListProvider = NotifierProvider.autoDispose
     );
 
 /// Downloads the merchant's prices as a CSV file.
-final class PriceExportController extends ActionNotifier<DownloadedFile> {
-  @override
-  ActionState<DownloadedFile> build() {
-    ref.watch(accountScopeOrNullProvider);
-    return const ActionIdle();
-  }
-
+final class PriceExportController extends AccountActionNotifier<DownloadedFile> {
   /// The file holds the type and category the list shows; the route takes no search text and no order.
   Future<DownloadedFile?> export(MerchantPriceQuery query) => perform(() {
     ref.requireFamily(AccountFamily.client);

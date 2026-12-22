@@ -11,7 +11,4 @@ final class Page<T> {
   /// Where the next page starts, for a list whose pages can hold fewer rows than were asked for (the search). Null: right after
   /// [items]. [total] or more: this is the last page.
   final int? nextStart;
-
-  Page<R> map<R>(R Function(T item) convert) =>
-      Page(items: [for (final item in items) convert(item)], total: total, nextStart: nextStart);
 }

@@ -11,14 +11,6 @@ import 'package:imei_hub/features/session/domain/session_repository.dart';
 final class ApiSessionRepository implements SessionRepository {
   const ApiSessionRepository(this._api, this._cookies);
 
-  static const _signedOutCodes = {
-    ApiCodes.unauthorized,
-    ApiCodes.accountSuspended,
-    ApiCodes.ipNotAllowed,
-    // A cookie of the other family, left over from an older sign-in.
-    ApiCodes.rankNotAllowed,
-  };
-
   final ApiClient _api;
   final SessionCookies _cookies;
 
@@ -28,14 +20,10 @@ final class ApiSessionRepository implements SessionRepository {
     if (family == null) return null;
     final session = await _cookies.csrfToken();
     try {
-      final dto = await _api.get(
-        family == AccountFamily.client ? '/client/auth/me' : '/store/v1/me',
-        decode: object(AccountProfileDto.fromJson),
-        endsSession: false,
-      );
-      return dto.toDomain();
+      return await _api.get(family == AccountFamily.client ? '/client/auth/me' : '/store/v1/me', decode: _decode);
     } on ApiFailure catch (failure) {
-      if (!failure.isUnauthorized && !_signedOutCodes.contains(failure.code)) rethrow;
+      // Only a cookie of the other family, left over from an older sign-in, is nobody's session.
+      if (failure.code != ApiCodes.rankNotAllowed) rethrow;
       // An answer to an old read must not take the cookies of a sign-in that happened meanwhile.
       if (session == await _cookies.csrfToken()) await forget();
       return null;
@@ -43,24 +31,21 @@ final class ApiSessionRepository implements SessionRepository {
   }
 
   @override
-  Future<AccountProfile> updateProfile(AccountFamily family, ProfileChanges changes) async {
-    final dto = await _api.write(
-      WriteMethod.patch,
-      family.isMerchant ? '/client/profile' : '/store/v1/me',
-      decode: object(AccountProfileDto.fromJson),
-      body: {
-        'name': ?changes.name,
-        'phone': ?changes.phone,
-        'country': ?changes.country,
-        'currency': ?changes.currency,
-        'marketingOptIn': ?changes.marketingOptIn,
-        'company': ?changes.company,
-        'address': ?changes.address,
-        'taxId': ?changes.taxId,
-      },
-    );
-    return dto.toDomain();
-  }
+  Future<AccountProfile> updateProfile(AccountFamily family, ProfileChanges changes) => _api.write(
+    WriteMethod.patch,
+    family.isMerchant ? '/client/profile' : '/store/v1/me',
+    decode: _decode,
+    body: {
+      'name': ?changes.name,
+      'phone': ?changes.phone,
+      'country': ?changes.country,
+      'currency': ?changes.currency,
+      'marketingOptIn': ?changes.marketingOptIn,
+      'company': ?changes.company,
+      'address': ?changes.address,
+      'taxId': ?changes.taxId,
+    },
+  );
 
   @override
   Future<void> signOut() async {
@@ -75,4 +60,6 @@ final class ApiSessionRepository implements SessionRepository {
 
   @override
   Future<void> forget() => _cookies.clearSession();
+
+  static AccountProfile _decode(Object? json) => object(AccountProfileDto.fromJson)(json).toDomain();
 }

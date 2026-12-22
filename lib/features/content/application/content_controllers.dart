@@ -153,7 +153,9 @@ final class HelpCenterController extends AsyncNotifier<Help<HelpCenter>> {
   /// Reads the articles again, and the search when there is one, until the new rows are shown; what is on screen stays.
   /// Returns why it failed, or null.
   Future<Failure?> refresh() async {
-    if (!await ref.read(helpCenterOnProvider.future)) return null;
+    final on = await ref.read(helpCenterOnProvider.future);
+    // The screen can be closed while the settings are read.
+    if (!on || !ref.mounted) return null;
     final failure = await ref.read(_helpArticlesProvider.notifier).refresh();
     if (failure != null || !ref.mounted) return failure;
     try {
@@ -198,8 +200,12 @@ final class HelpArticleController extends AsyncNotifier<Help<HelpArticle?>> {
   }
 
   /// Reads the article again; what is on screen stays. Returns why it failed, or null.
-  Future<Failure?> refresh() async =>
-      await ref.read(helpCenterOnProvider.future) ? ref.read(_helpArticleCopyProvider(slug).notifier).refresh() : null;
+  Future<Failure?> refresh() async {
+    final on = await ref.read(helpCenterOnProvider.future);
+    // The screen can be closed while the settings are read.
+    if (!on || !ref.mounted) return null;
+    return ref.read(_helpArticleCopyProvider(slug).notifier).refresh();
+  }
 }
 
 final helpArticleProvider = AsyncNotifierProvider.autoDispose.family<HelpArticleController, Help<HelpArticle?>, String>(

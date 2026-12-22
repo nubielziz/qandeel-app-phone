@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/error/failure.dart';
@@ -55,6 +57,19 @@ void main() {
       app.watch(homeSectionsProvider);
       await pumpEventQueue();
       expect(app.container.read(homeSectionsProvider).requireValue, hasLength(rows.length));
+    });
+
+    test('are not asked for when the page was left while the shop settings loaded', () async {
+      app = TestApp();
+      final settings = Completer<FakeReply>();
+      app.api.on('GET', '/store/v1/config', (_) => settings.future);
+      final page = app.container.listen(homeSectionsProvider, (_, _) {});
+      await pumpEventQueue();
+      page.close();
+      await pumpEventQueue();
+      settings.complete(FakeReply(200, contractRoute('GET', '/store/v1/config').example));
+      await pumpEventQueue();
+      expect(app.api.requests.map((request) => request.path).toSet(), {'/store/v1/config'});
     });
 
     test('are read once the shop settings can be', () async {
