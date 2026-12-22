@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
@@ -18,6 +18,7 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/checkout/application/checkout_problem.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The service that is bought: its picture, its name and one line about it.
 class ServiceHead extends StatelessWidget {
@@ -29,15 +30,19 @@ class ServiceHead extends StatelessWidget {
   /// Empty shows nothing.
   final String note;
 
-  static const _picture = 52.0;
+  static const _size = 52.0;
+
+  /// In this frame a logo keeps a wider margin than the one of the plate.
+  static const _logoShare = 0.76;
 
   @override
   Widget build(BuildContext context) {
+    final image = art.picture(width: _size);
     final picture = Plate(
-      size: _picture,
+      size: _size,
       line: true,
       fills: art.fills,
-      child: art.picture(width: _picture),
+      child: art.fills ? image : FractionallySizedBox(widthFactor: _logoShare, heightFactor: _logoShare, child: image),
     );
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -61,32 +66,26 @@ class ServiceHead extends StatelessWidget {
   }
 }
 
-/// The shape of a card with a [ServiceHead].
+/// The shape of a [ServiceHead].
 class ServiceHeadBones extends StatelessWidget {
   const ServiceHeadBones({super.key});
 
   @override
-  Widget build(BuildContext context) => const Breathing(
-    label: 'Loading the service',
-    child: Surface(
-      padding: EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Bone(width: ServiceHead._picture, height: ServiceHead._picture, radius: 15),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Bone(height: 12),
-                SizedBox(height: 10),
-                FractionallySizedBox(widthFactor: 0.5, child: Bone(height: 10)),
-              ],
-            ),
-          ),
-        ],
+  Widget build(BuildContext context) => const Row(
+    children: [
+      Bone(width: ServiceHead._size, height: ServiceHead._size, radius: 15),
+      SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Bone(height: 12),
+            SizedBox(height: 10),
+            FractionallySizedBox(widthFactor: 0.5, child: Bone(height: 10)),
+          ],
+        ),
       ),
-    ),
+    ],
   );
 }
 
@@ -118,23 +117,23 @@ String deliverySentence(String time) => switch (time.trim()) {
 /// The bar with the main button of a step. Why the step was refused opens over the button, and scrolls by itself when its text is
 /// large, so that the button never leaves the screen.
 class CheckoutBar extends StatelessWidget {
-  const CheckoutBar({required this.button, required this.problem, required this.onReopen, super.key, this.note});
+  const CheckoutBar({required this.button, required this.problem, super.key, this.onReopen, this.note});
 
-  /// The most of the free screen a refusal takes.
+  /// The most of the screen a refusal takes. The keyboard takes from it first, so that the box that is typed in keeps its room.
   static const _share = 0.36;
 
   final Widget button;
   final CheckoutProblem? problem;
 
-  /// Starts a new checkout, for the refusals that ask for one.
-  final VoidCallback onReopen;
+  /// Starts a new checkout, for the refusals of an open one that ask for it.
+  final VoidCallback? onReopen;
 
   /// Small words under the button.
   final Widget? note;
 
   @override
   Widget build(BuildContext context) {
-    final screen = MediaQuery.sizeOf(context).height - MediaQuery.viewInsetsOf(context).bottom;
+    final room = MediaQuery.sizeOf(context).height * _share - MediaQuery.viewInsetsOf(context).bottom;
     final problem = this.problem;
     return BottomBar(
       child: Column(
@@ -142,7 +141,7 @@ class CheckoutBar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: screen * _share),
+            constraints: BoxConstraints(maxHeight: math.max(0, room)),
             child: SingleChildScrollView(
               child: Refusal(
                 problem?.message,
@@ -255,6 +254,7 @@ final class FormBoxes {
 
   /// Stands around one box. It takes no focus itself.
   Widget box(String name, Widget child) => Focus(
+    key: ValueKey(name),
     focusNode: _boxes.putIfAbsent(name, () => FocusNode(canRequestFocus: false, skipTraversal: true)),
     child: child,
   );
@@ -380,6 +380,10 @@ class CheckoutNotFoundMessage extends StatelessWidget {
     ],
   );
 }
+
+/// Opens the next page of the purchase in place of the page of [context].
+void replaceWith(BuildContext context, Widget page) =>
+    unawaited(Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => page)));
 
 /// Opens a merchant's order form in place of the page of [context].
 void toOrderForm(BuildContext context, int serviceId, {String? imei, int? quantity}) {

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
@@ -10,6 +8,7 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_state.dart';
+import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_controller.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
 import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
@@ -22,7 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// The second step of a customer's purchase: an open checkout is looked over, agreed to and paid.
 class CheckoutPage extends ConsumerStatefulWidget {
-  const CheckoutPage(this.token, {super.key, this.art, this.choosing = false});
+  const CheckoutPage(this.token, {super.key, this.art, this.returned = false});
 
   /// Opens the checkout without an account, so it is a password: never shown.
   final String token;
@@ -31,7 +30,7 @@ class CheckoutPage extends ConsumerStatefulWidget {
   final ServiceArt? art;
 
   /// Whether the buyer comes back from a payment page to choose another way to pay.
-  final bool choosing;
+  final bool returned;
 
   @override
   ConsumerState<CheckoutPage> createState() => _CheckoutPageState();
@@ -40,8 +39,11 @@ class CheckoutPage extends ConsumerStatefulWidget {
 class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
   final _payButton = PayButtonPlace();
 
-  /// A payment page was opened, and the buyer wants to see the ways to pay again.
-  late bool _choosing = widget.choosing;
+  /// A payment page was opened for this checkout, now or in an earlier run of the app: its money can still arrive.
+  late bool _started = widget.returned;
+
+  /// The buyer looks at where that payment stands, not at the ways to pay.
+  bool _status = false;
 
   /// Stays on screen while the page of the placed order comes over it.
   OpenCheckoutState _shown = const CheckoutLoading();
@@ -53,10 +55,17 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
   }
 
   void _follow(OpenCheckoutState? before, OpenCheckoutState next) {
-    if (next case CheckoutPaid(:final checkout)) _toOrder(checkout);
-    if (next case CheckoutOpen(payment: PaymentPage(), problem: null)) {
-      // A new payment page; what a refused try leaves behind is the page of an earlier one.
-      if (before case CheckoutOpen(payment: PaymentSending())) _choosing = false;
+    switch (next) {
+      case CheckoutPaid(:final checkout):
+        _toOrder(checkout);
+      case CheckoutOpen(payment: PaymentIdle()):
+        final kept = ref.read(unfinishedCheckoutProvider);
+        if (kept != null && kept.token == widget.token && kept.paymentStarted) _started = true;
+      case CheckoutOpen(payment: PaymentPage(), :final problem):
+        _started = true;
+        // What a refused try leaves behind is the page of an earlier one.
+        if (problem == null && before is CheckoutOpen && before.payment is PaymentSending) _status = true;
+      default:
     }
   }
 
@@ -65,36 +74,33 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
     if (order != null) leave(() => Go.of(context).placed(order, from: _payButton.take()));
   }
 
-  void _replaceWith(Widget page) =>
-      unawaited(Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => page)));
-
   /// Starts the same purchase again. Without its service the way back is the catalog.
   void _restart(CheckoutStart? start) => start == null
       ? Go.of(context).to(const AppDestination.services(), replace: true)
-      : _replaceWith(CheckoutFormPage(slug: start.slug, quantity: start.quantity));
+      : replaceWith(context, CheckoutFormPage(slug: start.slug, quantity: start.quantity));
+
+  void _show({required bool status}) => setState(() => _status = status);
 
   @override
   Widget build(BuildContext context) {
     final now = ref.watch(openCheckoutProvider(widget.token));
     if (!hasLeft) _shown = now;
     final state = _shown;
-    final waits = switch (state) {
-      CheckoutOpen(payment: PaymentPage()) || CheckoutAwaitingPayment() || CheckoutPaid() => true,
-      _ => false,
-    };
-    if (waits || hasLeft) {
-      // Also while the buyer looks at the other ways to pay: the money of the first one can still arrive.
+    final open = state is CheckoutOpen ? state : null;
+    final waits = open == null ? state is CheckoutAwaitingPayment || state is CheckoutPaid : _started;
+    if (waits) {
+      // Also while the buyer looks at the ways to pay.
       ref.listen(paymentWaitProvider(widget.token), (_, next) {
         if (next case PaymentReceived(:final checkout)) _toOrder(checkout);
       });
     }
     final Widget page;
-    if (waits && !(state is CheckoutOpen && _choosing)) {
+    if (waits && (open == null || _status)) {
       page = PaymentStatusPage(
         widget.token,
         key: const ValueKey('status'),
         art: widget.art,
-        onChooseAgain: () => setState(() => _choosing = true),
+        onChooseAgain: () => _show(status: false),
         onRestart: _restart,
       );
     } else if (_message(state) case final message?) {
@@ -103,14 +109,21 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
       page = CheckoutReview(
         key: const ValueKey('review'),
         token: widget.token,
-        state: state is CheckoutOpen ? state : null,
+        state: open,
         art: widget.art,
         payButton: _payButton,
         onRestart: _restart,
-        onSeeStatus: () => setState(() => _choosing = false),
+        onSeeStatus: _started ? () => _show(status: true) : null,
       );
     }
-    return PageSwap(child: page);
+    return PopScope(
+      // From the payment the way back leads to the ways to pay.
+      canPop: open == null || !_status,
+      onPopInvokedWithResult: (left, _) {
+        if (!left) _show(status: false);
+      },
+      child: PageSwap(child: page),
+    );
   }
 
   /// Why there is nothing to pay, or null.

@@ -8,7 +8,6 @@ import 'package:imei_hub/app/ui/device/app_lock.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
-import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -68,8 +67,8 @@ class CheckoutReview extends ConsumerStatefulWidget {
   final PayButtonPlace payButton;
   final ValueChanged<CheckoutStart?> onRestart;
 
-  /// Leads to the payment that was already started.
-  final VoidCallback onSeeStatus;
+  /// Leads to the payment that was already started, or null when there is none.
+  final VoidCallback? onSeeStatus;
 
   @override
   ConsumerState<CheckoutReview> createState() => _CheckoutReviewState();
@@ -110,19 +109,21 @@ class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
     if (open == null || _confirming) return;
     setState(() => _attempt++);
     final agreed = open.checkout.consent.missing.every(open.accepted.contains);
-    if (agreed && open.choice is BalanceChoice) {
-      _confirming = true;
-      final confirmed = await confirmPayment(context, ref, amount: due);
-      _confirming = false;
-      // The balance can be gone by now, and nothing else was confirmed.
-      if (!confirmed || !mounted || _open?.choice is! BalanceChoice) return;
-    }
+    if (agreed && open.choice is BalanceChoice && !await _confirm(due)) return;
     await _checkout.pay();
     if (!mounted) return;
     final missing = _open?.unticked ?? const <ConsentPurpose>{};
-    if (missing.isEmpty) return;
-    Haptics.refusal();
-    _boxes.reveal(open.checkout.consent.requiredPurposes.firstWhere(missing.contains).name);
+    if (missing.isNotEmpty) _boxes.reveal(open.checkout.consent.requiredPurposes.firstWhere(missing.contains).name);
+  }
+
+  Future<bool> _confirm(String due) async {
+    _confirming = true;
+    try {
+      // The balance can be gone by the time it is confirmed, and nothing else was.
+      return await confirmPayment(context, ref, amount: due) && mounted && _open?.choice is BalanceChoice;
+    } finally {
+      _confirming = false;
+    }
   }
 
   @override
@@ -131,6 +132,8 @@ class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
     final balance = open?.choice is BalanceChoice;
     final due = open == null ? '' : moneyText(ref, open.checkout.usd.gross);
     final total = open == null || balance ? due : moneyText(ref, open.checkout.display.gross);
+    final unticked = open?.unticked.isNotEmpty ?? false;
+    final colors = context.colors;
     return AppPage(
       bar: const TopBar('Review and pay'),
       bottom: CheckoutBar(
@@ -146,10 +149,19 @@ class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
             onTap: open?.choice == null ? null : () => unawaited(_pay(due)),
           ),
         ),
-        note: Text(
-          balance ? 'It is paid from your store balance.' : 'We never see your card details.',
-          textAlign: TextAlign.center,
-          style: AppType.caption.copyWith(color: context.colors.inkFaint),
+        note: Semantics(
+          liveRegion: unticked,
+          child: Text(
+            unticked
+                ? 'Tick the boxes in red to continue.'
+                : balance
+                ? 'Paid from your store balance.'
+                : 'We never see your card details.',
+            textAlign: TextAlign.center,
+            style: unticked
+                ? AppType.caption.copyWith(fontWeight: FontWeight.w600, color: colors.danger)
+                : AppType.caption.copyWith(color: colors.inkFaint),
+          ),
         ),
       ),
       child: LoadingSwap(
@@ -175,10 +187,10 @@ class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (open.payment is PaymentPage) ...[
+        if (widget.onSeeStatus case final onSeeStatus?) ...[
           InfoStrip(
             'You already opened a payment page for this order. If you paid there, do not pay again.',
-            action: LinkButton('See the payment', onTap: widget.onSeeStatus),
+            action: LinkButton('See the payment', onTap: onSeeStatus),
           ),
           const SizedBox(height: 12),
         ],
@@ -487,25 +499,31 @@ class _AgreementsState extends State<_Agreements> {
     super.dispose();
   }
 
-  InlineSpan _sentence(ConsentPurpose purpose) {
-    final style = TextStyle(color: context.colors.accentInk, fontWeight: FontWeight.w600);
+  /// A sentence whose box is [missed] turns red.
+  TextSpan _sentence(ConsentPurpose purpose, {required bool missed}) {
+    final colors = context.colors;
+    final style = missed ? TextStyle(color: colors.danger) : null;
     TextSpan linked(String before, String name, TapGestureRecognizer link) => TextSpan(
       text: before,
+      style: style,
       children: [
-        TextSpan(text: name, style: style, recognizer: link),
+        TextSpan(
+          text: name,
+          style: TextStyle(color: colors.accentInk, fontWeight: FontWeight.w600),
+          recognizer: link,
+        ),
         const TextSpan(text: '.'),
       ],
     );
+    TextSpan plain(String text) => TextSpan(text: text, style: style);
     return switch (purpose) {
       ConsentPurpose.terms => linked('I have read and accept the ', 'Terms of service', _terms),
       ConsentPurpose.privacy => linked('I have read the ', 'Privacy policy', _privacy),
       ConsentPurpose.refundPolicy => linked('I accept the ', 'Refund policy', _refund),
-      ConsentPurpose.withdrawalWaiver => const TextSpan(
-        text:
-            'I want the service to start immediately, and I understand that I lose my right to withdraw once it has '
-            'started.',
+      ConsentPurpose.withdrawalWaiver => plain(
+        'I want the service to start immediately, and I understand that I lose my right to withdraw once it has started.',
       ),
-      ConsentPurpose.marketing || ConsentPurpose.unknown => const TextSpan(text: 'Send me offers and news by email.'),
+      ConsentPurpose.marketing || ConsentPurpose.unknown => plain('Send me offers and news by email.'),
     };
   }
 
@@ -519,7 +537,7 @@ class _AgreementsState extends State<_Agreements> {
           widget.boxes.box(
             purpose.name,
             CheckRow(
-              sentence: _sentence(purpose),
+              sentence: _sentence(purpose, missed: unticked.contains(purpose)),
               on: accepted.contains(purpose),
               // What the shop has already recorded is not taken back here.
               onChanged: granted.contains(purpose) ? null : (on) => widget.onAccept(purpose, on),
@@ -564,22 +582,7 @@ class _ReviewBones extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    Bone(width: 52, height: 52, radius: 15),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Bone(height: 12),
-                          SizedBox(height: 10),
-                          FractionallySizedBox(widthFactor: 0.5, child: Bone(height: 10)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                ServiceHeadBones(),
                 SizedBox(
                   height: 56,
                   child: Row(

@@ -17,6 +17,7 @@ import 'package:imei_hub/features/checkout/application/open_checkout_controller.
 import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
 import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
+import 'package:imei_hub/features/checkout/presentation/checkout_parts.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 
 /// What the checkout of a state is about, or null while it is not known.
@@ -67,6 +68,16 @@ class PaymentStatusPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final open = ref.watch(openCheckoutProvider(token));
     final wait = ref.watch(paymentWaitProvider(token));
+    // The wait asks again by itself after a failure, the checkout does not.
+    ref.listen(paymentWaitProvider(token), (_, next) {
+      final failed = ref.read(openCheckoutProvider(token)) is CheckoutLoadFailed;
+      if (failed && next is WaitingForPayment && next.failure == null) {
+        ref.read(openCheckoutProvider(token).notifier).retry();
+      }
+    });
+    if (wait is WaitNotFound) {
+      return const CheckoutMessagePage(title: 'Payment status', message: CheckoutNotFoundMessage());
+    }
     final colors = context.colors;
     final checkout = wait is PaymentReceived ? wait.checkout : checkoutOf(open);
     final paid = wait is PaymentReceived || open is CheckoutPaid;
@@ -204,7 +215,7 @@ class PaymentStatusPage extends ConsumerWidget {
           kind: late ? ButtonKind.stageQuiet : ButtonKind.stage,
           onTap: ref.read(openCheckoutProvider(token).notifier).openPaymentPage,
         ),
-      if (open is CheckoutOpen)
+      if (open is CheckoutOpen && !paid)
         AppButton(
           'Back to payment',
           kind: late || page != null ? ButtonKind.stageQuiet : ButtonKind.stage,
