@@ -8,6 +8,7 @@ import 'package:imei_hub/app/ui/common/ticket_words.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
@@ -22,7 +23,7 @@ import 'package:imei_hub/features/support/domain/ticket_forms.dart';
 import 'package:imei_hub/features/support/presentation/support_topics.dart';
 
 /// What the two forms of a new ticket have in common: the topic, the subject and the message, and what the shop refused.
-mixin TicketFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
+mixin TicketFormState<W extends ConsumerStatefulWidget> on LeavesOnce<W> {
   late TicketCategory topic = startTopic ?? TicketCategory.other;
   final subject = TextEditingController();
   final message = TextEditingController();
@@ -91,7 +92,7 @@ mixin TicketFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
 
   /// Opens the new ticket in place of its form, also of one that was opened again while the ticket was on its way.
   void openSent(ActionState<SentTicket> state) {
-    if (state case ActionDone(value: SentTicket(:final page?))) Go.of(context).to(page, replace: true);
+    if (state case ActionDone(value: SentTicket(:final page?))) leave(() => Go.of(context).to(page, replace: true));
   }
 
   /// Scrolls to a [box] and gives it the focus when it can be typed into.

@@ -243,6 +243,22 @@ final class LiveScreen {
     await tester.enterText(finder, text);
     await tester.pump();
   }
+
+  /// What the page of [cover] shows.
+  Finder get coveringPage => find.text('Another page');
+
+  /// Opens another page over the one on screen, as the button of a notice does.
+  Future<void> cover() async {
+    final page = MaterialPageRoute<void>(builder: (_) => const Center(child: Text('Another page')));
+    tester.state<NavigatorState>(find.byType(Navigator)).push(page).ignore();
+    await settle();
+  }
+
+  /// Presses the back key of the phone.
+  Future<void> back() async {
+    await tester.binding.handlePopRoute();
+    await settle();
+  }
 }
 
 /// A test of a connected screen. What still runs at its end (a poll, a stream) ends with it.

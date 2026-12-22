@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/security_check.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/core/antibot/turnstile_check.dart';
 import 'package:imei_hub/core/format/dates.dart';
@@ -35,7 +36,7 @@ typedef _Order = ({String token, bool typed});
 const _Order _noOrder = (token: '', typed: false);
 const _Order _otherOrder = (token: '', typed: true);
 
-class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with TicketFormState {
+class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with LeavesOnce, TicketFormState {
   final _email = TextEditingController();
   final _name = TextEditingController();
   final _link = TextEditingController();

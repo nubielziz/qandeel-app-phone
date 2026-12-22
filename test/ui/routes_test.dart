@@ -1,11 +1,16 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
 import 'package:imei_hub/app/ui/navigation/site_address.dart';
+import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/links/app_link.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/account/presentation/password_page.dart';
 import 'package:imei_hub/features/account/presentation/profile_page.dart';
+import 'package:imei_hub/features/auth/presentation/finish_sign_up_page.dart';
 import 'package:imei_hub/features/auth/presentation/new_password_page.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_link_page.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_page.dart';
@@ -16,7 +21,9 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/session/presentation/welcome_page.dart';
 
+import '../support/contract.dart';
 import '../support/fake_api.dart';
+import '../unit/features/auth/auth_support.dart';
 import 'support/pump.dart';
 import 'support/whole_app.dart';
 
@@ -63,6 +70,25 @@ const _destinations = <AppDestination>[
   AppDestination.privacy(),
   AppDestination.telegram(),
 ];
+
+/// Lets a sign-in link open the session of a customer.
+void _opensByLink(WholeApp app, {int claimedOrders = 0, bool unfinished = false}) {
+  const route = '/store/v1/auth/verify';
+  opensSession(
+    app.app,
+    route,
+    AccountFamily.store,
+    body: {
+      ...contractRoute('POST', route).example! as Map<String, dynamic>,
+      'claimedOrders': claimedOrders,
+      if (unfinished) ...{
+        'passwordSet': false,
+        'pendingDetails': {'firstName': 'Daniel', 'lastName': 'Whitmore', 'country': 'GB', 'phone': '+44 7700 900123'},
+      },
+    },
+  );
+  readsAccount(app.app, AccountFamily.store, {'hasPassword': !unfinished});
+}
 
 void main() {
   setUpAll(loadAppFont);
@@ -141,6 +167,111 @@ void main() {
     expect(find.byType(SignInPage, skipOffstage: false), findsNothing);
     await app.signIn(AccountFamily.store);
     expect(find.byType(SignInLinkPage), findsOneWidget);
+  });
+
+  wholeAppTest('a password set by link leads to the sign-in, and that to the page the visitor asked for', (app) async {
+    await app.browse();
+    await app.go(const AppDestination.settings());
+    await app.go(const AppDestination.forgotPassword());
+    await app.go(const AppDestination.setPasswordLink('link-token'));
+    app.api.reply('POST', '/client/auth/password/reset', null);
+    for (final box in [0, 1]) {
+      await app.tester.enterText(find.byType(EditableText).at(box), 'Orchard-Lantern-8841');
+    }
+    await app.tap(find.text('Save password'));
+    await app.tap(find.text('Sign in'));
+    expect(find.byType(SignInPage), findsOneWidget);
+
+    await app.signIn(AccountFamily.store);
+    expect(find.byType(SignInPage, skipOffstage: false), findsNothing);
+    expect(find.byType(ProfilePage), findsOneWidget);
+    await app.back();
+    expect(app.tab, AppTab.home);
+  });
+
+  wholeAppTest('a spent link leads to a sign-in that closes when it is done', (app) async {
+    await app.open();
+    await app.go(const AppDestination.signInLink('link-token'));
+    app.api.problem('POST', '/store/v1/auth/verify', 410, 'TOKEN_INVALID');
+    await app.tap(find.text('Sign in to IMEI-HUB'));
+    await app.tap(find.text('Request a new link'));
+    expect(find.byType(SignInPage), findsOneWidget);
+
+    app.session.pending(SignInStep.code);
+    await app.pass();
+    await app.signIn(AccountFamily.store);
+    expect(find.byType(SignInPage, skipOffstage: false), findsNothing);
+    expect(app.tab, AppTab.home);
+  });
+
+  wholeAppTest('an unfinished sign-up whose session ends leads to the sign-in, which closes when it is done', (
+    app,
+  ) async {
+    await app.open();
+    await app.go(const AppDestination.signInLink('link-token'));
+    _opensByLink(app, unfinished: true);
+    await app.tap(find.text('Sign in to IMEI-HUB'));
+    expect(find.byType(FinishSignUpPage), findsOneWidget);
+    app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+    await app.pass();
+    expect(find.byType(SignInPage), findsOneWidget);
+    expect(find.byType(FinishSignUpPage, skipOffstage: false), findsNothing);
+
+    await app.signIn(AccountFamily.store);
+    expect(find.byType(SignInPage, skipOffstage: false), findsNothing);
+    expect(app.tab, AppTab.home);
+  });
+
+  wholeAppTest('a sign-in link opens the page the visitor asked for, once its own page is closed', (app) async {
+    await app.browse();
+    await app.go(const AppDestination.settings());
+    await app.go(const AppDestination.signInLink('link-token'));
+    _opensByLink(app, claimedOrders: 1);
+    await app.tap(find.text('Sign in to IMEI-HUB'));
+    expect(find.byType(SignInLinkPage), findsOneWidget);
+    expect(find.byType(ProfilePage, skipOffstage: false), findsNothing);
+    await app.back();
+    expect(find.byType(SignInLinkPage), findsNothing);
+    expect(find.byType(ProfilePage), findsOneWidget);
+  });
+
+  wholeAppTest('a sign-in link that asks for a code opens the page the visitor asked for', (app) async {
+    await app.browse();
+    await app.go(const AppDestination.settings());
+    await app.go(const AppDestination.signInLink('link-token'));
+    app.session.pending(SignInStep.code);
+    await app.pass();
+    expect(find.byType(TwoStepPage), findsOneWidget);
+    app.tester.element(find.byType(SignInLinkPage, skipOffstage: false)).leavePage();
+    await app.pass();
+    expect(find.byType(TwoStepPage), findsOneWidget);
+    await app.signIn(AccountFamily.store);
+    expect(find.byType(ProfilePage), findsOneWidget);
+  });
+
+  wholeAppTest('a link that signed nobody in forgets what the visitor asked for', (app) async {
+    await app.browse();
+    await app.go(const AppDestination.settings());
+    await app.go(const AppDestination.signInLink('link-token'));
+    await app.back();
+    await app.signIn(AccountFamily.store);
+    expect(find.byType(ProfilePage), findsNothing);
+  });
+
+  wholeAppTest('a sign-in link whose code was not given forgets what the visitor asked for', (app) async {
+    await app.browse();
+    await app.go(const AppDestination.settings());
+    await app.go(const AppDestination.signInLink('link-token'));
+    app.session.pending(SignInStep.code);
+    await app.pass();
+    app.tester.element(find.byType(SignInLinkPage, skipOffstage: false)).leavePage();
+    await app.pass();
+    app.api.reply('POST', '/client/auth/logout', null);
+    await app.tester.runAsync(app.session.signOut);
+    await app.pass();
+    expect(app.tab, AppTab.home);
+    await app.signIn(AccountFamily.store);
+    expect(find.byType(ProfilePage), findsNothing);
   });
 
   wholeAppTest('the page of a sign-in step comes and goes with the session', (app) async {
