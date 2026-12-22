@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/live/live_connection.dart';
 import 'package:imei_hub/core/live/live_events.dart';
 import 'package:imei_hub/features/notifications/application/account_stream.dart';
@@ -61,9 +62,13 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
     bus.add(const LiveResync());
     feed.add(const NotificationsOutdated());
   });
-  ref.onDispose(() {
-    unawaited(frames.cancel());
-    unawaited(gaps.cancel());
-  });
+  ref
+    ..listen(appActiveProvider, (_, active) {
+      if (active) feed.add(const NotificationsOutdated());
+    })
+    ..onDispose(() {
+      unawaited(frames.cancel());
+      unawaited(gaps.cancel());
+    });
   return feed;
 });

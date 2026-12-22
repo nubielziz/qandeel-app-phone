@@ -34,6 +34,9 @@ sealed class Failure implements Exception {
 
   /// The code screens and rules decide by.
   String get code;
+
+  /// Whether a write that failed with this may have been carried out all the same: what it changes has to be read again.
+  bool get isOutcomeUnknown => false;
 }
 
 /// No answer came: no connection, a time-out, a TLS problem.
@@ -44,6 +47,9 @@ final class NetworkFailure extends Failure {
 
   @override
   String get code => 'NETWORK_ERROR';
+
+  @override
+  bool get isOutcomeUnknown => true;
 
   @override
   String toString() => 'NetworkFailure(timedOut: $timedOut)';
@@ -72,6 +78,9 @@ final class InvalidResponseFailure extends Failure {
 
   @override
   String get code => 'INVALID_RESPONSE';
+
+  @override
+  bool get isOutcomeUnknown => true;
 
   @override
   String toString() => 'InvalidResponseFailure(status: $status, requestId: $requestId, reason: $reason)';
@@ -147,6 +156,9 @@ final class ApiFailure extends Failure {
 
   bool get isRateLimited => status == 429;
   bool get isUnauthorized => status == 401;
+
+  @override
+  bool get isOutcomeUnknown => status >= 500;
 
   /// The first problem of a field, by its exact path.
   FieldFailure? field(String path) {

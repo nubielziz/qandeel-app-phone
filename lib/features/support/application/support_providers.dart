@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/files/file_types.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/live/live_connection.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/state/action_state.dart';
@@ -38,7 +39,8 @@ extension TicketEvents on Ref {
     );
   }
 
-  /// Hears what [connection] says about tickets, and when events may have been missed. Call it in `build`.
+  /// Hears what [connection] says about tickets, and when events may have been missed: also at every return to the app. Call it
+  /// in `build`.
   void listenToTickets(
     LiveConnection connection, {
     required void Function(TicketEvent event) onEvent,
@@ -48,6 +50,9 @@ extension TicketEvents on Ref {
       if (ticketEventOf(raw) case final event?) onEvent(event);
     });
     final gaps = connection.readAgain.listen((_) => onReadAgain());
+    listen(appActiveProvider, (_, active) {
+      if (active) onReadAgain();
+    });
     onDispose(() {
       unawaited(events.cancel());
       unawaited(gaps.cancel());

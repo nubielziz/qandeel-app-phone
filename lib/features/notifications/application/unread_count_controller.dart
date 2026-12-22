@@ -65,7 +65,11 @@ final class UnreadCountController extends Notifier<int?> {
 
     final events = feed.events.listen(_onEvent);
     final status = feed.liveChanges.listen(_onLive);
-    ref.listen(appActiveProvider, (_, _) => _schedule());
+    ref.listen(appActiveProvider, (_, active) {
+      // A refusal can come from the network the phone was in, so a return asks once more.
+      if (active) _stopped = false;
+      _schedule();
+    });
     ref.onAddListener(_schedule);
     ref.onResume(_schedule);
     ref.onDispose(() {

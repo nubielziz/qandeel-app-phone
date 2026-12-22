@@ -62,6 +62,9 @@ final class UnreadTicketsController extends Notifier<bool> {
   bool _reading = false;
   bool _again = false;
 
+  /// After a 401 or 403 a navigation asks nothing more: only a return to the app or the open stream does.
+  bool _refused = false;
+
   @override
   bool build() {
     final life = _life = RequestCancellation();
@@ -71,6 +74,7 @@ final class UnreadTicketsController extends Notifier<bool> {
     _readAt = null;
     _reading = false;
     _again = false;
+    _refused = false;
     final family = ref.watch(accountScopeOrNullProvider)?.family;
     if (family == null) return false;
     final repository = ref.watch(supportRepositoryProvider);
@@ -88,7 +92,7 @@ final class UnreadTicketsController extends Notifier<bool> {
   /// Call it on every navigation: the list is read again, at most every 15 seconds.
   Future<void> onNavigation() async {
     final readAt = _readAt;
-    if (_reading) return;
+    if (_reading || _refused) return;
     if (readAt != null) {
       final passed = ref.read(clockProvider)().difference(readAt);
       // A device clock that was set back does not stop the reading.
@@ -112,11 +116,11 @@ final class UnreadTicketsController extends Notifier<bool> {
       try {
         final unread = await fetch(life);
         if (life.isCancelled) return;
+        _refused = false;
         _show(unread);
       } on Failure catch (failure) {
         if (life.isCancelled) return;
-        // The session is gone: nothing is asked again until another account is here.
-        if (failure case ApiFailure(status: 401 || 403)) _fetch = null;
+        if (failure case ApiFailure(status: 401 || 403)) _refused = true;
       }
       _readAt = ref.read(clockProvider)();
     } while (_again);
@@ -129,6 +133,8 @@ final class UnreadTicketsController extends Notifier<bool> {
   }
 
   void _on(TicketEvent event) {
+    // The answer that is on its way can be older than this event.
+    if (_reading) _again = true;
     if (_unread case final unread?) _show(unreadAfter(unread, event));
   }
 }
