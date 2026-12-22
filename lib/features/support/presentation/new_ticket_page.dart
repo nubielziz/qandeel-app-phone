@@ -140,7 +140,7 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormSt
         value: null,
         hint: 'Load your orders again',
         note: notLoaded,
-        onTap: () => unawaited(refreshOrTell(context, ref.read(ticketOrdersProvider.notifier).refresh)),
+        onTap: () => refreshOrTell(context, ref.read(ticketOrdersProvider.notifier).refresh),
       );
     }
     return ChoiceField(

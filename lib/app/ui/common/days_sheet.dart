@@ -151,7 +151,7 @@ class _Month extends StatelessWidget {
         Row(
           children: [
             AppIconButton(
-              LucideIcons.arrowLeft,
+              LucideIcons.chevronLeft,
               label: 'Previous month',
               onTap: () => onMonth(DateTime.utc(month.year, month.month - 1)),
             ),
@@ -167,7 +167,7 @@ class _Month extends StatelessWidget {
               ),
             ),
             AppIconButton(
-              LucideIcons.arrowRight,
+              LucideIcons.chevronRight,
               label: 'Next month',
               color: next.isAfter(today) ? colors.lineStrong : null,
               onTap: next.isAfter(today) ? null : () => onMonth(next),

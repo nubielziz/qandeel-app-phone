@@ -387,7 +387,7 @@ class _Bones extends StatelessWidget {
       height: context.lineOf(style),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: _StageBone(width: width, height: height),
+        child: Bone(width: width, height: height, onStage: true),
       ),
     );
     return Breathing(
@@ -400,7 +400,7 @@ class _Bones extends StatelessWidget {
           line(AppType.amountSmall, 210, 34),
           if (family.isMerchant) ...[
             const SizedBox(height: 16),
-            const _StageBone(height: 10),
+            const Bone(height: 10, onStage: true),
             const SizedBox(height: 12),
             _Figures([
               for (var place = 0; place < 3; place++)
@@ -408,26 +408,12 @@ class _Bones extends StatelessWidget {
             ]),
           ],
           const SizedBox(height: 18),
-          _Buttons([for (var place = 0; place < (family.isMerchant ? 2 : 1); place++) const _StageBone(height: 50)]),
+          _Buttons([
+            for (var place = 0; place < (family.isMerchant ? 2 : 1); place++)
+              const Bone(height: 50, radius: 16, onStage: true),
+          ]),
         ],
       ),
     );
   }
-}
-
-class _StageBone extends StatelessWidget {
-  const _StageBone({required this.height, this.width});
-
-  final double? width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(
-      color: AppColors.stageQuiet,
-      borderRadius: BorderRadius.circular(math.min(height / 2, 16)),
-    ),
-  );
 }

@@ -5,6 +5,7 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
@@ -85,22 +86,16 @@ class TelegramWords extends StatelessWidget {
 class _WordBones extends StatelessWidget {
   const _WordBones();
 
-  static Widget _line(double width, double height) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(height / 2)),
-  );
-
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => const Column(
     children: [
-      const SizedBox(height: 5),
-      _line(230, 20),
-      const SizedBox(height: 17),
-      _line(290, 12),
-      const SizedBox(height: 10),
-      _line(170, 12),
-      const SizedBox(height: 5),
+      SizedBox(height: 5),
+      Bone(width: 230, height: 20, onStage: true),
+      SizedBox(height: 17),
+      Bone(width: 290, height: 12, onStage: true),
+      SizedBox(height: 10),
+      Bone(width: 170, height: 12, onStage: true),
+      SizedBox(height: 5),
     ],
   );
 }

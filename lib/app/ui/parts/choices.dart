@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -194,6 +196,13 @@ class SwitchRow extends StatelessWidget {
   /// Null while the choice cannot be changed.
   final ValueChanged<bool>? onChanged;
 
+  static const _least = 68.0;
+  static const _padding = EdgeInsets.fromLTRB(14, 9, 16, 9);
+
+  /// The height of a row with one line of title and one of note, for the grey shape that keeps its place.
+  static double heightWithNote(BuildContext context) =>
+      math.max(_least, _padding.vertical + context.lineOf(AppType.bodyStrong) + context.lineOf(AppType.small));
+
   @override
   Widget build(BuildContext context) {
     final change = onChanged;
@@ -204,11 +213,11 @@ class SwitchRow extends StatelessWidget {
       row: true,
       radius: BorderRadius.circular(12),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 68),
+        constraints: const BoxConstraints(minHeight: _least),
         child: _Dimmed(
           when: change == null,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 9, 16, 9),
+            padding: _padding,
             child: Row(
               children: [
                 if (icon case final icon?) ...[IconTile(icon), const SizedBox(width: 12)],

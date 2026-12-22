@@ -16,9 +16,6 @@ import 'package:imei_hub/features/wallet/domain/payment_method.dart';
 
 const _pictureSize = 44.0;
 
-/// Logos that bring their own ground or margin, so they fill their plate.
-const _fullLogos = {'daftar_cash', 'instapay', 'nowpayments'};
-
 String? _kindOf(PaymentMethod method) => switch (method.kind) {
   MethodKind.manual => 'Manual transfer',
   MethodKind.automatic => 'Online payment',
@@ -34,20 +31,6 @@ String _feeOf(WidgetRef ref, PaymentMethod method) {
     if (!method.feeFixed.isZero) moneyText(ref, method.feeFixed),
   ];
   return parts.isEmpty ? 'No fee' : 'Fee ${parts.join(' + ')}';
-}
-
-class _MethodPicture extends StatelessWidget {
-  const _MethodPicture(this.method);
-
-  final PaymentMethod method;
-
-  @override
-  Widget build(BuildContext context) => Plate(
-    size: _pictureSize,
-    line: true,
-    fills: method.logoPath == null && _fullLogos.contains(method.preset),
-    child: PaymentPicture.of(method),
-  );
 }
 
 /// How the money is paid in, and the way to another method.
@@ -94,7 +77,7 @@ class MethodCard extends StatelessWidget {
                   child: FittedBox(child: AppIcon(LucideIcons.creditCard, color: AppColors.light.inkFaint)),
                 )
               else
-                _MethodPicture(method),
+                PaymentPicture.of(method, size: _pictureSize),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -205,7 +188,7 @@ class _MethodRow extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              dimmed(_MethodPicture(method)),
+              dimmed(PaymentPicture.of(method, size: _pictureSize)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
-import 'package:imei_hub/app/ui/common/logos.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/device/file_choice.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
@@ -20,7 +19,6 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
-import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
@@ -34,14 +32,8 @@ import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/features/files/application/files_controllers.dart';
 import 'package:imei_hub/features/files/domain/file_size.dart';
-import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart';
-import 'package:material_ui/material_ui.dart' show SelectionArea, Theme;
-
-/// The method with this [id] from the account's list, for its picture and its kind; null until the list is read, and for a
-/// method that is no longer offered.
-PaymentMethod? knownMethod(WidgetRef ref, int? id) =>
-    id == null ? null : ref.watch(paymentMethodsProvider).value?.where((method) => method.id == id).firstOrNull;
+import 'package:material_ui/material_ui.dart' show SelectionArea;
 
 /// "InstaPay, manual transfer", as much of it as is known and as the name does not say itself.
 String methodLine(String name, MethodKind kind) => switch (kind) {
@@ -81,53 +73,18 @@ class PaymentHead extends ConsumerWidget {
   final String line;
   final StateBadge badge;
 
-  /// The method in the account's list, which knows its picture. For one that is no longer offered [code] and [type] choose it;
-  /// an invoice that names no method has a sheet of paper.
+  /// What [UsedMethodPicture] needs to show the method.
   final int? methodId;
   final String? code;
   final MethodType type;
 
-  /// The logos that bring their own ground or margin; the others get the margin of the plate.
-  static const _whole = {'instapay', 'daftar_cash', 'nowpayments'};
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final methods = ref.watch(paymentMethodsProvider);
-    final method = knownMethod(ref, methodId);
-    final preset = method?.preset ?? code;
-    final hasLogo = paymentLogo(preset) != null;
-    final picture = switch (method) {
-      final method? => PaymentPicture.of(method),
-      null when methodId == null => Center(
-        child: AppIcon(LucideIcons.fileText, size: 26, color: AppColors.light.inkFaint),
-      ),
-      // An icon that turns into a logo a moment later would look like a mistake: the plate waits empty.
-      null when !hasLogo && !methods.hasValue && !methods.hasError => const SizedBox.expand(),
-      null => PaymentPicture(
-        logoPath: null,
-        preset: preset,
-        kind: switch (type) {
-          MethodType.bank => PaymentIconKind.bank,
-          MethodType.usdt => PaymentIconKind.crypto,
-          MethodType.wise => PaymentIconKind.transfer,
-          MethodType.card || MethodType.unknown => PaymentIconKind.card,
-        },
-      ),
-    };
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(
         children: [
-          Plate(
-            size: 56,
-            line: true,
-            fills: method?.logoPath == null && _whole.contains(preset),
-            // The plate is light in both themes, and so are the colours of an icon on it.
-            child: Theme(
-              data: Theme.of(context).copyWith(extensions: const [AppColors.light]),
-              child: picture,
-            ),
-          ),
+          UsedMethodPicture(methodId, size: 56, code: code, type: type),
           const SizedBox(width: 14),
           Expanded(
             // The state goes under a long amount or a large text instead of squeezing it.

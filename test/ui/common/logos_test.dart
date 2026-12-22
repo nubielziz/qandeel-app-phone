@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -22,6 +23,8 @@ import 'package:imei_hub/features/shop/domain/shop_config.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/contract.dart';
+import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 import 'helpers.dart';
@@ -159,10 +162,57 @@ void main() {
         ShopPaymentMethod(code: code, name: code, supports3ds: false, preset: preset, logoPath: path);
 
     test('of a checkout is known by its name', () {
-      PaymentIconKind kindOf(String code) => PaymentPicture.ofShop(method(code)).kind;
+      PaymentIconKind kindOf(String code) => kindOfShopMethod(method(code));
       expect(kindOf('USDT_TRC20'), PaymentIconKind.crypto);
       expect(kindOf('arab_bank'), PaymentIconKind.bank);
       expect(kindOf('stripe'), PaymentIconKind.card);
+    });
+
+    testWidgets('fills its plate with a logo that has its own ground, and not with an uploaded picture', (
+      tester,
+    ) async {
+      Future<bool> fills({String? preset, String? path}) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [mediaPicturesProvider.overrideWithValue((_) => const _NoPicture())],
+            child: themed(PaymentPicture.ofShop(method('a', preset: preset, path: path), size: 44)),
+          ),
+        );
+        return tester.widget<Plate>(find.byType(Plate)).fills;
+      }
+
+      expect(await fills(preset: 'instapay'), isTrue);
+      expect(await fills(preset: 'binance_pay'), isFalse);
+      expect(await fills(preset: 'instapay', path: '/store/v1/media/own.webp'), isFalse);
+    });
+
+    testScreen('that was used is shown by what is known of it', (screen) async {
+      final read = Completer<void>();
+      final offered = contractRoute('GET', '/client/payment-methods').example! as List;
+      screen.api.on('GET', '/client/payment-methods', (_) async {
+        await read.future;
+        return FakeReply(200, offered);
+      });
+      await screen.signIn(AccountFamily.client);
+      final id = (offered.single as Map)['id'] as int;
+      await screen.show(
+        partsPage([
+          UsedMethodPicture(id, size: 44),
+          const UsedMethodPicture(null, size: 44),
+          const UsedMethodPicture(999, size: 44, code: 'binance_pay', type: MethodType.usdt),
+          const UsedMethodPicture(998, size: 44, type: MethodType.bank),
+          const UsedMethodPicture(997, size: 44),
+        ]),
+      );
+      List<LucideIcon> icons() => [
+        for (final icon in screen.tester.widgetList<AppIcon>(find.byType(AppIcon))) icon.icon,
+      ];
+      expect(find.byType(PaymentPicture), findsOneWidget, reason: 'a logo that is known waits for nothing');
+      expect(icons(), [LucideIcons.fileText], reason: 'the others may still turn into a logo');
+      read.complete();
+      await screen.pass();
+      expect(find.byType(PaymentPicture), findsNWidgets(3));
+      expect(icons().skip(icons().length - 3), [LucideIcons.fileText, LucideIcons.landmark, LucideIcons.fileText]);
     });
 
     testScreen('has its uploaded picture, else the logo of its company, else an icon', (screen) async {
@@ -173,7 +223,7 @@ void main() {
             method('b', preset: 'binance_pay'),
             method('visa'),
           ])
-            SizedBox.square(dimension: 44, child: PaymentPicture.ofShop(it)),
+            PaymentPicture.ofShop(it, size: 44),
         ]),
       );
       expect(find.byType(Image), findsNWidgets(2));
@@ -257,11 +307,7 @@ void main() {
             (null, PaymentIconKind.bank),
             (null, PaymentIconKind.card),
           ])
-            Plate(
-              size: 44,
-              line: true,
-              child: PaymentPicture(logoPath: null, preset: preset, kind: kind),
-            ),
+            PaymentPicture(size: 44, preset: preset, kind: kind),
         ],
       ),
       const Row(spacing: 12, children: [Flag('JO'), Flag('US'), Flag('PS'), Flag(null)]),

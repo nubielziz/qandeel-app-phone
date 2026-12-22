@@ -46,13 +46,16 @@ class ServiceCard extends StatelessWidget {
     this.time,
     this.fills = false,
     this.heroTag,
-    this.available = true,
+    this.obstacle,
+    this.badge,
+    this.tall = false,
   });
-
-  static const pictureHeight = 108.0;
 
   /// Stands in place of a price that is none.
   static const notAvailable = 'Not available';
+
+  /// With the line under it.
+  static double pictureHeightOf({required bool tall}) => tall ? 125 : 109;
 
   /// The least room of the name: with three lines the prices of two cards stand side by side.
   static double nameHeightOf(BuildContext context) =>
@@ -75,14 +78,20 @@ class ServiceCard extends StatelessWidget {
   /// Lets the picture fly to the page of the service.
   final Object? heroTag;
 
-  /// False while the shop is out of reach or the service is sold out: the cart is then grey.
-  final bool available;
+  /// Why the service cannot be bought now, for a screen reader: the cart is then grey. Null when it can.
+  final String? obstacle;
+
+  /// A word on the corner of the picture, such as "Best match".
+  final String? badge;
+
+  /// The higher picture of the search.
+  final bool tall;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final head = Container(
-      height: pictureHeight,
+    final frame = Container(
+      height: pictureHeightOf(tall: tall),
       width: double.infinity,
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -94,8 +103,9 @@ class ServiceCard extends StatelessWidget {
         ),
         border: Border(bottom: BorderSide(color: colors.line)),
       ),
-      child: fills ? SizedBox.expand(child: picture) : CardLogo(picture),
+      child: fills ? SizedBox.expand(child: picture) : CardLogo(picture, tall: tall),
     );
+    final head = heroTag == null ? frame : Hero(tag: heroTag!, child: frame);
     return Pressable(
       onTap: onTap,
       radius: BorderRadius.circular(18),
@@ -106,7 +116,15 @@ class ServiceCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (heroTag case final tag?) Hero(tag: tag, child: head) else head,
+            if (badge case final badge?)
+              Stack(
+                children: [
+                  head,
+                  Positioned(left: 8, top: 8, child: _Badge(badge)),
+                ],
+              )
+            else
+              head,
             Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
@@ -156,17 +174,17 @@ class ServiceCard extends StatelessWidget {
                         height: 36,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: available ? colors.primary : colors.sunken,
+                          color: obstacle == null ? colors.primary : colors.sunken,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Semantics(
                           // Once is enough.
-                          label: available || price == notAvailable ? null : notAvailable,
+                          label: price == obstacle ? null : obstacle,
                           child: AppIcon(
                             LucideIcons.shoppingCart,
                             size: 17,
                             stroke: 2.2,
-                            color: available ? AppColors.onPrimary : colors.inkFaint,
+                            color: obstacle == null ? AppColors.onPrimary : colors.inkFaint,
                           ),
                         ),
                       ),
@@ -182,22 +200,42 @@ class ServiceCard extends StatelessWidget {
   }
 }
 
+class _Badge extends StatelessWidget {
+  const _Badge(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 24),
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(color: context.colors.primary, borderRadius: BorderRadius.circular(12)),
+    child: Text(
+      text,
+      style: AppType.captionStrong.copyWith(color: AppColors.onPrimary, fontWeight: FontWeight.w700),
+    ),
+  );
+}
+
 /// A logo in the head of a [ServiceCard]. Logos are drawn for white, so the dark theme puts a light plate under it.
 class CardLogo extends StatelessWidget {
-  const CardLogo(this.logo, {super.key});
+  const CardLogo(this.logo, {super.key, this.tall = false});
 
   final Widget logo;
+  final bool tall;
 
   @override
   Widget build(BuildContext context) => Center(
     child: Theme.of(context).brightness == Brightness.light
         ? FractionallySizedBox(widthFactor: 0.62, heightFactor: 0.56, child: logo)
         : Container(
-            constraints: const BoxConstraints(minWidth: 66, minHeight: 44, maxWidth: 118, maxHeight: 66),
-            padding: const EdgeInsets.all(13),
+            constraints: tall
+                ? const BoxConstraints(minWidth: 73, minHeight: 48, maxWidth: 120, maxHeight: 72)
+                : const BoxConstraints(minWidth: 66, minHeight: 44, maxWidth: 118, maxHeight: 66),
+            padding: EdgeInsets.all(tall ? 14 : 13),
             decoration: BoxDecoration(
               color: context.colors.plate,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(tall ? 20 : 18),
               boxShadow: const [
                 BoxShadow(color: Color(0xb3000000), offset: Offset(0, 10), blurRadius: 20, spreadRadius: -10),
               ],

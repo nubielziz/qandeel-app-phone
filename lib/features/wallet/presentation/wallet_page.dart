@@ -86,10 +86,9 @@ class _AccountWalletState extends ConsumerState<_AccountWallet> {
     return failures.nonNulls.firstOrNull;
   }
 
-  /// Loads on towards the end of the statement. After a failure the button there asks again, and not every move of the page.
+  /// Loads on towards the end of the statement, where there is one.
   void _more() {
-    if (!ref.read(statementProvider.exists) || ref.read(statementProvider).value?.loadMoreFailure != null) return;
-    unawaited(ref.read(statementProvider.notifier).loadMore());
+    if (ref.read(statementProvider.exists)) unawaited(ref.read(statementProvider.notifier).loadMore());
   }
 
   @override

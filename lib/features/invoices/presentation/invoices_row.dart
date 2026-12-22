@@ -4,12 +4,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
-import 'package:imei_hub/app/ui/icons/app_icon.dart';
-import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
-import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -18,7 +15,6 @@ import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/invoices/domain/invoice.dart';
-import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
 const _pictureSize = 46.0;
 const _badgeGap = 4.0;
@@ -55,7 +51,7 @@ class InvoiceRow extends ConsumerWidget {
           padding: _padding,
           child: Row(
             children: [
-              _Picture(invoice),
+              UsedMethodPicture(invoice.gatewayId, size: _pictureSize),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -96,34 +92,6 @@ class InvoiceRow extends ConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// The logo of the payment method; a sheet of paper for an invoice of another kind, or of a method that is no longer offered.
-class _Picture extends ConsumerWidget {
-  const _Picture(this.invoice);
-
-  /// Logos that bring their own ground or margin, so they fill their plate.
-  static const _fullLogos = {'daftar_cash', 'instapay', 'nowpayments'};
-
-  final Invoice invoice;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final methods = ref.watch(paymentMethodsProvider);
-    final method = methods.value?.where((method) => method.id == invoice.gatewayId).firstOrNull;
-    // An icon that turns into a logo a moment later would look like a mistake: the plate waits empty.
-    final waits = invoice.gatewayId != null && !methods.hasValue && !methods.hasError;
-    return Plate(
-      size: _pictureSize,
-      line: true,
-      fills: method != null && method.logoPath == null && _fullLogos.contains(method.preset),
-      child: method != null
-          ? PaymentPicture.of(method)
-          : waits
-          ? const SizedBox.expand()
-          : Center(child: AppIcon(LucideIcons.fileText, size: 22, color: AppColors.light.inkFaint)),
     );
   }
 }

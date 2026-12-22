@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
+import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -124,7 +125,8 @@ void main() {
       expect(find.text(r'+$20.55'), findsNothing);
       expect(find.text('Choose another service'), findsNothing);
       // The steps check nothing off that did not happen.
-      expect(find.descendant(of: find.byType(OrderSteps), matching: find.text('Rejected')), findsNothing);
+      final ended = find.descendant(of: find.byType(OrderSteps), matching: find.text('Rejected'));
+      expect(screen.tester.getSemantics(ended), isSemantics(value: StepPhase.refused.spoken));
       await screen.pass(3000);
       expect(find.text(r'+$20.55'), findsOneWidget);
       expect(find.text('This device is not supported by the service.'), findsOneWidget);

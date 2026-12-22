@@ -214,7 +214,7 @@ class _Number extends StatelessWidget {
             SizedBox(
               height: context.lineOf(AppType.total),
               child: count == null
-                  ? const Center(child: _StageBone(width: 34, height: 16))
+                  ? const Center(child: Bone(width: 34, height: 16, onStage: true))
                   : FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
@@ -321,14 +321,14 @@ class WaitingHead extends StatelessWidget {
           label: 'Loading your account',
           child: Row(
             children: [
-              _StageBone(width: 66, height: 66),
+              Bone(width: 66, height: 66, onStage: true),
               SizedBox(width: 14),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _StageBone(width: 168, height: 18),
+                  Bone(width: 168, height: 18, onStage: true),
                   SizedBox(height: 10),
-                  _StageBone(width: 124, height: 12),
+                  Bone(width: 124, height: 12, onStage: true),
                 ],
               ),
             ],
@@ -336,21 +336,6 @@ class WaitingHead extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-/// The grey shape of the skeletons, on the dark head.
-class _StageBone extends StatelessWidget {
-  const _StageBone({required this.width, required this.height});
-
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(height / 2)),
   );
 }
 

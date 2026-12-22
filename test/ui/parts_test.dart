@@ -25,6 +25,7 @@ import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
+import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/theme_choice.dart';
 import 'package:imei_hub/core/core_providers.dart';
@@ -725,19 +726,87 @@ void main() {
       expect(_stop('No orders yet'), isSemantics(isHeader: true));
     });
 
-    for (final text in [1.0, 1.3]) {
-      testWidgets('the skeleton of a service card has the height of the card, text $text', (tester) async {
+    testWidgets('the badge of a card is read with it and gives way with it under the finger', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(
+        _column([
+          ServiceCard(
+            name: 'Clean check',
+            price: r'$0.47',
+            picture: const SizedBox(),
+            badge: 'Best match',
+            onTap: () {},
+          ),
+        ]),
+      );
+      expect(_spoken(tester), [r'Best match, Clean check, $0.47']);
+      final rest = tester.getTopLeft(find.text('Best match'));
+      final finger = await tester.press(find.text('Best match'));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.getTopLeft(find.text('Best match')).dx, greaterThan(rest.dx));
+      await finger.up();
+      await tester.pumpAndSettle();
+    });
+
+    for (final (text, tall) in [(1.0, false), (1.3, false), (1.0, true)]) {
+      testWidgets('the skeleton of a service card has the height of the card, text $text, tall $tall', (tester) async {
         usePhone(tester, size: smallPhone, text: text);
         final card = ServiceCard(
           name: 'Griffin-Unlocker Create New Account 12 Months',
           time: '5 min',
           price: r'$43.30',
           picture: const SizedBox(),
+          tall: tall,
           onTap: () {},
         );
-        await tester.pumpWidget(themed(ServiceRow([card, const ServiceCardBones()])));
+        await tester.pumpWidget(themed(ServiceRow([card, ServiceCardBones(tall: tall)])));
         final height = tester.getSize(find.byType(ServiceCard)).height;
         expect(tester.getSize(find.byType(ServiceCardBones)).height, closeTo(height, 0.5));
+      });
+    }
+
+    testWidgets('a step says how it went, and its time goes under it when there is no room beside it', (tester) async {
+      const steps = [
+        OrderStep('Payment confirmed', state: StepPhase.done, end: '10:42 AM UTC'),
+        OrderStep('Rejected', state: StepPhase.refused, end: '10:44 AM UTC'),
+        OrderStep('Delivered', state: StepPhase.next, end: 'Usually within one to three business days'),
+      ];
+      usePhone(tester, size: smallPhone);
+      await tester.pumpWidget(_column(const [Padding(padding: EdgeInsets.all(16), child: StepList(steps))]));
+      Rect of(String words) => tester.getRect(find.text(words));
+      expect(of('10:42 AM UTC').center.dy, of('Payment confirmed').center.dy);
+      expect(of('Rejected').top - of('Payment confirmed').top, 38);
+      expect(of(steps.last.end!).top, greaterThanOrEqualTo(of('Delivered').bottom));
+      expect(
+        [for (final step in steps) tester.getSemantics(find.text(step.title)).value],
+        ['Done', 'Refused', 'Not yet'],
+      );
+
+      // The boards of the dark stage give a row more room.
+      await tester.pumpWidget(_column(const [StepList(steps, onStage: true)]));
+      expect(of('Rejected').top - of('Payment confirmed').top, 42);
+
+      usePhone(tester, size: smallPhone, text: 2);
+      await tester.pumpWidget(_column(const [Padding(padding: EdgeInsets.all(16), child: StepList(steps))]));
+      expect(of('10:42 AM UTC').topLeft, of('Payment confirmed').bottomLeft);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final text in [1.0, 1.3]) {
+      testWidgets('the skeleton of rows has the height of the rows, text $text', (tester) async {
+        usePhone(tester, text: text);
+        for (final switches in [false, true]) {
+          Widget row(int _) => switches
+              ? SwitchRow(icon: LucideIcons.bell, title: 'Bell', note: 'Note', on: true, onChanged: (_) {})
+              : LinkRow(icon: LucideIcons.bell, title: 'Bell', note: 'Note', onTap: () {});
+          await tester.pumpWidget(
+            _column([RowGroup(children: List.generate(3, row)), RowBones(count: 3, switches: switches)]),
+          );
+          final height = tester.getSize(find.byType(RowGroup)).height;
+          // The lines of a scaled text are rounded up to whole pixels.
+          expect(tester.getSize(find.byType(RowBones)).height, closeTo(height, 3));
+        }
       });
     }
 

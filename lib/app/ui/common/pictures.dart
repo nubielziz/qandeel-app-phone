@@ -5,10 +5,12 @@ import 'package:imei_hub/app/ui/common/media_image.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/links/media_path.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:imei_hub/features/shop/domain/shop_config.dart';
+import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart';
 
 /// A picture the API serves. It fades in when it had to be loaded; [instead] stands there until then and when it cannot be had.
@@ -132,15 +134,25 @@ final class ServiceArt {
   /// The picture for a frame about [width] wide. The margin of a logo is the frame's. A frame that [fills] gives a logo none, so
   /// one that stands in for a photo that is not there gets its own from [framed].
   Widget picture({double width = 220, Widget Function(Widget logo) framed = _withMargin}) {
-    final own = switch ((_logo, _photo)) {
-      (final logo?, _) => _Logo(logo),
-      (_, final photo?) => Image.asset(photo, fit: BoxFit.cover, excludeFromSemantics: true, gaplessPlayback: true),
-      _ => _KindIcon(_type),
+    final own = switch (_photo) {
+      final photo? when _logo == null => Image.asset(
+        photo,
+        fit: BoxFit.cover,
+        excludeFromSemantics: true,
+        gaplessPlayback: true,
+      ),
+      _ => mark,
     };
     final path = _path;
     if (path == null) return own;
     return ApiPicture(path, width: width, instead: _logo == null && _photo != null ? own : framed(own));
   }
+
+  /// For a small plate beside the picture: the logo, else the icon of the kind.
+  Widget get mark => switch (_logo) {
+    final logo? => _Logo(logo),
+    null => _KindIcon(_type),
+  };
 
   static Widget _withMargin(Widget logo) =>
       Center(child: FractionallySizedBox(widthFactor: 0.62, heightFactor: 0.56, child: logo));
@@ -183,25 +195,37 @@ class _KindIcon extends StatelessWidget {
       FittedBox(child: AppIcon(iconOfType(type), size: 32, stroke: 1.8, color: _onPlate));
 }
 
-/// The picture of a way to pay: the one staff uploaded, else the logo of its company, else an icon.
-class PaymentPicture extends StatelessWidget {
-  const PaymentPicture({required this.logoPath, required this.preset, required this.kind, super.key});
+/// The method with this [id] from the account's list, for its picture and its kind; null until the list is read, and for a
+/// method that is no longer offered.
+PaymentMethod? knownMethod(WidgetRef ref, int? id) =>
+    id == null ? null : ref.watch(paymentMethodsProvider).value?.where((method) => method.id == id).firstOrNull;
 
-  PaymentPicture.of(PaymentMethod method, {super.key})
+/// The kind of a way to pay a checkout. The shop's settings do not say it: the name of the method does, as on the website.
+PaymentIconKind kindOfShopMethod(ShopPaymentMethod method) =>
+    switch ('${method.code} ${method.preset ?? ''}'.toLowerCase()) {
+      final name when name.contains(RegExp('crypto|usdt|btc|binance|nowpayments')) => PaymentIconKind.crypto,
+      final name when name.contains(RegExp('bank|cash|instapay|fawry')) => PaymentIconKind.bank,
+      _ => PaymentIconKind.card,
+    };
+
+/// A way to pay on its plate: the picture staff uploaded, else the logo of its company, else an icon.
+class PaymentPicture extends StatelessWidget {
+  const PaymentPicture({required this.size, required this.preset, required this.kind, super.key, this.logoPath});
+
+  PaymentPicture.of(PaymentMethod method, {required this.size, super.key})
     : logoPath = method.logoPath,
       preset = method.preset,
       kind = method.iconKind;
 
-  /// A way to pay a checkout. The shop's settings do not say its type: the name of the method does, as on the website.
-  PaymentPicture.ofShop(ShopPaymentMethod method, {super.key})
+  PaymentPicture.ofShop(ShopPaymentMethod method, {required this.size, super.key})
     : logoPath = method.logoPath,
       preset = method.preset,
-      kind = switch ('${method.code} ${method.preset ?? ''}'.toLowerCase()) {
-        final name when name.contains(RegExp('crypto|usdt|btc|binance|nowpayments')) => PaymentIconKind.crypto,
-        final name when name.contains(RegExp('bank|cash|instapay|fawry')) => PaymentIconKind.bank,
-        _ => PaymentIconKind.card,
-      };
+      kind = kindOfShopMethod(method);
 
+  /// The logos that bring their own ground or margin, so they fill the plate.
+  static const _whole = {'daftar_cash', 'instapay', 'nowpayments'};
+
+  final double size;
   final String? logoPath;
   final String? preset;
   final PaymentIconKind kind;
@@ -219,7 +243,49 @@ class PaymentPicture extends StatelessWidget {
         }, color: _onPlate),
       ),
     };
-    return ApiPicture(logoPath, instead: own, fit: BoxFit.contain, width: 64, ground: context.colors.plate);
+    return Plate(
+      size: size,
+      line: true,
+      fills: logoPath == null && _whole.contains(preset),
+      child: ApiPicture(logoPath, instead: own, fit: BoxFit.contain, width: size, ground: context.colors.plate),
+    );
+  }
+}
+
+/// The picture of the method a payment was made or asked with, which only the account's list knows.
+class UsedMethodPicture extends ConsumerWidget {
+  const UsedMethodPicture(this.methodId, {required this.size, super.key, this.code, this.type = MethodType.unknown});
+
+  final int? methodId;
+  final double size;
+
+  /// What the payment itself says about a method that is no longer offered. When it says nothing, a sheet of paper stands there.
+  final String? code;
+  final MethodType type;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (knownMethod(ref, methodId) case final method?) return PaymentPicture.of(method, size: size);
+    final methods = ref.watch(paymentMethodsProvider);
+    final hasLogo = paymentLogo(code) != null;
+    // An icon that turns into a logo a moment later would look like a mistake: the plate waits empty.
+    final waits = methodId != null && !hasLogo && !methods.hasValue && !methods.hasError;
+    final kind = switch (type) {
+      _ when methodId == null || waits => null,
+      MethodType.bank => PaymentIconKind.bank,
+      MethodType.usdt => PaymentIconKind.crypto,
+      MethodType.wise => PaymentIconKind.transfer,
+      MethodType.card => PaymentIconKind.card,
+      MethodType.unknown => hasLogo ? PaymentIconKind.card : null,
+    };
+    if (kind != null) return PaymentPicture(size: size, preset: code, kind: kind);
+    return Plate(
+      size: size,
+      line: true,
+      child: Center(
+        child: waits ? null : AppIcon(LucideIcons.fileText, size: size / 2, color: AppColors.light.inkFaint),
+      ),
+    );
   }
 }
 

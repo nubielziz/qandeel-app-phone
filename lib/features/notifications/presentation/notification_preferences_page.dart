@@ -469,7 +469,7 @@ class _Bones extends StatelessWidget {
         ),
         SizedBox(height: 14),
         Padding(padding: EdgeInsets.fromLTRB(2, 15, 0, 15), child: Bone(width: 110, height: 14)),
-        RowBones(count: 7),
+        RowBones(count: 7, switches: true),
       ],
     ),
   );

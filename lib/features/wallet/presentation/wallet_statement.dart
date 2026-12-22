@@ -244,9 +244,7 @@ class _DaysState extends ConsumerState<_Days> {
           ),
           _day(lines, start, place + 1 < starts.length ? starts[place + 1] : lines.length),
         ],
-        SliverToBoxAdapter(
-          child: ListEnd(widget.list, onMore: () => unawaited(ref.read(statementProvider.notifier).loadMore())),
-        ),
+        SliverToBoxAdapter(child: ListEnd(widget.list, onMore: ref.read(statementProvider.notifier).loadMore)),
       ],
     );
   }
