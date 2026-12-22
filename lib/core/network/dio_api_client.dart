@@ -17,6 +17,7 @@ import 'package:imei_hub/core/network/session_cookies.dart';
 import 'package:imei_hub/core/network/sse_parser.dart';
 import 'package:imei_hub/core/paging/page.dart';
 import 'package:imei_hub/core/session/session_signals.dart';
+import 'package:json_annotation/json_annotation.dart' show BadKeyException;
 
 /// The API client on Dio.
 final class DioApiClient implements ApiClient {
@@ -295,7 +296,9 @@ final class DioApiClient implements ApiClient {
     final status = response.statusCode ?? 0;
     _log?.call('$method ${redactPath(path)} $status ${watch.elapsedMilliseconds}ms ${_requestId(response) ?? ''}');
     if ((status >= 200 && status < 300) || (bytes && _isRedirect(status))) {
-      _cookies.remember(response.headers.value('x-csrf-token'));
+      final token = response.headers.value('x-csrf-token');
+      // Not the token of a session that ended or was replaced while the answer was on its way.
+      if (token != null && stamp == await _cookies.csrfToken()) _cookies.remember(token);
       return response;
     }
     final data = response.data;
@@ -364,6 +367,9 @@ final class DioApiClient implements ApiClient {
       return decode(text.trim().isEmpty ? null : jsonDecode(text));
     } on FormatException catch (error) {
       throw invalid(error);
+      // A key marked as required that is missing. The text names the key and quotes nothing.
+    } on BadKeyException catch (error) {
+      throw invalid(error);
       // A key that is missing or has another type fails as a TypeError inside the generated `fromJson`.
       // ignore: avoid_catching_errors
     } on TypeError catch (error) {
@@ -382,21 +388,21 @@ final class DioApiClient implements ApiClient {
 /// Leaves out a cookie that Dart cannot read (quotes, a space, a letter outside ASCII). Browsers take such a cookie of a proxy or
 /// a firewall, but the package would give up the whole answer for it, as if the connection was lost.
 final class _ReadableCookies extends CookieManager {
-  _ReadableCookies(super.cookieJar) : super(ignoreInvalidCookies: true);
+  _ReadableCookies(super.cookieJar);
 
   @override
-  Future<void> saveCookies(Response<dynamic> response) {
-    final sent = response.headers['set-cookie'];
-    if (sent != null) response.headers.set('set-cookie', [...sent.where(_isReadable)]);
-    return super.saveCookies(response);
+  Future<void> saveCookies(Response<dynamic> response) async {
+    final cookies = [for (final header in response.headers['set-cookie'] ?? const <String>[]) ?_read(header)];
+    if (cookies.isEmpty) return;
+    await cookieJar.saveFromResponse(response.requestOptions.uri.resolveUri(response.realUri), cookies);
   }
 
-  static bool _isReadable(String header) {
+  /// The cookie as the device's record will be read, or null: one that is lost there takes the session beside it along.
+  static Cookie? _read(String header) {
     try {
-      Cookie.fromSetCookieValue(header);
-      return true;
+      return Cookie.fromSetCookieValue('${Cookie.fromSetCookieValue(header)}');
     } on Exception {
-      return false;
+      return null;
     }
   }
 }

@@ -281,6 +281,25 @@ void main() {
       });
     });
 
+    test('and the list go on after an answer without a key it should have', () async {
+      app.api.example('GET', '/store/v1/me');
+      rows = [_row(1)..remove('lastMessageFrom')];
+      await app.signIn(AccountFamily.store);
+      app
+        ..watch(unreadTicketsProvider)
+        ..watch(ticketListProvider);
+      await pumpEventQueue();
+      expect(app.container.read(ticketListProvider).error, isA<InvalidResponseFailure>());
+      expect(dot(), isFalse);
+
+      rows = [_row(1, hasUnread: true)];
+      now = now.add(const Duration(minutes: 1));
+      await app.container.read(unreadTicketsProvider.notifier).onNavigation();
+      await app.container.read(ticketListProvider.notifier).refresh();
+      expect(dot(), isTrue);
+      expect(app.container.read(ticketListProvider).requireValue.items, hasLength(1));
+    });
+
     test('stops after a 401 or 403 and keeps the last value after another failure', () async {
       rows = [_row(1, hasUnread: true)];
       await app.signIn(AccountFamily.client);

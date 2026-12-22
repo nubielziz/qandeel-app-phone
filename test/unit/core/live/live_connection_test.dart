@@ -607,6 +607,16 @@ void main() {
       });
     }
 
+    _test('after a first ready that came late because the app was left for minutes', (h) {
+      h.start();
+      h.connection.pause();
+      h.elapse(const Duration(minutes: 10));
+      h.connection.resume();
+      expect(h.attempts, hasLength(2));
+      h.last.ready();
+      expect(h.readAgain, [ReadAgainReason.ready]);
+    });
+
     _test('after a start that follows a refusal, but not after one that follows a stop', (h) {
       h.start();
       h.last.refuse(403);

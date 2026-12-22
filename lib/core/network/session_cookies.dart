@@ -24,8 +24,8 @@ final class SessionCookies {
   /// The token of the last `X-CSRF-Token` header, for an answer that sets no cookie.
   String? _remembered;
 
-  void remember(String? token) {
-    if (token != null && token.isNotEmpty) _remembered = token;
+  void remember(String token) {
+    if (token.isNotEmpty) _remembered = token;
   }
 
   /// The CSRF token to send, or null without a session.
