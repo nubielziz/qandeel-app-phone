@@ -21,7 +21,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// The second step of a customer's purchase: an open checkout is looked over, agreed to and paid.
 class CheckoutPage extends ConsumerStatefulWidget {
-  const CheckoutPage(this.token, {super.key, this.art, this.returned = false});
+  const CheckoutPage(this.token, {super.key, this.art, this.returned = false, this.overForm = false});
 
   /// Opens the checkout without an account, so it is a password: never shown.
   final String token;
@@ -31,6 +31,10 @@ class CheckoutPage extends ConsumerStatefulWidget {
 
   /// Whether the buyer comes back from a payment page to choose another way to pay.
   final bool returned;
+
+  /// Whether the form that opened the checkout lies under it. To start again, the page then closes with true: the form still holds
+  /// what was typed.
+  final bool overForm;
 
   @override
   ConsumerState<CheckoutPage> createState() => _CheckoutPageState();
@@ -76,6 +80,9 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
 
   void _show({required bool status}) => setState(() => _status = status);
 
+  void _restart(CheckoutStart? start) =>
+      widget.overForm ? Navigator.pop(context, true) : restartPurchase(context, start);
+
   @override
   Widget build(BuildContext context) {
     final now = ref.watch(openCheckoutProvider(widget.token));
@@ -96,7 +103,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
         key: const ValueKey('status'),
         art: widget.art,
         onChooseAgain: () => _show(status: false),
-        onRestart: (start) => restartPurchase(context, start),
+        onRestart: _restart,
       );
     } else if (_message(state) case final message?) {
       page = CheckoutMessagePage(key: const ValueKey('message'), title: 'Review and pay', message: message);
@@ -107,13 +114,14 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
         state: open,
         art: widget.art,
         payButton: _payButton,
-        onRestart: (start) => restartPurchase(context, start),
+        onRestart: _restart,
         onSeeStatus: _started ? () => _show(status: true) : null,
       );
     }
+    final paying = open != null && open.payment is PaymentSending && open.choice is BalanceChoice;
     return PopScope(
-      // From the payment the way back leads to the ways to pay.
-      canPop: open == null || !_status,
+      // From the payment the way back leads to the ways to pay. Money that is on its way is waited for: it has an answer to give.
+      canPop: !paying && (open == null || !_status),
       onPopInvokedWithResult: (left, _) {
         if (!left) _show(status: false);
       },
@@ -138,9 +146,9 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
       text: "The price lock ended. Start again to get today's price.",
       actions: [
         AppButton(
-          restart == null ? 'Browse services' : 'Start again',
+          restart == null && !widget.overForm ? 'Browse services' : 'Start again',
           kind: ButtonKind.stage,
-          onTap: () => restartPurchase(context, restart),
+          onTap: () => _restart(restart),
         ),
       ],
     ),

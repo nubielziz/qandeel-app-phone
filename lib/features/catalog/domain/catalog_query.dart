@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:imei_hub/core/format/text.dart';
 import 'package:imei_hub/core/json/json.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
+import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_category.dart';
 import 'package:imei_hub/features/catalog/domain/search_text.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
@@ -151,7 +152,7 @@ final class CatalogQuery {
 
 /// The API accepts 100 characters. A text with nothing to search for is no search.
 String _searchFor(String typed) {
-  final text = cutText(cleanText(typed), 100).trim();
+  final text = cutText(cleanText(latinDigits(typed)), 100).trim();
   return searchText(text).isEmpty ? '' : text;
 }
 

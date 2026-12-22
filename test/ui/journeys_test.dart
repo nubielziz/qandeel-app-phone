@@ -18,6 +18,8 @@ import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/account/presentation/account_page.dart';
 import 'package:imei_hub/features/account/presentation/profile_page.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_page.dart';
+import 'package:imei_hub/features/catalog/presentation/service_page.dart';
+import 'package:imei_hub/features/checkout/presentation/checkout_form_page.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_page.dart';
 import 'package:imei_hub/features/checkout/presentation/order_form_page.dart';
 import 'package:imei_hub/features/checkout/presentation/payment_wait_page.dart';
@@ -30,6 +32,7 @@ import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/session/presentation/welcome_page.dart';
 
 import '../support/fake_api.dart';
+import 'buy/checkout_helpers.dart' as shop;
 import 'buy/merchant_answers.dart';
 import 'support/pump.dart';
 import 'support/whole_app.dart';
@@ -104,6 +107,93 @@ void main() {
     }
     expect(find.byType(PlacedPage, skipOffstage: false), findsNothing);
   }, answers: purchase);
+
+  group('a customer who has filled in the form', () {
+    final checkout = shop.agreed(shop.openJson());
+    final answers = {
+      shop.serviceRoute: shop.gsxService,
+      shop.session: {...checkout, 'balancePayable': true},
+      '/store/v1/config': shop.configJson(),
+    };
+    final next = find.text('Continue to payment');
+
+    /// Goes from the service over its form to the checkout.
+    Future<void> toCheckout(WholeApp app) async {
+      app.api.reply('POST', shop.sessions, shop.openJson(), status: 201);
+      await app.open(family: AccountFamily.store);
+      await app.go(const AppDestination.service(shop.slug));
+      await app.tap(find.text('Order now'));
+      await app.tester.enterText(find.byType(EditableText).first, imei);
+      await app.tap(next);
+      await app.pass();
+      expect(find.byType(CheckoutPage), findsOneWidget);
+    }
+
+    void onlyTheForm() {
+      expect(find.byType(CheckoutPage, skipOffstage: false), findsNothing);
+      expect(find.byType(CheckoutFormPage), findsOneWidget);
+      expect(find.text('This IMEI is valid.'), findsOneWidget);
+    }
+
+    void neitherPage() {
+      expect(find.byType(CheckoutPage, skipOffstage: false), findsNothing);
+      expect(find.byType(CheckoutFormPage, skipOffstage: false), findsNothing);
+    }
+
+    wholeAppTest('goes back to it from the checkout, on again, and leaves both once it is paid', (app) async {
+      await toCheckout(app);
+      await app.back();
+      onlyTheForm();
+      await app.tap(next);
+      await app.pass();
+      expect(app.api.sent('POST', shop.sessions), hasLength(2));
+      app.api.reply('POST', shop.balanceRoute, shop.balanceAnswer, status: 201);
+      await app.tap(find.textContaining('Pay '));
+      await app.pass(1500);
+      expect(find.byType(PlacedPage), findsOneWidget);
+      neitherPage();
+    }, answers: answers);
+
+    wholeAppTest('is not led back to it once a payment page was opened', (app) async {
+      await toCheckout(app);
+      app.api.reply('POST', shop.payRoute, shop.payAnswer, status: 201);
+      await app.tap(find.textContaining('Pay '));
+      expect(find.text('Confirming your payment'), findsOneWidget);
+      await app.back();
+      expect(find.byType(CheckoutPage), findsOneWidget);
+      await app.back();
+      neitherPage();
+      expect(find.byType(ServicePage), findsOneWidget);
+    }, answers: {...answers, shop.session: checkout});
+
+    wholeAppTest(
+      'finds it again when the price lock has ended',
+      (app) async {
+        await toCheckout(app);
+        await app.tap(find.text('Start again'));
+        onlyTheForm();
+        app.api.reply('GET', shop.session, checkout);
+        await app.tap(next);
+        await app.pass();
+        expect(find.textContaining('Pay '), findsOneWidget);
+      },
+      answers: {
+        ...answers,
+        shop.session: {...checkout, 'status': 'expired'},
+      },
+    );
+
+    wholeAppTest('and became a merchant meanwhile orders at the own price, with neither page behind', (app) async {
+      await toCheckout(app);
+      await app.signIn(AccountFamily.client);
+      await app.pass();
+      await app.tap(find.text('Order at your price'));
+      expect(find.byType(OrderFormPage), findsOneWidget);
+      neitherPage();
+      await app.back();
+      expect(find.byType(ServicePage), findsOneWidget);
+    }, answers: answers);
+  });
 
   wholeAppTest('coming back from the payment page takes the place of the open checkout', (app) async {
     await app.browse();

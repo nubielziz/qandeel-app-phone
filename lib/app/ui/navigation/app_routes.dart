@@ -238,17 +238,29 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
   );
 
   @override
-  void orderAgain(int serviceId, {String? imei, int? quantity, bool replace = false}) => _startOrder(
+  void orderAgain(
+    int serviceId, {
+    String? imei,
+    int? quantity,
+    Map<String, String> inputs = const {},
+    bool replace = false,
+  }) => _startOrder(
     OwnPasswordGate(
-      child: OrderFormPage(serviceId: serviceId, imei: imei, quantity: quantity),
+      child: OrderFormPage(serviceId: serviceId, imei: imei, quantity: quantity, inputs: inputs),
     ),
     replace: replace,
   );
 
   void _startOrder(Widget page, {bool replace = false}) {
     final route = _pageRoute(page);
-    _push(route, replace: replace);
-    _order ??= route;
+    if (replace && _order != null) {
+      // Also from the checkout that lies over its form: that form must not come back under the new one.
+      _pushInstead(route, of: _order);
+      _order = route;
+    } else {
+      _push(route, replace: replace);
+      _order ??= route;
+    }
   }
 
   @override

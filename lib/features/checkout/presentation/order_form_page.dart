@@ -37,13 +37,23 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 
 /// A merchant's order of one service, paid from the wallet: first its details, then the review with the Pay button.
 class OrderFormPage extends ConsumerStatefulWidget {
-  const OrderFormPage({required this.serviceId, super.key, this.imei, this.quantity, this.known});
+  const OrderFormPage({
+    required this.serviceId,
+    super.key,
+    this.imei,
+    this.quantity,
+    this.inputs = const {},
+    this.known,
+  });
 
   final int serviceId;
 
-  /// What fills the first IMEI box and the quantity when the form opens.
+  /// What fills the box of the device and the quantity when the form opens.
   final String? imei;
   final int? quantity;
+
+  /// The values of an earlier order, by the keys of its fields. What the service takes no more is left out.
+  final Map<String, String> inputs;
 
   /// The service as the page before showed it: its name and picture stand here while the form is read.
   final Service? known;
@@ -94,8 +104,14 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
   }
 
   void _prefill(OrderDraft draft) {
-    final box = draft.detail.fields.where((field) => field.type == OrderFieldType.imei).firstOrNull;
-    if (widget.imei case final imei? when box != null) _form.setField(box.key, imei);
+    for (final field in draft.detail.fields) {
+      if (widget.inputs[field.key] case final value? when field.check(value) == null) _form.setField(field.key, value);
+    }
+    final boxes = draft.detail.fields.where((field) => field.type == OrderFieldType.imei);
+    final box = boxes.where((field) => field.isMainInput).firstOrNull ?? boxes.firstOrNull;
+    if (widget.imei case final imei? when box != null && !widget.inputs.containsKey(box.key)) {
+      _form.setField(box.key, imei);
+    }
     if (widget.quantity case final quantity? when draft.rule.parse('$quantity') != null) _form.setQuantity('$quantity');
   }
 

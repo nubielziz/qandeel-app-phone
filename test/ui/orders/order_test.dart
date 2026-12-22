@@ -379,10 +379,20 @@ void main() {
       expect(find.text('This file is no longer available.'), findsOneWidget);
     });
 
-    testScreen('is ordered again with its IMEI', (screen) async {
-      await open(screen, finishedOrder());
+    testScreen('is ordered again with its quantity and every value', (screen) async {
+      final answers = {'imei': '356938035643809', 'network': 'Vodafone UK'};
+      await open(
+        screen,
+        finishedOrder({
+          'quantity': 3,
+          'answers': [
+            for (final MapEntry(:key, :value) in answers.entries) {'key': key, 'label': key, 'value': value},
+          ],
+        }),
+      );
       await screen.tap(find.text('Order again'));
-      expect(screen.routes.ordersAgain.single, (serviceId: 5, imei: '356938035643809', quantity: null));
+      expect(screen.routes.ordersAgain.single, (serviceId: 5, imei: '356938035643809', quantity: 3));
+      expect(screen.routes.inputsAgain.single, answers);
     });
 
     testScreen('stays on screen when it cannot be read again, and says so', (screen) async {

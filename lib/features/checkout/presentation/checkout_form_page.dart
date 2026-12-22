@@ -30,6 +30,7 @@ import 'package:imei_hub/core/validation/order_field.dart';
 import 'package:imei_hub/features/catalog/domain/service.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_controller.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_state.dart';
+import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_page.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_parts.dart';
 import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
@@ -83,7 +84,7 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
       case FormMerchant(:final serviceId):
         leave(() => _toOrderForm(serviceId));
       case FormOpened(:final token):
-        leave(() => _toCheckout(token));
+        leave(() => unawaited(_toCheckout(token)));
       case FormLoading() || FormUnavailable() || FormSignIn() || FormClosed():
         _filled = null;
     }
@@ -103,8 +104,19 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
   void _toOrderForm(int serviceId) =>
       Go.of(context).orderAgain(serviceId, imei: widget.imei, quantity: widget.quantity, replace: true);
 
-  void _toCheckout(String token) =>
-      replaceWith(context, CheckoutPage(token, art: (_filled?.service.service ?? widget.known)?.art));
+  /// The form stays under the checkout, so whoever comes back to correct something finds what was typed.
+  Future<void> _toCheckout(String token) async {
+    final art = (_filled?.service.service ?? widget.known)?.art;
+    final startsAgain = await Navigator.of(context)
+        .push(MaterialPageRoute<bool>(builder: (_) => CheckoutPage(token, art: art, overForm: true)));
+    if (!mounted || !context.isOpenPage) return;
+    final kept = ref.read(unfinishedCheckoutProvider);
+    // The money of a payment page can still arrive: a step back must not lead to a second payment.
+    if (startsAgain != true && kept != null && kept.token == token && kept.paymentStarted) return context.leavePage();
+    stay();
+    _form.takeUpAgain();
+    _follow(ref.read(checkoutFormProvider(_start)));
+  }
 
   Future<void> _submit() async {
     FocusManager.instance.primaryFocus?.unfocus();

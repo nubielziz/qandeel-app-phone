@@ -37,6 +37,9 @@ final class RecordingRoutes implements AppRoutes {
   final List<({Service service, String? imei, Object? heroTag})> services = [];
   final List<({Service service, String? imei, int? quantity})> orders = [];
   final List<({int serviceId, String? imei, int? quantity})> ordersAgain = [];
+
+  /// What each of [ordersAgain] brought back.
+  final List<Map<String, String>> inputsAgain = [];
   final List<({PlacedOrder order, Rect? from})> placedOrders = [];
   final List<String> searches = [];
 
@@ -55,8 +58,16 @@ final class RecordingRoutes implements AppRoutes {
       orders.add((service: service, imei: imei, quantity: quantity));
 
   @override
-  void orderAgain(int serviceId, {String? imei, int? quantity, bool replace = false}) =>
-      ordersAgain.add((serviceId: serviceId, imei: imei, quantity: quantity));
+  void orderAgain(
+    int serviceId, {
+    String? imei,
+    int? quantity,
+    Map<String, String> inputs = const {},
+    bool replace = false,
+  }) {
+    ordersAgain.add((serviceId: serviceId, imei: imei, quantity: quantity));
+    inputsAgain.add(inputs);
+  }
 
   @override
   void placed(PlacedOrder order, {Rect? from}) => placedOrders.add((order: order, from: from));

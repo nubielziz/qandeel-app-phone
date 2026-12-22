@@ -689,6 +689,28 @@ void main() {
       expect(open().messages[inputBox('note')], 'This field is required.');
     });
 
+    formTest('names a box that is gone before anything is paid, and leaves it out with the next tap', () {
+      openForm(serviceAnswer(fields: [imeiField, field('note', required: false), field('colour', required: false)]));
+      form()
+        ..setField('imei', imei)
+        ..setField('note', 'Blue');
+      expect(form().proceed(), isNull);
+      // Nothing was typed for the colour, so nobody misses it.
+      serviceNow(serviceAnswer());
+      place();
+      expect(sends(), isEmpty);
+      expect(open().isSending, isFalse);
+      expect(open().step, OrderStep.review);
+      final label = field('note')['label'];
+      expect(
+        (open().refusal! as OrderFailed).message,
+        'This service no longer asks for: $label. Check the order, then pay again.',
+      );
+      place();
+      expect((sends().single.body! as Map)['inputs'], {'imei': imei});
+      expect(open().placedOrderId, 901);
+    });
+
     formTest('runs once for two taps, holds the form and drops a read that was running', () {
       reachReview();
       final dropped = Completer<FakeReply>();
@@ -827,6 +849,19 @@ void main() {
       time.elapse(second * 10);
       expect(sends(), hasLength(1));
       expect(readsBehind(), [2, 2]);
+    });
+
+    formTest('leaves open what stays in the wallet, which may have paid already', () {
+      reachReview();
+      expect(open().afterOrder, isNotNull);
+      app.api
+        ..on('POST', _orders, (_) => FakeReply.unreachable())
+        ..reply('GET', _walletRoute, merchantWallet('1.0000'));
+      place();
+      time.elapse(second);
+      expect(open().refusal, isA<OrderUnsure>());
+      expect(open().available, Money.parse('1', 'USD'));
+      expect((open().afterOrder, open().isLowBalance), (null, false));
     });
 
     formTest('is not an ordinary refusal, which reads nothing', () {

@@ -427,6 +427,19 @@ void main() {
       });
     });
 
+    test('that is refused as if the checkout were over says so only while the checkout is still open', () async {
+      final app = _shop()..api.problem('POST', payRoute, 409, 'INVALID_TRANSITION');
+      await app.open();
+      app.accept();
+      await app.pay();
+      expect(app.reads, hasLength(2));
+      expect(app.view.problem!.message, startsWith('We could not start this payment, so you were not charged.'));
+      expect(app.view.problem!.wayOut, CheckoutWayOut.services);
+      app.api.reply('GET', session, checkoutJson({'status': 'expired'}));
+      await app.pay();
+      expect(app.state, isA<CheckoutExpired>());
+    });
+
     test('a lost connection keeps the key for the next tap, and another payment gets a new one', () async {
       final app = _shop()
         ..api.on('POST', payRoute, (_) => FakeReply.unreachable(DioExceptionType.receiveTimeout))
@@ -1248,6 +1261,40 @@ void main() {
       app.api.reply('GET', session, checkoutJson({'status': 'paid', 'trackingToken': orderToken}));
       await app.pay();
       expect(app.state, isA<CheckoutPaid>());
+    });
+
+    test('a service that is off sale is named once the checkout turns out to be open, and not before', () {
+      fakeAsync((time) {
+        const moment = Duration(milliseconds: 10);
+        final app = TestApp(clock: time.getClock(beforeExpiry).now);
+        app.api
+          ..reply('GET', '/store/v1/me/wallet', walletJson())
+          ..reply('GET', session, checkoutJson({'balancePayable': true}))
+          ..reply('POST', consents, _consent(_granted), status: 201)
+          ..problem('POST', balanceRoute, 409, 'INVALID_TRANSITION');
+        signInRetail(app).ignore();
+        time.elapse(moment);
+        app.open().ignore();
+        time.elapse(moment);
+        app.accept();
+        app.api.problem('GET', session, 500, 'INTERNAL_ERROR');
+        app.controller.pay().ignore();
+        time.elapse(moment);
+        expect(app.view.problem!.message, startsWith('This checkout was already paid or has expired.'));
+        app.api.reply('GET', session, checkoutJson({'balancePayable': true}));
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 1));
+        expect(
+          app.view.problem!.message,
+          'This service is no longer available, so nothing was charged. Choose another one.',
+        );
+        expect(app.view.problem!.wayOut, CheckoutWayOut.services);
+        // Another way to pay starts without that word, and a read of the checkout does not bring it back.
+        app.controller.choose(const GatewayChoice('card'));
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 1));
+        expect(app.view.problem, isNull);
+      });
     });
 
     test('nothing of the account stays for the next one', () async {

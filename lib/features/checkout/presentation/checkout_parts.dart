@@ -46,6 +46,7 @@ Refusal checkoutRefusal(BuildContext context, CheckoutProblem? problem, {VoidCal
       CheckoutWayOut.support => lead('Contact support', const AppDestination.support()),
       CheckoutWayOut.addFunds => lead('Add funds', const AppDestination.addFunds()),
       CheckoutWayOut.reopen => LinkButton('Start a new checkout', onTap: onReopen),
+      CheckoutWayOut.services => lead('Browse services', const AppDestination.services()),
     },
   );
 }

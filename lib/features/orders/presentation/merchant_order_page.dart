@@ -237,7 +237,12 @@ class _MerchantOrder extends ConsumerWidget {
         OrderTile(
           LucideIcons.refreshCw,
           'Order again',
-          onTap: () => Go.of(context).orderAgain(order.serviceId, imei: _imei),
+          onTap: () => Go.of(context).orderAgain(
+            order.serviceId,
+            imei: _imei,
+            quantity: order.quantity,
+            inputs: {for (final OrderAnswer(:key, :value) in detail.answers) key: value},
+          ),
         ),
         ?switch (order.verificationStatus) {
           VerificationStatus.requested => const OrderTile.done(LucideIcons.badgeCheck, 'Verification requested'),

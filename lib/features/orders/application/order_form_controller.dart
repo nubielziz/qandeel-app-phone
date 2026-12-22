@@ -178,6 +178,23 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
       state = current.copyWith(isSending: false, step: OrderStep.details, showsProblems: true);
       return null;
     }
+    // What was entered for a field the service has no more would be left out of the order without a word. An order whose
+    // answer was lost is sent as it was.
+    final asked = {for (final field in draft.detail.fields) field.key};
+    final dropped = [
+      for (final field in shown.detail.fields)
+        if (!asked.contains(field.key) && field.sent(shown.values[field.key] ?? '') != null) field.label,
+    ];
+    if (dropped.isNotEmpty && !(_unanswered?.entersSame(draft) ?? false)) {
+      state = current.copyWith(
+        isSending: false,
+        refusal: OrderFailed(
+          const ApiFailure(status: 422, code: ApiCodes.validationFailed),
+          'This service no longer asks for: ${dropped.join(', ')}. Check the order, then pay again.',
+        ),
+      );
+      return null;
+    }
     final listed = shown.detail.service.price;
     final price = draft.detail.service.price;
     if (price > listed) {

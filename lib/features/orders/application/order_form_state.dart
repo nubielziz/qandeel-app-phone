@@ -72,15 +72,15 @@ abstract class OrderFormOpen with _$OrderFormOpen implements OrderFormState {
     if (refusedBoxes.containsKey(quantityBox)) quantityBox: draft.rule.invalidText,
   };
 
-  /// What stays in the wallet after this order.
+  /// What stays in the wallet after this order. Null also while nobody knows whether the wallet has paid it already.
   Money? get afterOrder => switch (available) {
-    final money? => money - draft.total,
-    null => null,
+    final money? when refusal is! OrderUnsure => money - draft.total,
+    _ => null,
   };
 
   /// The wallet does not cover the order. A notice, not a lock.
   bool get isLowBalance => switch (available) {
-    final money? => draft.total > money,
-    null => false,
+    final money? when refusal is! OrderUnsure => draft.total > money,
+    _ => false,
   };
 }

@@ -264,7 +264,7 @@ class _WalletCard extends ConsumerWidget {
           ink: colors.stageInkSoft,
           amount: BalanceText(after, style: AppType.heading.tabular.copyWith(fontWeight: FontWeight.w800)),
         )
-      else if (!wallet.hasError)
+      else if (form.available == null && !wallet.hasError)
         _AmountRow('Balance after the order', ink: colors.stageInkSoft, amount: _waiting),
     ];
     return DecoratedBox(

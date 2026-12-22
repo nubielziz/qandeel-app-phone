@@ -31,6 +31,9 @@ mixin LeavesOnce<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     _leave();
   }
 
+  /// The page it led to was closed, so this one is there again and can leave once more.
+  void stay() => _left = false;
+
   // A state can arrive while the page is being built, when nothing may be opened.
   void _leave() => scheduleMicrotask(() {
     final way = _way;

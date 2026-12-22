@@ -99,7 +99,7 @@ void main() {
   });
 
   group('the form', () {
-    testScreen('sends what was typed and opens the checkout in its place', (screen) async {
+    testScreen('sends what was typed, and still holds it on the way back from the checkout', (screen) async {
       screen
         ..shop(service: _several)
         ..api.reply('POST', sessions, openJson());
@@ -118,7 +118,14 @@ void main() {
       expect(sent, containsPair('inputs', {'imei': imei}));
       expect(find.byType(CheckoutFormPage), findsNothing);
       expect(screen.tester.widget<CheckoutPage>(find.byType(CheckoutPage)).token, token);
-      expect(Navigator.of(screen.tester.element(find.byType(CheckoutPage))).canPop(), isFalse);
+
+      await screen.back();
+      await screen.pass(1000);
+      expect(find.byType(CheckoutPage), findsNothing);
+      expect(screen.tester.widget<EditableText>(_box('Quantity')).controller.text, '4');
+      expect(find.text('This IMEI is valid.'), findsOneWidget);
+      expect(_continue.hitTestable(), findsOneWidget);
+      expect(screen.tester.widget<AppButton>(_continue).busy, isFalse);
     });
 
     testScreen('asks a guest for the email and the country, an account for neither', environment: guestBuild, (
