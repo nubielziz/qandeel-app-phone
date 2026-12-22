@@ -94,14 +94,9 @@ final class ConversationController extends Notifier<ConversationState> {
     _again = false;
     _markedUpTo = 0;
     _shownUpTo = null;
-    // A portal ticket is private: it is read only for a known account.
-    if (_closed || access is TicketById && who?.scope == null) {
+    if (_unreadable(who) case final unreadable?) {
       life.cancel();
-      return switch (who) {
-        _ when _closed => const ConversationClosed(),
-        null => const ConversationLoading(),
-        _ => const ConversationFailed(ApiFailure(status: 401, code: ApiCodes.unauthorized)),
-      };
+      return unreadable;
     }
 
     _repository = ref.watch(supportRepositoryProvider);
@@ -138,6 +133,20 @@ final class ConversationController extends Notifier<ConversationState> {
     ref.onDispose(poll.cancel);
     unawaited(_reload());
     return const ConversationLoading();
+  }
+
+  /// What stands here instead of the ticket when [who] cannot read it, or null. A portal ticket is private: only a merchant
+  /// who is signed in reads it.
+  ConversationState? _unreadable(({AccountScope? scope})? who) {
+    if (_closed) return const ConversationClosed();
+    if (access is TicketByToken) return null;
+    if (who == null) return const ConversationLoading();
+    try {
+      ref.watchFamily(AccountFamily.client);
+      return null;
+    } on Failure catch (failure) {
+      return ConversationFailed(failure);
+    }
   }
 
   /// A token ticket has its own stream; a portal ticket hears the account's.

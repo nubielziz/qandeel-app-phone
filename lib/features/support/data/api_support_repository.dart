@@ -18,14 +18,9 @@ final class ApiSupportRepository implements SupportRepository {
 
   final ApiClient _api;
 
-  static String _accountPath(AccountFamily family) => switch (family) {
+  static String _listPath(AccountFamily family) => switch (family) {
     AccountFamily.store => '/store/v1/me/tickets',
     AccountFamily.client => '/client/tickets',
-  };
-
-  static String _path(TicketAccess access) => switch (access) {
-    TicketByToken(:final token) => '/store/v1/tickets/${segment(token)}',
-    TicketById(:final id) => '/client/tickets/${segment(id)}',
   };
 
   static WriteOptions _options(TicketAccess access) => WriteOptions(endsSession: access is TicketById);
@@ -39,7 +34,7 @@ final class ApiSupportRepository implements SupportRepository {
     RequestCancellation? cancellation,
   }) async {
     final page = await _api.list(
-      _accountPath(family),
+      _listPath(family),
       decodeItem: object(TicketRowDto.fromJson),
       query: listQuery(
         start: start,
@@ -57,7 +52,7 @@ final class ApiSupportRepository implements SupportRepository {
   @override
   Future<CreatedTicket> open(AccountFamily family, AccountTicketForm form, {required List<int> fileIds}) => _api.write(
     WriteMethod.post,
-    _accountPath(family),
+    _listPath(family),
     decode: (json) => object(TicketDto.fromJson)(json).toCreated(),
     body: {
       'subject': form.subject.trim(),
@@ -91,7 +86,10 @@ final class ApiSupportRepository implements SupportRepository {
 
   @override
   Future<Ticket> read(TicketAccess access, {RequestCancellation? cancellation}) => _api.get(
-    _path(access),
+    switch (access) {
+      TicketByToken(:final token) => '/store/v1/tickets/${segment(token)}',
+      TicketById(:final id) => '/client/tickets/${segment(id)}',
+    },
     decode: (json) => object(TicketDto.fromJson)(json).toDomain(),
     cancellation: cancellation,
     endsSession: access is TicketById,
@@ -100,7 +98,10 @@ final class ApiSupportRepository implements SupportRepository {
   @override
   Future<TicketMessage> send(TicketAccess access, {required String body, required List<int> fileIds}) => _api.write(
     WriteMethod.post,
-    '${_path(access)}/messages',
+    switch (access) {
+      TicketByToken(:final token) => '/store/v1/tickets/${segment(token)}/messages',
+      TicketById(:final id) => '/client/tickets/${segment(id)}/messages',
+    },
     decode: (json) => object(TicketMessageDto.fromJson)(json).toDomain(),
     body: {'body': body, if (fileIds.isNotEmpty) 'fileIds': fileIds},
     options: _options(access),
@@ -109,7 +110,10 @@ final class ApiSupportRepository implements SupportRepository {
   @override
   Future<void> markRead(TicketAccess access, int upToMessageId) => _api.run(
     WriteMethod.post,
-    '${_path(access)}/read',
+    switch (access) {
+      TicketByToken(:final token) => '/store/v1/tickets/${segment(token)}/read',
+      TicketById(:final id) => '/client/tickets/${segment(id)}/read',
+    },
     body: {'upToMessageId': upToMessageId},
     options: _options(access),
   );
@@ -121,7 +125,7 @@ final class ApiSupportRepository implements SupportRepository {
     void Function(int sent, int total)? onProgress,
     RequestCancellation? cancellation,
   }) => _api.upload(
-    '${_path(TicketByToken(token))}/files',
+    '/store/v1/tickets/${segment(token)}/files',
     file,
     decode: (json) => object(TicketAttachmentDto.fromJson)(json).toDomain(),
     onProgress: onProgress,
@@ -130,9 +134,16 @@ final class ApiSupportRepository implements SupportRepository {
 
   @override
   Future<DownloadedFile> download(TicketAccess access, TicketAttachment file, {RequestCancellation? cancellation}) =>
-      _api.download('${_path(access)}/files/${segment(file.id)}', fallbackName: file.name, cancellation: cancellation);
+      _api.download(
+        switch (access) {
+          TicketByToken(:final token) => '/store/v1/tickets/${segment(token)}/files/${segment(file.id)}',
+          TicketById(:final id) => '/client/tickets/${segment(id)}/files/${segment(file.id)}',
+        },
+        fallbackName: file.name,
+        cancellation: cancellation,
+      );
 
   @override
   Stream<ServerEvent> stream(String token, {String? cursor, RequestCancellation? cancellation}) =>
-      _api.events('${_path(TicketByToken(token))}/stream', query: {'cursor': cursor}, cancellation: cancellation);
+      _api.events('/store/v1/tickets/${segment(token)}/stream', query: {'cursor': cursor}, cancellation: cancellation);
 }

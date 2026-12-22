@@ -256,7 +256,9 @@ void main() {
     await pumpEventQueue();
     app.watch(guestTicketListProvider);
     await pumpEventQueue();
-    List<String> listed() => [for (final ticket in app.container.read(guestTicketListProvider)) ticket.label];
+    List<String> listed() => [
+      for (final ticket in app.container.read(guestTicketListProvider).requireValue) ticket.label,
+    ];
     expect(listed(), ['T-2', 'T-1']);
 
     await app.signIn(AccountFamily.store);

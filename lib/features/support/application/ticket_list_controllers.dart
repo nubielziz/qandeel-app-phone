@@ -135,21 +135,8 @@ final class UnreadTicketsController extends Notifier<bool> {
 
 final unreadTicketsProvider = NotifierProvider<UnreadTicketsController, bool>(UnreadTicketsController.new);
 
-/// The tickets a guest opened on this device, newest first; empty while somebody is signed in.
-final class GuestTicketsController extends Notifier<List<AccessToken>> {
-  @override
-  List<AccessToken> build() {
-    if (ref.watch(accountScopeOrNullProvider) == null) unawaited(_load());
-    return const [];
-  }
-
-  Future<void> _load() async {
-    final ref = this.ref;
-    final tickets = await ref.read(guestTicketsProvider).all();
-    if (ref.mounted) state = tickets;
-  }
-}
-
-final guestTicketListProvider = NotifierProvider.autoDispose<GuestTicketsController, List<AccessToken>>(
-  GuestTicketsController.new,
-);
+/// The tickets a guest opened on this device, newest first; none while someone is signed in.
+final guestTicketListProvider = FutureProvider.autoDispose<List<AccessToken>>((ref) async {
+  if (!ref.watch(signedOutProvider)) return const [];
+  return ref.watch(guestTicketsProvider).all();
+});

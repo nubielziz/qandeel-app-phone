@@ -138,6 +138,9 @@ final accountProvider = Provider<AccountProfile?>(
 /// Whose private data may be on screen, or null. It changes only when the account or its family does.
 final accountScopeOrNullProvider = Provider<AccountScope?>((ref) => ref.watch(accountProvider)?.scope);
 
+/// Whether nobody is signed in for sure: false while the stored session is being looked for and in the middle of a sign-in.
+final signedOutProvider = Provider<bool>((ref) => ref.watch(sessionControllerProvider) is SignedOut);
+
 extension AccountScopeRef on Ref {
   /// The scope of a private controller: call it first in `build`, so the controller starts again when the account or its family
   /// changes. Throws `UNAUTHORIZED` while nobody is signed in.

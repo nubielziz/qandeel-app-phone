@@ -12,13 +12,10 @@ import 'package:imei_hub/features/orders/application/open_order_notifier.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/orders/domain/tracked_order.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
-import 'package:imei_hub/features/session/domain/session_state.dart';
-
-final _signedOutProvider = Provider<bool>((ref) => ref.watch(sessionControllerProvider) is SignedOut);
 
 /// The orders a guest opened on this device, newest first; none while someone is signed in.
 final guestOrderListProvider = FutureProvider.autoDispose<List<AccessToken>>((ref) async {
-  if (!ref.watch(_signedOutProvider)) return const [];
+  if (!ref.watch(signedOutProvider)) return const [];
   return ref.watch(guestOrdersProvider).all();
 });
 
@@ -34,7 +31,7 @@ final class TrackedOrderController extends OpenOrderNotifier<TrackedOrder?> {
     final ref = this.ref;
     // Sign-in and sign-out start it again, so nothing read before stays on screen.
     ref.watch(accountScopeOrNullProvider);
-    final signedOut = ref.watch(_signedOutProvider);
+    final signedOut = ref.watch(signedOutProvider);
     final repository = ref.watch(ordersRepositoryProvider);
     final guestOrders = ref.watch(guestOrdersProvider);
     ref.refreshOnLive({'order'}, () => unawaited(refresh()));

@@ -245,13 +245,12 @@ void main() {
           server.onRead = (_) => refusal;
           final tickets = app.container.listen(guestTicketListProvider, (_, _) {});
           guest(time);
-          app.container.read(guestTicketListProvider.notifier);
           final saved = app.secureStore.values;
           saved['guest.tickets'] = '[{"token":"$token","label":"T-1042","savedAt":"${at(0)}"}]';
           open(time);
           expect(stateOf(_link), isA<ConversationEnded>());
           expect(saved['guest.tickets'], '[]');
-          expect(tickets.read(), isEmpty);
+          expect(tickets.read().requireValue, isEmpty);
           expect(server.streams.where((stream) => stream.hasListener), isEmpty);
         });
       }
@@ -347,6 +346,22 @@ void main() {
         settle(time);
         expect(server.reads, 0);
 
+        signIn(time, AccountFamily.client);
+        expect(messagesOf(_portal), [1, 2]);
+      });
+    });
+
+    test('is not asked for while a customer is signed in, and is read once a merchant is', () {
+      fakeAsync((time) {
+        signIn(time, AccountFamily.store);
+        open(time, _portal);
+        final failure = (stateOf(_portal) as ConversationFailed).failure as ApiFailure;
+        expect((failure.status, failure.code), (403, ApiCodes.rankNotAllowed));
+        controllerOf(_portal).refresh().ignore();
+        time.elapse(const Duration(minutes: 2));
+        expect(server.reads, 0);
+
+        signOut(time, AccountFamily.store);
         signIn(time, AccountFamily.client);
         expect(messagesOf(_portal), [1, 2]);
       });

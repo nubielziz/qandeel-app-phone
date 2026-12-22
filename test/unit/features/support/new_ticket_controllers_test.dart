@@ -102,7 +102,7 @@ void main() {
         'orderToken': _orderToken,
       });
       expect(await saved(), [token]);
-      expect(app.container.read(guestTicketListProvider).single.label, 'T-1042');
+      expect(app.container.read(guestTicketListProvider).requireValue.single.label, 'T-1042');
     });
 
     test('that the device cannot remember is still opened', () async {

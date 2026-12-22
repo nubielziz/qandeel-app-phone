@@ -72,14 +72,15 @@ final class ConversationReady extends ConversationState {
 }
 
 /// The ticket could not be read; `refresh()` tries again. A portal ticket without a session says 401 and is read by itself
-/// once somebody signs in.
+/// once a merchant signs in; for a customer it says `RANK_NOT_ALLOWED`.
 final class ConversationFailed extends ConversationState {
   const ConversationFailed(this.failure);
 
   final Failure failure;
 }
 
-/// The link has ended: it stops 180 days after the ticket was resolved, and a wrong one never worked.
+/// There is no such ticket: its link has ended (180 days after the ticket was resolved) or never worked, or the merchant has
+/// no ticket with this id.
 final class ConversationEnded extends ConversationState {
   const ConversationEnded();
 }
