@@ -41,7 +41,7 @@ Two sessions build the app at the same time:
 | One value that is read again (wallet, order, dashboard) | `RefreshableNotifier` (`source()`; `show()` for an action's answer) |
 | Public data with a copy on disk | `CachedResource` + `CachedNotifier`; never for account data |
 | One action (save, send, cancel) | `ActionNotifier` + `ActionState` |
-| A private controller | `ref.watchAccountScope()` first in `source()`; an action or a flow watches `accountScopeOrNullProvider` in `build` |
+| A private controller | `ref.watchAccountScope()` first in `source()`, or `ref.watchFamily(family)` for what only one family has; an action or a flow watches `accountScopeOrNullProvider` in `build` and starts with `ref.requireFamily(family)` |
 | Refresh after live events | `ref.refreshOnLive({'order'}, …)`; tickets and notifications read `accountStreamProvider` |
 | A live stream of its own | `LiveConnection` with `ref.runLive(connection)` |
 | Change the profile, take over its currency | `sessionController.updateProfile(ProfileChanges(…))`, `currencyController.follow(code)` |

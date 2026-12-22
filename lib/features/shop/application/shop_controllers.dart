@@ -9,10 +9,16 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/profile_changes.dart';
 import 'package:imei_hub/features/shop/data/api_shop_repository.dart';
 import 'package:imei_hub/features/shop/domain/shop_config.dart';
+import 'package:imei_hub/features/shop/domain/shop_menu.dart';
 import 'package:imei_hub/features/shop/domain/shop_repository.dart';
 
 final shopRepositoryProvider = Provider<ShopRepository>(
-  (ref) => ApiShopRepository(ref.watch(apiClientProvider), ref.watch(jsonStoreProvider), ref.watch(clockProvider)),
+  (ref) => ApiShopRepository(
+    ref.watch(apiClientProvider),
+    ref.watch(jsonStoreProvider),
+    ref.watch(appLinksProvider),
+    ref.watch(clockProvider),
+  ),
 );
 
 /// The shop's settings.
@@ -22,6 +28,15 @@ final class ShopConfigController extends CachedNotifier<ShopConfig> {
 }
 
 final shopConfigProvider = AsyncNotifierProvider<ShopConfigController, ShopConfig>(ShopConfigController.new);
+
+/// The items of the shop's menu; the shop's own row while its settings cannot be read.
+final shopMenuProvider = FutureProvider<List<ShopMenuItem>>((ref) async {
+  try {
+    return (await ref.watch(shopConfigProvider.future)).menu;
+  } on Failure {
+    return ownShopMenu(serviceTypes: defaultServiceTypes, helpCenter: true);
+  }
+});
 
 /// The currency public prices are shown in: the person's choice on this device, else the base currency.
 final class CurrencyController extends AsyncNotifier<ShopCurrency> {

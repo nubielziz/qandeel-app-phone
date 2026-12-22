@@ -396,6 +396,12 @@ String? fileNameFrom(String? header) {
   return safe == null || safe.isEmpty || safe == '.' || safe == '..' ? null : safe;
 }
 
-/// A path for the log: ids and tokens are replaced, because a tracking or ticket token opens the order or the ticket.
-String redactPath(String path) =>
-    path.split('/').map((part) => RegExp(r'^\d+$').hasMatch(part) || part.length > 24 ? ':x' : part).join('/');
+/// The routes whose token opens an order, a ticket or a payment without signing in.
+final _tokenPath = RegExp('^(/store/v1/(?:orders|tickets|checkout-sessions)/)[^/]+');
+
+/// A path for the log, with its ids and tokens replaced.
+String redactPath(String path) => path
+    .replaceFirstMapped(_tokenPath, (match) => '${match[1]}:x')
+    .split('/')
+    .map((part) => RegExp(r'^\d+$').hasMatch(part) || part.length > 24 ? ':x' : part)
+    .join('/');

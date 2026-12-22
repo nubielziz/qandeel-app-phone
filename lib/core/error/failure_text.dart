@@ -6,6 +6,8 @@ const _generalFieldSentence = 'Check this field.';
 /// One sentence per code of a whole refusal: the API's codes and the app's own failures.
 const _codeSentences = {
   'UNAUTHORIZED': 'Please sign in to continue.',
+  'WRONG_CREDENTIALS': 'The email or password is incorrect.',
+  'SIGN_UP_TOO_OLD': 'Ask for a new sign-in link, open it and finish within an hour.',
   'INSUFFICIENT_FUNDS': 'Your balance is too low for this order. Add funds and try again.',
   'ACCOUNT_SUSPENDED': 'This account cannot be used right now. Please contact support.',
   'RANK_NOT_ALLOWED': 'This part is not available for your account.',
@@ -46,6 +48,9 @@ const _codeSentences = {
   'CANCELLED': 'The request was cancelled.',
   'TICKET_RESOLVED': 'This ticket is closed. Open a new ticket if you still need help.',
   'TICKET_LIMIT': 'You have sent several tickets in the last hour. Please wait before sending another.',
+  'EXPORT_TOO_LARGE': 'There are too many orders for one file. Narrow the filters and try again.',
+  'PASSWORD_NOT_SET': 'You have no password yet. Create one with the link we email you.',
+  'TWOFA_UNAVAILABLE': 'Two-step verification needs a confirmed email address and a password.',
 };
 
 /// One sentence per code of a field: the API's field codes and the codes of the app's own checks.
@@ -144,6 +149,7 @@ const _fieldSentences = {
   'order_link': 'We could not find an order for this link. Check it or leave it empty.',
   'attachment_limit': 'You can attach up to 5 files to one message.',
   'uploads_running': 'Wait for the files to finish uploading.',
+  'wrong_code': 'That code is not correct. Try the newest code.',
 };
 
 /// The problems of a list of IMEIs that name their line.
