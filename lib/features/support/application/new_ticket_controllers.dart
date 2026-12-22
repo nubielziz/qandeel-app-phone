@@ -6,19 +6,70 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/links/ticket_links.dart';
+import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
+import 'package:imei_hub/core/state/refreshable_notifier.dart';
 import 'package:imei_hub/features/files/application/files_controllers.dart';
+import 'package:imei_hub/features/orders/application/orders_scope.dart';
+import 'package:imei_hub/features/orders/domain/order_filters.dart';
+import 'package:imei_hub/features/orders/domain/orders_repository.dart';
 import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/support/application/attachment_uploads.dart';
 import 'package:imei_hub/features/support/application/support_providers.dart';
 import 'package:imei_hub/features/support/application/ticket_list_controllers.dart';
 import 'package:imei_hub/features/support/domain/attachments.dart';
+import 'package:imei_hub/features/support/domain/order_choices.dart';
 import 'package:imei_hub/features/support/domain/ticket_access.dart';
 import 'package:imei_hub/features/support/domain/ticket_forms.dart';
 
 const _signedOut = ApiFailure(status: 401, code: ApiCodes.unauthorized);
+
+/// How many of the newest orders a new ticket can be about.
+const _recentOrders = 50;
+
+/// The picker of the order in the form of an account's ticket: its newest orders, and the one named in advance. It is a
+/// convenience: when the orders cannot be read it holds the named one alone, never a failure.
+final class TicketOrderChoicesController extends RefreshableNotifier<List<OrderChoice>> {
+  TicketOrderChoicesController(this.named);
+
+  final int? named;
+
+  @override
+  Read<List<OrderChoice>> source() {
+    final family = ref.watchAccountScope().family;
+    final orders = ref.watch(ordersRepositoryProvider);
+    return (cancellation) async {
+      try {
+        return orderChoices(family, await _recent(orders, family, cancellation), named);
+      } on CancelledFailure {
+        rethrow;
+      } on Failure {
+        // What was read before stays on screen.
+        if (state.hasValue) rethrow;
+        return orderChoices(family, const [], named);
+      }
+    };
+  }
+
+  Future<List<RecentOrder>> _recent(
+    OrdersRepository orders,
+    AccountFamily family,
+    RequestCancellation cancellation,
+  ) async {
+    if (family.isMerchant) {
+      const all = MerchantOrderFilter();
+      final page = await orders.merchantOrders(all, start: 0, limit: _recentOrders, cancellation: cancellation);
+      return [for (final order in page.items) (id: order.id, service: order.serviceName, createdAt: order.createdAt)];
+    }
+    final page = await orders.retailOrders(const {}, start: 0, limit: _recentOrders, cancellation: cancellation);
+    return [for (final order in page.items) (id: order.id, service: order.serviceName, createdAt: order.createdAt)];
+  }
+}
+
+final ticketOrderChoicesProvider = NotifierProvider.autoDispose
+    .family<TicketOrderChoicesController, AsyncValue<List<OrderChoice>>, int?>(TicketOrderChoicesController.new);
 
 /// Opens a ticket without an account. Every attempt asks for a new anti-bot token, and nothing is sent twice by itself.
 final class GuestTicketController extends AccountActionNotifier<SentTicket> {
@@ -119,7 +170,7 @@ final class NewTicketController extends AccountActionNotifier<SentTicket> {
       final created = await repository.open(family, form, fileIds: files.fileIds);
       if (!isOver(ref)) {
         ref.read(newTicketFilesProvider.notifier).clear();
-        if (ref.read(ticketListProvider.exists)) unawaited(ref.read(ticketListProvider.notifier).refresh());
+        _readList(ref);
       }
       final page = switch (created.access) {
         TicketByToken(:final token) => createdTicketDestination(family, token: token, id: null),
@@ -128,11 +179,17 @@ final class NewTicketController extends AccountActionNotifier<SentTicket> {
       };
       return SentTicket(number: created.number, page: page ?? const AppDestination.tickets());
     } on Failure catch (failure) {
+      // The ticket may be there all the same.
+      if (failure.isOutcomeUnknown && !isOver(ref)) _readList(ref);
       throw newTicketFailure(failure);
     } finally {
       alive.close();
     }
   });
+
+  void _readList(Ref ref) {
+    if (ref.read(ticketListProvider.exists)) unawaited(ref.read(ticketListProvider.notifier).reread());
+  }
 }
 
 final newTicketProvider = NotifierProvider.autoDispose<NewTicketController, ActionState<SentTicket>>(

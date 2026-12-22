@@ -56,9 +56,6 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
   int? _methodId;
   int _attempt = 0;
 
-  /// Whether nothing covers the page. Together with an active app somebody looks at it.
-  bool _uncovered = true;
-
   PaymentWatch _watch = PaymentWatch.off;
   Timer? _nextLook;
   late DateTime _watchedSince;
@@ -66,16 +63,6 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
   late final UploadSlot _slot = (name: 'invoice-${widget.id}', use: FileUse.merchantReceipt);
 
   InvoiceController get _invoice => ref.read(invoiceProvider(widget.id).notifier);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final uncovered = TickerMode.valuesOf(context).enabled;
-    if (uncovered == _uncovered) return;
-    _uncovered = uncovered;
-    // The page is being built, when nothing may be asked.
-    scheduleMicrotask(_onSight);
-  }
 
   @override
   void dispose() {
@@ -96,12 +83,12 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
 
   void _lookLater([Failure? failed]) {
     _nextLook?.cancel();
-    final wait = returnCheckDelay(inReview: false, retryAfter: failed is ApiFailure ? failed.retryAfter : null);
+    final wait = returnCheckDelay(const AwaitingPayment(), retryAfter: failed is ApiFailure ? failed.retryAfter : null);
     if (_paymentPage == null) {
       setState(() => _watch = PaymentWatch.off);
     } else if (ref.read(clockProvider)().difference(_watchedSince) + wait > returnCheckWindow) {
       setState(() => _watch = PaymentWatch.over);
-    } else if (_inSight) {
+    } else if (ref.read(appActiveProvider)) {
       _nextLook = Timer(wait, () async {
         final failed = await _invoice.refresh();
         if (mounted && _watch == PaymentWatch.on) _lookLater(failed);
@@ -109,16 +96,11 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
     }
   }
 
-  bool get _inSight => _uncovered && ref.read(appActiveProvider);
-
-  /// The payment page hides the app: whoever comes back may have paid. Nothing is asked while the app is away or another page
-  /// covers this one.
-  void _onSight() {
-    if (!mounted) return;
-    if (!_inSight) return _nextLook?.cancel();
-    if (_paymentPage == null) return;
-    unawaited(_invoice.refresh());
-    _follow();
+  /// The payment page hides the app: whoever comes back may have paid. Nothing is asked while the app is away, and the invoice
+  /// reads itself again at the return.
+  void _onActivity(bool active) {
+    if (!active) return _nextLook?.cancel();
+    if (_paymentPage != null) _follow();
   }
 
   Future<void> _check() async {
@@ -204,7 +186,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
           Haptics.success();
         }
       })
-      ..listen(appActiveProvider, (_, _) => _onSight());
+      ..listen(appActiveProvider, (_, active) => _onActivity(active));
     final value = ref.watch(provider);
     final receipt = ref.watch(invoiceReceiptProvider(widget.id));
     final detail = value.value;

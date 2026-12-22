@@ -593,23 +593,25 @@ void main() {
       });
     });
 
-    test('is not repeated after a lost connection: the ticket is read first, so an arrived message shows', () {
-      fakeAsync((time) {
-        openLive(time);
-        app.api.on('POST', '/store/v1/tickets/{token}/messages', (_) => FakeReply.unreachable());
-        server.ticket = ticketJson(
-          messages: [messageJson(3, from: 'you', body: 'Hi')],
-        );
-        final reads = server.reads;
-        expect(send(time, 'Hi'), [false]);
-        expect(server.reads, reads + 1);
-        expect(messagesOf(), [1, 2, 3]);
-        expect(chatOf().sendFailure, isA<NetworkFailure>());
-        expect(chatOf().reply.draft, 'Hi');
-        time.elapse(const Duration(minutes: 1));
-        expect(bodies(), hasLength(1));
+    for (final (lost, answer) in [('connection', FakeReply.unreachable()), ('answer', problemReply(502, 'HTTP_502'))]) {
+      test('is not repeated after a lost $lost: the ticket is read first, so an arrived message shows', () {
+        fakeAsync((time) {
+          openLive(time);
+          app.api.on('POST', '/store/v1/tickets/{token}/messages', (_) => answer);
+          server.ticket = ticketJson(
+            messages: [messageJson(3, from: 'you', body: 'Hi')],
+          );
+          final reads = server.reads;
+          expect(send(time, 'Hi'), [false]);
+          expect(server.reads, reads + 1);
+          expect(messagesOf(), [1, 2, 3]);
+          expect(chatOf().sendFailure?.isOutcomeUnknown, isTrue);
+          expect(chatOf().reply.draft, 'Hi');
+          time.elapse(const Duration(minutes: 1));
+          expect(bodies(), hasLength(1));
+        });
       });
-    });
+    }
 
     test('refused as closed keeps the text in the notice, reads the ticket and gives the text back on reopening', () {
       fakeAsync((time) {

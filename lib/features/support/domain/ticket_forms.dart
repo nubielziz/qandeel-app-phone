@@ -72,14 +72,9 @@ sealed class AccountTicketForm with _$AccountTicketForm {
     @Default('') String message,
     @Default(TicketCategory.other) TicketCategory category,
 
-    /// The order chosen for the ticket, maybe before the screen knew the orders.
+    /// The order the ticket is about, maybe named before the orders were read; the API checks it.
     int? orderId,
-
-    /// The orders that can be chosen; [orderId] counts only when it is one of them.
-    @Default(<int>{}) Set<int> orderChoices,
   }) = _AccountTicketForm;
-
-  int? get chosenOrderId => orderChoices.contains(orderId) ? orderId : null;
 
   /// What stands in the way; the message may be empty only when the ticket carries a file.
   List<FieldFailure> check({required bool hasFiles}) => [

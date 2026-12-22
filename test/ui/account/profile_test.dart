@@ -219,7 +219,7 @@ void main() {
       expect(find.text('Not verified'), findsOneWidget);
       expect(find.textContaining('contact support'), findsNothing, reason: 'the button sends a new email');
       await screen.tap(_button('Send the email again'));
-      expect(find.text('Too many attempts. Please wait and try again.'), findsOneWidget);
+      expect(find.text('Too many attempts. Wait a moment and try again.'), findsOneWidget);
       await screen.tap(_button('Send the email again'));
       expect(find.text('We sent a new email to ops@zainmobilehub.example.'), findsOneWidget);
     });

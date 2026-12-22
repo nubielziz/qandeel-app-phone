@@ -78,8 +78,8 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
 
   void _follow() {
     final check = returnCheckProvider(widget.id);
-    // One that is over does not start again by itself.
-    if (ref.read(check.exists) && ref.read(check).isOver) ref.invalidate(check);
+    // One that is over, or whose time ran out, does not start again by itself.
+    if (ref.read(check.exists)) ref.read(check).isOver ? ref.invalidate(check) : ref.read(check.notifier).checkAgain();
     setState(() => _follows = true);
   }
 
@@ -149,9 +149,9 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
         final was = before?.value?.status;
         if (was != null && was != TopUpStatus.credited && now.value?.status == TopUpStatus.credited) Haptics.success();
       })
-      // The payment page hides the app: whoever comes back may have paid.
+      // The payment page hides the app: whoever comes back may have paid. A check that runs already starts its time again.
       ..listen(appActiveProvider, (_, active) {
-        if (active && _paymentPage != null) _follow();
+        if (active && !_follows && _paymentPage != null) _follow();
       });
     if (_follows) {
       // The check reads the top-up itself only at its end, and a payment in review is news already.

@@ -63,13 +63,13 @@ void main() {
       expect(app.container.read(accountProvider)!.marketingOptIn, !form.marketingOptIn);
       expect((await app.loaded(currencyProvider)).code, currency);
 
-      app.watch(dataRequestProvider);
-      final requests = app.container.read(dataRequestProvider.notifier);
-      DataRequest sent() => (app.container.read(dataRequestProvider) as ActionDone<DataRequest>).value;
-      await requests.requestExport();
-      expect((sent().kind, sent().status), (DataRequestKind.export, DataRequestStatus.open));
-      await requests.requestErasure();
-      expect((sent().kind, sent().status), (DataRequestKind.erasure, DataRequestStatus.open));
+      for (final kind in [DataRequestKind.export, DataRequestKind.erasure]) {
+        final provider = dataRequestProvider(kind);
+        final request = app.hold(provider, provider.notifier);
+        await (kind == DataRequestKind.export ? request.requestExport() : request.requestErasure());
+        final sent = (app.container.read(provider) as ActionDone<DataRequest>).value;
+        expect((sent.kind, sent.status), (kind, DataRequestStatus.open));
+      }
       expect(app.session, isA<SignedIn>());
     });
 

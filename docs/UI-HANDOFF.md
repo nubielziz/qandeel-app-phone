@@ -16,11 +16,17 @@ that changes something for the screens also changes this file. The doc comments 
 
 ## Rules for every screen
 
-- **Values.** A provider hands out an `AsyncValue`. After a failed refresh the last value stays and `refresh()` returns the `Failure`: show it as a message, keep the content.
-- **Lists.** `PagedState`: `items`, `total`, `hasMore`, `isLoadingMore`, `loadMoreFailure`. Call `loadMore()` near the end and as "try again" of a failed page; calling it twice does no harm.
+- **Values.** A provider hands out an `AsyncValue`. A pull to refresh calls `refresh()`. After a failed one the last value stays and `refresh()` returns the `Failure`: show it as a message, keep the content.
+- **Lists.** `PagedState`: `items`, `total`, `hasMore`, `isLoadingMore`, `loadMoreFailure`. Call `loadMore()` near the end and as "try again" of a failed page; calling it twice does no harm. `refresh()` starts the list again at its first page.
+  Live events read all loaded rows again by themselves, so the person keeps their place.
+- **Coming back.** At every return to the app, whatever is on screen reads itself again, also while the live stream is down. Riverpod pauses a covered page and a hidden tab until they are seen again: whatever must
+  react to a sign-out or to another account listens at the root of the app, not on a page.
 - **Actions.** `ActionState`: idle, running, done, failed. A second call while one runs does nothing, but the button must still look busy. Call `reset()` when the message was read.
+- **A lost answer.** With `failure.isOutcomeUnknown` nobody knows whether the action was carried out. Whatever shows its result is read again by itself: say that it may have gone through, and keep the form as it is.
+  The same order, top-up, invoice, receipt or payment from the balance sent once more is never done twice. A ticket and a message have no such guard: the person looks at the list or the conversation first.
 - **Words of the API.** `failureText(failure)`, `fieldText(field)`, `issueText(code, line: …)`, and `failureReference(failure)` as the small print for support. Never show `detail` or an exception.
-- **Numbers and dates.** Only `formatMoney`, `formatNumber`, `formatPercent`, `formatDate`, `formatDateTime`, `formatRelativeTime`, `formatMinutes`. An amount is never a `double`.
+- **Numbers and dates.** Only `formatMoney`, `formatNumber`, `formatPercent`, `formatDate`, `formatDateTime`, `formatRelativeTime`, `formatMinutes`. An amount is never a `double`. Public prices and the amounts of a checkout are
+  written with the decimals of the shop's currency, `formatMoney(amount, decimals: …)`: those of `currencyProvider`, or of `ShopConfig.currency(checkout.currency)`. Every other amount goes without.
 - **Links.** `appLinksProvider` turns every address into an `AppDestination`; the router maps each destination to one screen. Notification links: `fromPath`. Banners, home sections and the navigation row: `fromStaffLink`. A pasted link of
   an email: `fromEmailedLink`. Never open an address that did not pass through it, `externalLauncherProvider` or a controller.
 - **Pictures of the API.** Only a path that passed `mediaPath`, shown at `mediaAddress(apiBaseUrl, path)`. They never change, so they may be cached.
@@ -37,12 +43,14 @@ that changes something for the screens also changes this file. The doc comments 
 | `SignedOut(endedBy)` | the public shop; with `endedBy`, say once why the session ended |
 | `SignInPending(newPassword)` / `(code)` | the forced new password / the two-step code; the API gives ten minutes |
 | `SignedIn(account)` | everything; `account.family` picks retail or merchant screens |
-| `SessionUnreachable(failure)` | `failureText(failure)` (the shop cannot be reached, or the device is locked and keeps its secure store closed) with `restore()` as "try again"; nothing is lost |
+| `SessionUnreachable(failure)` | `failureText(failure)` (the shop cannot be reached, or the device is locked and keeps its secure store closed) with `restore()` as "try again"; nothing is lost. A return to the app tries again by itself |
 
 **A temporary password.** `account.mustChangePassword` can be true for a signed-in account too (the team gave it a password, and it signed in by link). Then every account screen gives way to the password form
 (`passwordChangeProvider`) with a warning above it, as on the website; a successful change reads the account again and the flag is gone.
 
-What an account may see comes from its getters: `canUseInvoices`, `canSeeApiKeys`, `canSetNotificationPreferences`, `canUseTwoFactor`, `canRequestErasure`, `isEmailVerified`. `signOut()` ends the session.
+What an account may see comes from its getters: `canUseInvoices`, `canSeeApiKeys`, `canSetNotificationPreferences`, `canUseTwoFactor`, `canRequestErasure`, `isEmailVerified`.
+
+**Signing out** is `signOut()`. It counts from the tap, also when the app is closed right after it or the server never answers, but it returns only when the server answered or the time ran out: the button looks busy until then.
 
 **Anti-bot check.** Six forms need it: sign in, forgot password, sign-in link, sign up, open a checkout, ticket without an account. The controllers fetch the token themselves. The form has to
 1. call `ref.read(turnstileCheckProvider).prepare()` when it opens, and again when `state` returns to `idle`;
@@ -56,17 +64,17 @@ What comes after a successful step is never in the controller: watch the session
 
 | Screen | Take | Notes |
 |---|---|---|
-| Sign in with a password | `passwordSignInProvider.notifier.submit(email, password)` | needs the anti-bot check. Then the session is signed in, or waits for one of the next two steps |
+| Sign in with a password | `passwordSignInProvider.notifier.submit(email, password)` | needs the anti-bot check. Then the session is signed in, or waits for one of the next two steps. Keep "Forgot password" and "Email me a sign-in link" beside the form: an account can be without a password |
 | Two-step code | `signInCodeProvider.notifier.submit(typed)` | for `SignInPending(code)`; a wrong code is the field `code`. "Back to sign in" is the session's `signOut()` |
 | New password in place of a temporary one | `newPasswordProvider.notifier.submit(password, confirmation)` | for `SignInPending(newPassword)`; fields `password` and `confirm` |
 | "Email me a sign-in link", "Forgot password" | `signInLinkRequestProvider`, `passwordLinkRequestProvider`: `submit(email)` | need the anti-bot check. Done holds the address; the answer is the same for every address, so never say that an account exists. `reset()` = another address |
 | Sign up | `signUpProvider.notifier.submit(details, email:, password:)` with `PersonDetails` | needs the anti-bot check. The failure lists the wrong boxes in the order they are drawn: focus the first. Choosing a country: `details.choosingCountry(code)` |
 | Emailed links | `appLinksProvider.fromEmailedLink(pasted)` gives the destination with its token | An email opens the website, so every one of the next three screens needs a box to paste the link |
-| Sign-in link | `linkSignInProvider.notifier.submit(token, claimGuestOrders: true)` | A link works once: ask "sign in?" with a button, never run it by itself. Done is a `LinkExchange`: claimed orders, `claimBusy`, `openedFor` ("You are signed in as …. Not you? Sign out"), `unfinished`. Call `reset()` when the result was shown, and before another link |
+| Sign-in link | `linkSignInProvider.notifier.submit(token, claimGuestOrders: true)` | A link works once: ask "sign in?" with a button, never run it by itself. Done is a `LinkExchange`: claimed orders, `claimBusy`, `openedFor` ("You are signed in as …. Not you? Sign out"), `unfinished`. Call `reset()` when the result was shown, and before another link. Done can come while the session is `SessionUnreachable`: the link did its work and only the account could not be read, so show this result once "try again" helped. A `409` = somebody else is signed in here: sign out first, the link stays good |
 | Finish a sign-up | `finishSignUpProvider.notifier.submit(details, password)` | when `unfinished` is not null: the form starts with these details. `alreadyFinished` = the account already has a password, so nothing is left to finish. Say only that: after a lost answer it can be the one just typed |
 | Set a password by link | `setPasswordProvider.notifier.submit(token, password, confirmation)` | signs nobody in: lead to the sign-in |
-| Verify an address | `verifyEmailProvider.notifier.submit(token)` | with a button too. While signed out, say afterwards that the address is confirmed, that an account with a password gets an email to choose a new one, and offer the sign-in |
-| "Send the verification email again" | `verificationResendOfferedProvider`, `resendVerificationProvider.notifier.submit()` | `alreadyVerified` is a success too. Warn **before** sending: the link has to be copied and pasted here while signed in. Opened in a browser that is not signed in it proves only the mailbox, so the password and the two-step sign-in are removed, every device is signed out and an email asks for a new password |
+| Verify an address | `verifyEmailProvider.notifier.submit(token)` | with a button too. **While signed out, offer the sign-in before this button** and say why: confirming without being signed in to this account removes its password and its two-step sign-in. The link stays good for an hour and signing in does not use it up. If it is confirmed all the same, say that an account with a password gets an email to choose a new one |
+| "Send the verification email again" | `verificationResendOfferedProvider`, `resendVerificationProvider.notifier.submit()` | `alreadyVerified` is a success too. Warn **before** sending: the link has to be copied and pasted here while signed in. Opened in a browser that is not signed in to this account it proves only the mailbox, so the password and the two-step sign-in are removed, every device is signed out and an email asks for a new password |
 | Apply for a merchant account | `merchantWhatsAppProvider`, `merchantApplicationProvider.notifier.submit(details, email:)` | opens WhatsApp with the message typed in. Done(false) = it did not open: show the number. No number = lead to support |
 
 ## Shop settings
@@ -75,7 +83,7 @@ What comes after a successful step is never in the controller: watch the session
 |---|---|
 | Settings (service types on show, legal documents, payment methods) | `shopConfigProvider` |
 | The menu | `shopMenuProvider`: each item has its `destination`, a `label` or null, and `text`; null = the app's own words for this kind (the shop's: `lib/i18n/messages/common.ts`) |
-| Contact | `ShopConfig.contact`: links with `kind` and `text`, opened with `externalLauncherProvider.openOutside(link.address)`; an empty list = no contact block |
+| Contact | `ShopConfig.contact`: links with `kind` and `text`, opened with `externalLauncherProvider.openOutside(link.address)`; an empty list = no contact block. The website also keeps a WhatsApp button floating over the shop: `merchantWhatsAppProvider`, nothing without a number |
 | Currency of public prices; choose another | `currencyProvider`, `.notifier.choose(code)` |
 | Countries of a form | `offeredCountriesProvider`; search with `searchCountries`, dial codes with `dialCountries` |
 
@@ -122,7 +130,7 @@ category of the query.
 | Password | `passwordChangeProvider.notifier.change(current:, next:, confirmation:)` | Only with `account.hasPassword`; without one offer the emailed link. Other devices are signed out |
 | Two-step sign-in | `twoFactorProvider`: `setUp()` gives `setup` (`secret`, `otpauthUrl` opens an authenticator app, `qrSvg`), then `enable(code)`; `disable(code)`; `cancel()` | Only with `account.canUseTwoFactor`; it is on when `account.twoFactorEnabled`. The secret is shown and copied, never logged |
 | Telegram | `telegramProvider`, `telegramActionProvider.notifier.connect() / disconnect()` | Leave the card out on `TelegramUnavailable`. On `TelegramWaiting` open `link.url` with `externalLauncherProvider.openOutside`; "I have connected" is `telegramProvider.notifier.refresh()`, and still waiting afterwards means "not connected yet". Ask before disconnecting |
-| API keys of a merchant | `apiKeysProvider`, `key.stateAt(now)` | Only with `account.canSeeApiKeys`. Read only: the team makes and revokes them |
+| API keys of a merchant | `apiKeysProvider`, `key.stateAt(now)` | Only with `account.canSeeApiKeys`. Read only: the team makes and revokes them, so lead to it: `merchantWhatsAppProvider` (its `chatLink(message)` opens the chat), or support without a number. The website also explains here how to enter a key in Dhru (`lib/i18n/messages/merchant-settings.ts`) |
 | Privacy | `dataRequestProvider.notifier.requestExport() / requestErasure()` | Erasure only with `account.canRequestErasure`, after a question. The answer says how the request stands and by when the team answers (`dueAt`) |
 
 ## Notifications
@@ -159,7 +167,7 @@ Every amount here is in US dollars. The website may add an estimate in the shop'
 | Sentences of a refusal | `topUpRefusals(failure, TopUpAction.…, method:, limits:)` | each has a `field`, or null for the whole form. Show them after the first try to send, not while typing |
 | Lists and one top-up | `latestTopUpsProvider` (ten), `topUpsProvider` (`PagedState`), `topUpProvider(id)` | `awaitsReceipt` = offer receipt and cancel; `instructionsToShow`; `paymentPage` = offer to continue the payment (`externalLauncherProvider.openInBrowserTab`); `rejectionReason` is plain text |
 | Receipt, cancel | `topUpReceiptProvider(id)`, `topUpCancelProvider(id)` | the file first goes up with `fileUploadProvider`, which gives the `fileId` |
-| Back from the payment page | `returnCheckProvider(id)` | watch it when `AppDestination.wallet` names a `returnedTopUp`, and after `TopUpPaymentOpened`. It asks by itself and stops at an answer or after two minutes in front (`CheckTimedOut`). A confirmed card payment is credited only some minutes later (ten by default): until then it is `PaymentInReview`, and running out of time there is no failure |
+| Back from the payment page | `returnCheckProvider(id)` | watch it when `AppDestination.wallet` names a `returnedTopUp`, and after `TopUpPaymentOpened`. It asks by itself. After two minutes without news it is `CheckTimedOut`: no failure, the balance is credited as soon as the payment is confirmed. It still asks now and then, so it can turn into any of the others, and a return to the app starts the two minutes again. So does `checkAgain()` of its notifier: call it with a "Check again" button and when the payment page is opened once more. A confirmed card payment is credited only some minutes later (ten by default): until then it is `PaymentInReview` |
 
 **Merchants** add funds by paying an invoice:
 
@@ -180,7 +188,7 @@ Customers buy here; visitors too, but only when the build (`GUEST_CHECKOUT`) and
 |---|---|---|
 | The form of a service | `checkoutFormProvider((slug: …, quantity: …))` | `quantity` null = the service's own; states below |
 | The checkout that is open | `openCheckoutProvider(token)` | also for `AppDestination.checkoutSession` and `checkoutResume`; states below |
-| The wait for the payment | `paymentWaitProvider(token)` | also for `checkoutReturn`. It asks every 3 s while the app is in front, for two minutes: `WaitingForPayment(note)`, `PaymentReceived(checkout)` = open the order by its `trackingToken`, `WaitTimedOut(reference)` with `checkAgain()`, `WaitNotFound` |
+| The wait for the payment | `paymentWaitProvider(token)` | also for `checkoutReturn`. It asks every 3 s while the app is in front, for two minutes: `WaitingForPayment(note)`, `PaymentReceived(checkout)` = open the order by its `trackingToken`, `WaitTimedOut(reference)` with `checkAgain()`, `WaitNotFound`. After the two minutes it still asks now and then, and starts again when the person comes back or opens the payment page again, so `WaitTimedOut` can turn into any of the others |
 | Time left of the price | `countdownProvider(checkout.expiresAt)` | seconds; `clockText` writes them |
 | "Continue your checkout" | `unfinishedCheckoutProvider` | null = none; else open its `token` |
 
@@ -195,6 +203,8 @@ Customers buy here; visitors too, but only when the build (`GUEST_CHECKOUT`) and
 - `CheckoutOpen`: the amounts are `checkout.display`; the balance pays `checkout.usd`. One box for each of `checkout.consent.requiredPurposes`, ticked by `accepted`, set with `accept(purpose, …)`; `unticked` are the forgotten ones; `marketing` is optional. The ways to pay are `balance` (with its `note(checkout.currency)`)
   and `checkout.paymentMethods`; `choice` null = there is none. `choose(…)`, then `pay()`.
 - `payment`: `PaymentSending` = busy. `PaymentPage(opened: …)` = the payment page is open in a browser tab: show the wait, and offer the page again with `openPaymentPage()`, which never starts a second payment.
+- `paymentStarted`: a payment page was handed out before, maybe by an earlier run of the app, so the money can be on its way. Show the wait first, and offer to pay again only after `WaitTimedOut`.
+- It reads itself again: a payment that arrives late, a price lock that ended while the phone slept and a changed balance show by themselves. The form follows the email and the country of the account in the same way.
 - `problem` as in the form. `reopen` opens the form with `restart`.
 - `CheckoutPaid`: without a `trackingToken` the order is being made, so show the wait.
 - `CheckoutAwaitingPayment`: the price lock ended after a payment page was handed out. Show the wait, and offer `restart` only after `WaitTimedOut`: earlier it invites a second payment.
@@ -207,17 +217,21 @@ Customers buy here; visitors too, but only when the build (`GUEST_CHECKOUT`) and
 | Need | Take | Notes |
 |---|---|---|
 | Dashboard | `orderDashboardProvider` | see "Fresh values" below |
+| Badge on "Orders" | `ordersInProgressProvider` | how many are pending or processing, for merchants and for customers |
 | List, filter, CSV | `merchantOrdersProvider` (`PagedState`), `merchantOrderFilterProvider.notifier.apply(MerchantOrderFilter(…))`, `orderExportProvider.notifier.export()` | days are `YYYY-MM-DD`. The file has the same filters as the list; `EXPORT_TOO_LARGE` has its sentence |
 | One order | `merchantOrderProvider(id)`: `order`, `answers`, `events` | It is read every 30 s while it is open and on live events. While a dialog is up, call `hold()` of its notifier and the function it returns when the dialog closes, so nothing moves under the person. `OrderResult.codes` = a list of codes to copy, else plain text |
 | Cancel, ask for verification | `orderActionProvider(id).notifier.cancel() / verify()` | show the buttons by `order.canCancel` and `order.canVerify`; ask first. `orderActionNotes(order)` gives the sentence under each |
 | The order form | `orderFormProvider(serviceId)` | see below |
 
-**Fresh values.** The API tells a merchant nothing live about the result of an order. The list, the dashboard and the wallet are read again when the app comes back to the front, after every action, and when an open order is read with another status. Give the list and the dashboard a pull to refresh (`refresh()`).
+**Fresh values.** The API tells a merchant nothing live about the result of an order. The list, the dashboard and the wallet are read again when the app comes back to the front, after every action (also one whose answer was lost), and when an open order turns out to have another status. Give the list and the dashboard a pull to refresh.
 
 The order form is `OrderFormLoading`, `OrderFormUnavailable` (not for sale to this account), `OrderFormFailed(failure)` or `OrderFormOpen`. Two steps, `step`: the details, then the review.
 - `setQuantity`, `setField`, `setFile` while typing; `proceed()` checks and returns the first box with a message, to focus it; `editDetails()` goes back; `place()` orders.
+- `place()` first reads the service again, with `isSending` from the tap on. Nothing is sent when that fails (`reloadFailure`), when what was typed no longer fits (back at the details) or when the price went up (`PriceChanged`): the
+  new price is then on screen, and the next tap orders at it.
+- When the service sells other quantities now, the form goes back to the details with a message under `quantityBox`. Show that message also for a service with one fixed quantity, where there is no box to choose from.
 - `messages` holds the sentence of each box under `quantityBox`, `inputBox(key)` and `fileBox`. `draft` holds the fields, `draft.reviewValues` what the review lists, `available` and `afterOrder` the balance, `isLowBalance` a warning.
-- `refusal` says why an order was not placed: `PriceChanged(listed, current)` (say both prices; the service is read again by itself), `DuplicateOrder(orderId)` (link to it), `InsufficientFunds` (lead to adding funds), `BoxesRefused` (the messages say it), `OrderFailed(message)`.
+- `refusal` says why an order was not placed: `PriceChanged(listed, current)` (say both prices), `DuplicateOrder(orderId)` (link to it), `InsufficientFunds` (lead to adding funds), `BoxesRefused` (the messages say it), `OrderFailed(message)`.
 - "Place the order" is off while `isSending`, `isWaiting` or `isReloading`. `reloadFailure` = the service could not be read again: word it with `failureText`, "try again" is `reload()`.
 - `placedOrderId` = placed: open the order. The same tap never orders twice, also after a lost connection.
 
@@ -225,7 +239,8 @@ The order form is `OrderFormLoading`, `OrderFormUnavailable` (not for sale to th
 
 | Need | Take | Notes |
 |---|---|---|
-| A customer's orders | `retailOrdersProvider` (`PagedState`), `retailOrderStatusProvider.notifier.choose(status)` | `number` = `SF-…`; `totalPrice` is in US dollars, `paidIn` names the currency the buyer saw when it was another. A row opens with its `trackingToken`; null = nothing to open |
+| A customer's orders | `retailOrdersProvider` (`PagedState`), `retailOrderStatusProvider.notifier.choose(status)` | `number` = `SF-…`; `totalPrice` is in US dollars and before tax: show `taxAmount` beside it when it is above zero. `paidIn` names the currency the buyer saw when it was another. A row opens with its `trackingToken`; null = nothing to open |
+| The newest orders on a customer's front page | `latestRetailOrdersProvider` | five and the total, whatever the list above is narrowed to |
 | One order | `trackedOrderProvider(token)` | also for visitors; the value null = no such order |
 | Orders of a visitor on this device | `guestOrderListProvider` | empty while someone is signed in |
 | Tax receipt | `receiptProvider(token).notifier.download()` | `NOT_FOUND` = this order has none; `UNAVAILABLE` = try again |
@@ -240,7 +255,8 @@ An `OrderDestination` can hold either: `merchantOrderId(segment)` gives the id o
 | Tickets of a visitor on this device | `guestTicketListProvider` | empty while someone is signed in |
 | The dot on "Support" | `unreadTicketsProvider` | the shell watches it always and calls `onNavigation()` of its notifier when the person goes to another page |
 | New ticket without an account | `guestTicketProvider.notifier.send(GuestTicketForm(…))` | `order` takes a pasted order link or the token itself; the email may be empty then |
-| New ticket of an account | `newTicketProvider.notifier.send(AccountTicketForm(…))`, `newTicketFilesProvider` | give `orderChoices` the ids of the orders on offer: an order chosen in advance counts only when it is one of them |
+| New ticket of an account | `newTicketProvider.notifier.send(AccountTicketForm(…))`, `newTicketFilesProvider` | |
+| Its picker of the order | `ticketOrderChoicesProvider(named)` | `named` = the order the form was opened for, or null. The 50 newest orders, and the named one first when it is older. `number` is what to call it; `service` and `date` are null when only the number is known. The chosen `id` is the form's `orderId`. Never an error: without an answer only the named one is there. The form starts with the named one chosen |
 | Open or save a file | `ticketFileProvider((access: …, file: …)).notifier.download()` | |
 
 `SentTicket.page` is where the new ticket is read. It is null for a visitor who named no order: show the number, and that the link was sent to `email`, or to the address of the order when that is empty.

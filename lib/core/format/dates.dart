@@ -13,6 +13,12 @@ String formatDateTime(DateTime moment) => "${_format(moment, 'MMM d, y, h:mm a')
 /// "5:45:12 PM UTC", for a deadline minutes away.
 String formatTime(DateTime moment) => "${_format(moment, 'h:mm:ss a')} UTC";
 
+/// "5:45 PM UTC", for a moment of a day that is written elsewhere.
+String formatShortTime(DateTime moment) => "${_format(moment, 'h:mm a')} UTC";
+
+/// "November 2026".
+String formatMonth(DateTime moment) => _format(moment, 'MMMM y');
+
 /// How long ago something happened, then its date from a week on. A moment a little ahead of [now] is "Just now",
 /// because clocks differ.
 String formatRelativeTime(DateTime moment, {required DateTime now}) {

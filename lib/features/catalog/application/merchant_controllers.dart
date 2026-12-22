@@ -24,7 +24,7 @@ final class MerchantPriceListController extends PagedNotifier<MerchantService> {
   @override
   ReadPage<MerchantService> source() {
     ref.watchFamily(AccountFamily.client);
-    ref.refreshOnLive({'price'}, () => unawaited(refresh()));
+    ref.refreshOnLive({'price'}, () => unawaited(reread()));
     final repository = ref.watch(catalogRepositoryProvider);
     return (start, limit, cancellation) =>
         repository.merchantServices(query, start: start, limit: limit, cancellation: cancellation);

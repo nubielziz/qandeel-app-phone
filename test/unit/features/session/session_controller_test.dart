@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/profile_changes.dart';
@@ -43,6 +44,28 @@ void main() {
     expect(state(), isA<SessionUnreachable>());
     await controller().restore();
     expect(state(), isA<SignedIn>());
+  });
+
+  test('coming back to the app tries again by itself while the session cannot be reached', () async {
+    void report({required bool active}) => app.container.read(appActiveProvider.notifier).report(active: active);
+    await app.storeSession(AccountFamily.store);
+    app.api
+      ..problem('GET', '/store/v1/me', 500, 'INTERNAL_ERROR')
+      ..example('GET', '/store/v1/me');
+    app.watch(sessionControllerProvider);
+    await pumpEventQueue();
+    expect(state(), isA<SessionUnreachable>());
+
+    report(active: false);
+    await pumpEventQueue();
+    expect(state(), isA<SessionUnreachable>());
+    report(active: true);
+    await pumpEventQueue();
+    expect(state(), isA<SignedIn>());
+    report(active: false);
+    report(active: true);
+    await pumpEventQueue();
+    expect(app.api.sent('GET', '/store/v1/me'), hasLength(2));
   });
 
   test('an account that cannot be read is no sign-out, and is asked for again', () async {
@@ -114,6 +137,21 @@ void main() {
     expect(await app.container.read(sessionCookiesProvider).csrfToken(), 'csrf-2');
   });
 
+  test('an account answer that arrives after the sign-out brings no token of that session back', () async {
+    await app.signIn(AccountFamily.store);
+    final slow = Completer<FakeReply>();
+    app.api
+      ..on('GET', '/store/v1/me', (_) => slow.future)
+      ..on('POST', '/client/auth/logout', (_) => FakeReply(204, null));
+    final reading = controller().reloadAccount();
+    await pumpEventQueue();
+    await controller().signOut();
+    slow.complete(FakeReply(200, contractRoute('GET', '/store/v1/me').example, const {'x-csrf-token': 'csrf-1'}));
+    await reading;
+    expect(await app.container.read(sessionCookiesProvider).csrfToken(), isNull);
+    expect(state(), isA<SignedOut>().having((s) => s.endedBy, 'endedBy', isNull));
+  });
+
   test('ends when any private route answers that the session is over', () async {
     await app.signIn(AccountFamily.store);
     app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
@@ -127,6 +165,118 @@ void main() {
     await controller().signOut();
     expect(state(), isA<SignedOut>().having((s) => s.endedBy, 'endedBy', isNull));
     expect(await app.container.read(sessionCookiesProvider).family(), isNull);
+  });
+
+  group('a sign-out', () {
+    /// The app as it finds itself after it was closed.
+    Future<TestApp> startedAgain() async {
+      final next = TestApp()..secureStore.values.addAll(app.secureStore.values);
+      next.api.example('GET', '/store/v1/me');
+      next.watch(sessionControllerProvider);
+      await pumpEventQueue();
+      return next;
+    }
+
+    Future<List<String>> cookiesOf(TestApp app) async {
+      final cookies = app.container.read(sessionCookiesProvider);
+      return [for (final cookie in await cookies.jar.loadForRequest(cookies.apiBase)) cookie.name];
+    }
+
+    test('counts from the tap: an app that is closed before the server answers starts signed out', () async {
+      await app.signIn(AccountFamily.store);
+      final cookies = app.container.read(sessionCookiesProvider);
+      await cookies.jar.saveFromResponse(cookies.apiBase, [linkCookie()]);
+      final leaving = Completer<FakeReply>();
+      app.api
+        ..on('POST', '/client/auth/logout', (_) => leaving.future)
+        ..reply('GET', '/store/v1/me', '{}', headers: {'set-cookie': 'edge=1; Path=/; Secure'});
+      final done = controller().signOut();
+      await pumpEventQueue();
+      final sent = app.api.sent('POST', '/client/auth/logout').single;
+      expect(sent.headers['cookie'], contains('__Host-gsm_client_session=session'));
+      expect(sent.headers['x-csrf-token'], 'csrf-1');
+
+      // Another answer sets a cookie meanwhile.
+      await app.container.read(apiClientProvider).get('/store/v1/me', decode: (json) => json);
+      final next = await startedAgain();
+      expect(next.container.read(sessionControllerProvider), isA<SignedOut>());
+      expect(await cookiesOf(next), ['__Host-gsm_store_link']);
+
+      leaving.complete(FakeReply(204, null));
+      await done;
+      expect(await cookiesOf(app), ['__Host-gsm_store_link']);
+    });
+
+    test('that is asked for twice is one, and a session opened after it stays', () async {
+      await app.signIn(AccountFamily.store);
+      final answers = [Completer<FakeReply>(), Completer<FakeReply>()];
+      for (final answer in answers) {
+        app.api.on('POST', '/client/auth/logout', (_) => answer.future);
+      }
+      final first = controller().signOut();
+      final second = controller().signOut();
+      await pumpEventQueue();
+      answers.first.complete(FakeReply(204, null));
+      await Future.wait([first, second]);
+      expect(app.api.sent('POST', '/client/auth/logout'), hasLength(1));
+
+      await app.storeSession(AccountFamily.store, csrf: 'csrf-2');
+      await controller().opened();
+      await pumpEventQueue();
+      expect(state(), isA<SignedIn>());
+      expect(await app.container.read(sessionCookiesProvider).csrfToken(), 'csrf-2');
+
+      // The next session has a sign-out of its own.
+      answers.last.complete(FakeReply(204, null));
+      await controller().signOut();
+      expect(app.api.sent('POST', '/client/auth/logout'), hasLength(2));
+      expect(state(), isA<SignedOut>());
+    });
+  });
+
+  group('reading the account again', () {
+    Map<String, dynamic> named(String name) => {
+      ...contractRoute('GET', '/store/v1/me').example! as Map<String, dynamic>,
+      'name': name,
+    };
+
+    test('takes no answer of an earlier call over one of a later call', () async {
+      await app.signIn(AccountFamily.store);
+      final answers = {
+        for (final name in ['First', 'Second', 'Third']) name: Completer<FakeReply>(),
+      };
+      for (final answer in answers.values) {
+        app.api.on('GET', '/store/v1/me', (_) => answer.future);
+      }
+      final reads = [for (final _ in answers.keys) controller().reloadAccount()];
+      await pumpEventQueue();
+      String? name() => app.container.read(accountProvider)?.name;
+      for (final (answered, shown) in [('Second', 'Second'), ('First', 'Second'), ('Third', 'Third')]) {
+        answers[answered]!.complete(FakeReply(200, named(answered)));
+        await pumpEventQueue();
+        expect(name(), shown);
+      }
+      expect(await Future.wait(reads), [null, null, null]);
+    });
+
+    test('tells nobody of an account that is the same, and says why it failed', () async {
+      await app.signIn(AccountFamily.store);
+      final states = <SessionState>[];
+      app.container.listen(sessionControllerProvider, (_, state) => states.add(state));
+      expect(await controller().reloadAccount(), isNull);
+      app.api.problem('GET', '/store/v1/me', 500, 'INTERNAL_ERROR');
+      expect(await controller().reloadAccount(), isA<ApiFailure>());
+      expect(states, isEmpty);
+      expect(app.api.sent('GET', '/store/v1/me'), hasLength(3));
+    });
+
+    test('asks nothing while nobody is signed in, so a sign-in keeps waiting for its next step', () async {
+      await app.storeSession(AccountFamily.store);
+      controller().pending(SignInStep.code);
+      expect(await controller().reloadAccount(), isNull);
+      expect(app.api.requests, isEmpty);
+      expect(state(), isA<SignInPending>());
+    });
   });
 
   test('a read that the sign-out overtakes on the server is not told as the end of the session', () async {

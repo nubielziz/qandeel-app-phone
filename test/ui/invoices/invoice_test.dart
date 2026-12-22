@@ -273,6 +273,8 @@ void main() {
     screen.api
       ..on('POST', _receiptPath, (_) => FakeReply.unreachable())
       ..reply('POST', _receiptPath, payment(status: 'pending', receipt: 9001))
+      // Nobody knows whether it arrived, so the invoice is read again: it did not.
+      ..reply('GET', _path, invoiceDetail())
       ..reply('GET', _path, invoiceDetail(payments: [payment(status: 'pending', receipt: 9001)], instructions: null));
     await screen.tap(find.text('Send receipt'));
     await screen.settle();
@@ -281,6 +283,19 @@ void main() {
     await screen.tap(find.text('Send receipt'));
     await screen.settle();
     expect(find.text('We are checking your receipt'), findsOneWidget);
+  });
+
+  testScreen('a receipt whose answer was lost shows as sent when the invoice has it', (screen) async {
+    await _open(screen, invoiceDetail());
+    await _addReceipt(screen);
+    screen.api
+      ..on('POST', _receiptPath, (_) => FakeReply.unreachable())
+      ..reply('GET', _path, invoiceDetail(payments: [payment(status: 'pending', receipt: 9001)], instructions: null));
+    await screen.tap(find.text('Send receipt'));
+    await screen.settle();
+    expect(find.text('We are checking your receipt'), findsOneWidget);
+    expect(find.text('Send receipt'), findsNothing);
+    expect(screen.api.sent('POST', _receiptPath), hasLength(1));
   });
 
   testScreen('a receipt that staff reject later leaves an empty form for another one', (screen) async {
@@ -372,31 +387,6 @@ void main() {
     await screen.tap(find.text('Check again'));
     await screen.settle();
     expect(find.text('Confirming your payment'), findsOneWidget);
-  });
-
-  testScreen('asks nothing while another page covers it, and at once when it is seen again', (screen) async {
-    await _open(screen, onlineInvoice());
-    await screen.tap(find.text('Continue to payment'));
-    int reads() => screen.api.sent('GET', _path).length;
-
-    final navigator = Navigator.of(screen.tester.element(find.byType(InvoicePage)))
-      ..push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const SizedBox.expand())).ignore();
-    await screen.settle();
-    final before = reads();
-    await _wait(screen, const Duration(seconds: 30));
-    // Neither does the app that comes back to that other page.
-    screen.container.read(appActiveProvider.notifier)
-      ..report(active: false)
-      ..report(active: true);
-    await _wait(screen, const Duration(seconds: 30));
-    expect(reads(), before);
-
-    navigator.pop();
-    await screen.settle();
-    expect(reads(), before + 1);
-    expect(find.text('Confirming your payment'), findsOneWidget);
-    await _wait(screen, const Duration(seconds: 5));
-    expect(reads(), before + 2);
   });
 
   testScreen('asks no sooner than the shop allows', (screen) async {

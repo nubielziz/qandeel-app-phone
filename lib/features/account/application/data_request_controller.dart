@@ -16,6 +16,6 @@ final class DataRequestController extends AccountActionNotifier<DataRequest> {
   }
 }
 
-final dataRequestProvider = NotifierProvider.autoDispose<DataRequestController, ActionState<DataRequest>>(
-  DataRequestController.new,
-);
+/// One for each kind of request: the answer to one stays while the other is asked for.
+final dataRequestProvider = NotifierProvider.autoDispose
+    .family<DataRequestController, ActionState<DataRequest>, DataRequestKind>((_) => DataRequestController());

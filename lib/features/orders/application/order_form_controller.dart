@@ -32,26 +32,31 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
   /// The last read of the service that started: only it may answer.
   late RequestCancellation _reading;
 
-  /// The service is being read again, or could not be: what is on screen may not be what an order would be placed with,
-  /// so nothing is sent.
-  late bool _isOutdated;
+  /// The entries of a send that may have arrived, as they were sent: sent again, they must be the same body, so that the
+  /// API replays the first answer instead of placing a second order.
+  OrderDraft? _unanswered;
 
   @override
   OrderFormState build() {
     final scope = ref.watch(accountScopeOrNullProvider);
     _keys = IdempotencyKeys();
-    _isOutdated = false;
     _reading = RequestCancellation();
+    _unanswered = null;
     ref.onDispose(() => _reading.cancel());
     if (scope == null || !scope.isMerchant) return const OrderFormUnavailable();
     ref.listen(walletProvider, (_, wallet) => _update((open) => open.copyWith(available: _spendable(wallet))));
+    ref.refreshOnLive({'price'}, () {
+      if (_editable != null) unawaited(_readAgain());
+    });
     unawaited(_read());
     return const OrderFormLoading();
   }
 
-  /// Reads the service again, with its price for this account. Returns why it failed, or null.
+  /// Reads the service again, with its price for this account. Returns why it failed, or null. Does nothing while the
+  /// order is being sent, which reads it itself.
   Future<Failure?> reload() async {
     if (state is OrderFormUnavailable) return null;
+    if (state case OrderFormOpen(isSending: true)) return null;
     if (state is OrderFormFailed) state = const OrderFormLoading();
     return _readAgain();
   }
@@ -88,38 +93,76 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     if (_editable case final open?) state = open.copyWith(step: OrderStep.details);
   }
 
-  /// Places the order. Does nothing while it is being sent, after it was placed or while the service is being read again.
-  /// After a read that failed it only reads the service again.
+  /// Reads the service again and places the order. Nothing is sent when that read fails, when what was entered no longer
+  /// fits the service, or at a higher price than the one on screen. Does nothing while it is being sent or after it was
+  /// placed.
   Future<void> place() async {
     final open = _editable;
     if (open == null) return;
-    // The API guards the price it last listed, and a read lists the new one even when its answer is late or lost: the
-    // price has to be on screen before an order is placed at it.
-    if (_isOutdated) {
-      if (!open.isReloading) await _readAgain();
-      return;
-    }
     if (open.draft.problems.isNotEmpty) {
       state = open.copyWith(step: OrderStep.details, showsProblems: true, refusedBoxes: const {}, refusal: null);
       return;
     }
-    state = open.copyWith(isSending: true, refusedBoxes: const {}, refusal: null);
+    state = open.copyWith(
+      isSending: true,
+      isReloading: false,
+      reloadFailure: null,
+      refusedBoxes: const {},
+      refusal: null,
+    );
 
     final ref = this.ref;
     final keys = _keys;
     final repository = ref.read(ordersRepositoryProvider);
     final bus = ref.read(liveBusProvider);
-    final body = open.draft.body;
+    // The API guards only the price it last listed, and any other read of the app lists a new one: the price is compared
+    // here, right before the order is sent.
+    final failed = await _read();
+    if (isOver(ref) || failed != null) return;
+    final draft = _sendable(shown: open.draft);
+    if (draft == null) return;
+    final sent = switch (_unanswered) {
+      final last? when last.entersSame(draft) => last,
+      _ => draft,
+    };
+    _unanswered = sent;
+    final body = sent.body;
     try {
       final order = await keys.guard(body, (key) => _send(ref, repository, body, key));
       bus.add(ordersChanged);
       if (!isOver(ref)) {
+        _unanswered = null;
         _update((open) => open.copyWith(isSending: false, isWaiting: false, placedOrderId: order.id));
       }
     } on Failure catch (failure) {
+      // The order may exist all the same, whether or not the form is still there to say so.
+      if (failure.isOutcomeUnknown || failure is CancelledFailure) bus.add(ordersChanged);
       if (isOver(ref) || failure is CancelledFailure) return;
+      if (failure is ApiFailure && failure.isVerdict) _unanswered = null;
       await _refused(failure);
     }
+  }
+
+  /// The form as just read, if it may be sent for what was [shown] at the tap. Else it says why and gives null.
+  OrderDraft? _sendable({required OrderDraft shown}) {
+    final current = state;
+    if (current is! OrderFormOpen) return null;
+    final draft = current.draft;
+    if (draft.quantity != shown.quantity || draft.problems.isNotEmpty) {
+      state = current.copyWith(isSending: false, step: OrderStep.details, showsProblems: true);
+      return null;
+    }
+    final listed = shown.detail.service.price;
+    final price = draft.detail.service.price;
+    if (price > listed) {
+      const failure = ApiFailure(status: 409, code: ApiCodes.priceChanged);
+      state = current.copyWith(
+        isSending: false,
+        refusal: PriceChanged(failure, listed: listed, current: price),
+      );
+      return null;
+    }
+    return draft;
   }
 
   /// Sends the order, and again with the same key while the first send of it still runs.
@@ -170,7 +213,6 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
 
   /// [_read] for a form that may be on screen, which then says that the service is being read.
   Future<Failure?> _readAgain() {
-    _isOutdated = true;
     _update((open) => open.copyWith(isReloading: true, reloadFailure: null));
     return _read();
   }
@@ -182,7 +224,6 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     try {
       final detail = await ref.read(catalogRepositoryProvider).merchantService(serviceId, cancellation: reading);
       if (isOver(ref) || reading.isCancelled) return null;
-      _isOutdated = false;
       state = switch (state) {
         final OrderFormOpen open => _reread(open, detail),
         _ => OrderFormOpen(draft: OrderDraft.start(detail), available: _spendable(ref.read(walletProvider))),
@@ -193,7 +234,7 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
       if (failure case ApiFailure(status: 404)) {
         state = const OrderFormUnavailable();
       } else if (state is OrderFormOpen) {
-        _update((open) => open.copyWith(isReloading: false, reloadFailure: failure));
+        _update((open) => open.copyWith(isSending: false, isReloading: false, reloadFailure: failure));
       } else {
         state = OrderFormFailed(failure);
       }
@@ -201,11 +242,16 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     }
   }
 
-  /// A quantity that had to change is shown where it can be chosen.
+  /// A quantity that had to change is shown where it can be chosen, and says why.
   OrderFormOpen _reread(OrderFormOpen open, MerchantServiceDetail detail) {
     final draft = open.draft.reread(detail);
-    final kept = draft.quantityText == open.draft.quantityText;
-    return open.copyWith(draft: draft, step: kept ? open.step : OrderStep.details, isReloading: false);
+    if (draft.quantity == open.draft.quantity) return open.copyWith(draft: draft, isReloading: false);
+    return open.copyWith(
+      draft: draft,
+      step: OrderStep.details,
+      refusedBoxes: {...open.refusedBoxes, quantityBox: draft.rule.invalidText},
+      isReloading: false,
+    );
   }
 
   Money? _spendable(AsyncValue<Wallet> wallet) => switch (wallet.value) {

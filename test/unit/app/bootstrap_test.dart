@@ -17,6 +17,8 @@ import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/network/session_cookies.dart';
 import 'package:imei_hub/core/storage/json_store.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
+import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
+import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
@@ -257,6 +259,44 @@ void main() {
     for (final private in ['session-secret-7', 'csrf-secret-7', account['email']! as String]) {
       expect(disk, isNot(contains(private)));
     }
+  });
+
+  test('the unfinished checkout of an account leaves the device with the sign-out, with no screen open', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final account = contractRoute('GET', '/store/v1/me').example! as Map<String, dynamic>;
+    server.listen((request) async {
+      final response = request.response;
+      switch (request.uri.path) {
+        case '/store/v1/me':
+          response.headers.contentType = ContentType.json;
+          response.write(jsonEncode(account));
+        case '/client/auth/logout':
+          response.statusCode = HttpStatus.noContent;
+        default:
+          response.statusCode = HttpStatus.notFound;
+      }
+      await response.close();
+    });
+    final api = 'http://127.0.0.1:${server.port}';
+    installed();
+    await SessionCookies(store: const DeviceSecureStore(), apiBase: Uri.parse(api)).jar.saveFromResponse(
+      Uri.parse(api),
+      [Cookie('session', 'session-secret-7')..path = '/', Cookie('csrf_token_store', 'csrf-secret-7')..path = '/'],
+    );
+    final container = await started(environment: _environment(api: api));
+    expect(await restored(container), isA<SignedIn>());
+
+    await container
+        .read(unfinishedCheckoutStoreProvider)
+        .keep(
+          UnfinishedCheckout(token: 'checkout-token-7', slug: 'service', quantity: 1, ownerId: account['id'] as int?),
+        );
+    expect(secrets.values.join(), contains('checkout-token-7'));
+    await container.read(sessionControllerProvider.notifier).signOut();
+    await pumpEventQueue();
+    expect(container.read(sessionControllerProvider), isA<SignedOut>());
+    expect(secrets.values.join(), isNot(contains('checkout-token-7')));
   });
 
   test('public copies that cannot be read or written do not stop the start', () async {

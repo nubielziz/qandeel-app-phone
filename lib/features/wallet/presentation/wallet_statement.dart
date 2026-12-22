@@ -308,7 +308,7 @@ class _LineState extends ConsumerState<_Line> {
     final repository = ref.read(ordersRepositoryProvider);
     var start = 0;
     while (true) {
-      final page = await repository.retailOrders(null, start: start, limit: _orders, cancellation: _reads);
+      final page = await repository.retailOrders(const {}, start: start, limit: _orders, cancellation: _reads);
       if (page.items.where((order) => order.id == id).firstOrNull case final order?) return order.trackingToken;
       start += page.items.length;
       if (page.items.isEmpty || start >= page.total) return null;

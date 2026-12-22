@@ -27,10 +27,16 @@ FieldIssue? checkEmail(String typed) {
   return RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(email) ? null : const FieldIssue('email_shape');
 }
 
-/// A new password, as typed: 10 to 128 characters, at least 5 of them different.
-FieldIssue? checkPassword(String password) {
+/// What the app can check of a new password by itself, one by one: 10 to 128 characters, at least 5 of them different.
+({bool hasLength, bool hasVariety}) passwordRules(String password) {
   final characters = password.runes;
-  if (characters.isEmpty) return const FieldIssue('required');
-  if (characters.length < 10 || characters.length > 128) return const FieldIssue('password_length');
-  return characters.toSet().length < 5 ? const FieldIssue('password_variety') : null;
+  return (hasLength: characters.length >= 10 && characters.length <= 128, hasVariety: characters.toSet().length >= 5);
+}
+
+/// A new password, as typed, against [passwordRules].
+FieldIssue? checkPassword(String password) {
+  if (password.isEmpty) return const FieldIssue('required');
+  final rules = passwordRules(password);
+  if (!rules.hasLength) return const FieldIssue('password_length');
+  return rules.hasVariety ? null : const FieldIssue('password_variety');
 }

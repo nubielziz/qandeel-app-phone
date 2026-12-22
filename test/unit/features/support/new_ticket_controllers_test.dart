@@ -14,8 +14,10 @@ import 'package:imei_hub/features/support/domain/attachments.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_forms.dart';
 
+import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
+import '../orders/orders_fixtures.dart' show orderRow;
 import 'support_server.dart';
 
 const _orderToken = 'T7kq2Zp9Xw4Ld1Hn6Rb3Yc';
@@ -199,7 +201,7 @@ void main() {
       await controller.send(_form);
       expect(
         failureText(stateOf().failure!),
-        'You have sent several tickets in the last hour. Please wait before sending another.',
+        'You have sent several tickets in the last hour. Wait before sending another.',
       );
       await controller.send(_form.copyWith(order: _orderToken));
       final refused = stateOf().failure! as ApiFailure;
@@ -207,6 +209,100 @@ void main() {
         fieldText(refused.field('orderToken')!),
         'We could not find an order for this link. Check it or leave it empty.',
       );
+    });
+  });
+
+  group('the orders a ticket can be about', () {
+    const retail = '/store/v1/me/orders';
+    const merchant = '/client/orders';
+
+    List<Object?> retailRows(List<int> ids) => [
+      for (final id in ids)
+        {...(contractRoute('GET', retail).example! as List<dynamic>).first as Map<String, dynamic>, 'id': id},
+    ];
+
+    FakeReply page(List<Object?> rows) => FakeReply(200, rows, {'x-total-count': '${rows.length}'});
+
+    Future<List<(int, String)>> choices(int? named) async {
+      app.watch(ticketOrderChoicesProvider(named));
+      await pumpEventQueue();
+      return [
+        for (final choice in app.container.read(ticketOrderChoicesProvider(named)).requireValue)
+          (choice.id, choice.number),
+      ];
+    }
+
+    test('are the 50 newest of a customer, with the named one that is not among them first', () async {
+      app.api.on('GET', retail, (_) => page(retailRows([12, 9])));
+      await app.signIn(AccountFamily.store);
+      expect(await choices(3), [(3, 'SF-3'), (12, 'SF-12'), (9, 'SF-9')]);
+      expect(app.api.sent('GET', retail).single.query, {
+        '_start': ['0'],
+        '_end': ['50'],
+      });
+      expect(app.api.sent('GET', merchant), isEmpty);
+    });
+
+    test('are the 50 newest of a merchant', () async {
+      app.api.on('GET', merchant, (_) => page([orderRow(id: 12), orderRow(id: 9)]));
+      await app.signIn(AccountFamily.client);
+      expect(await choices(9), [(12, '#12'), (9, '#9')]);
+      expect(app.api.sent('GET', merchant).single.query, {
+        '_start': ['0'],
+        '_end': ['50'],
+        '_sort': ['createdAt'],
+        '_order': ['desc'],
+      });
+      final first = app.container.read(ticketOrderChoicesProvider(9)).requireValue.first;
+      expect(first.service, isNotEmpty);
+      expect(first.date, isNotNull);
+    });
+
+    test('are only the named one when the orders cannot be read', () async {
+      app.api.problem('GET', retail, 500, 'INTERNAL_ERROR');
+      await app.signIn(AccountFamily.store);
+      expect(await choices(5), [(5, 'SF-5')]);
+      expect(await choices(null), isEmpty);
+    });
+
+    test('stay as they were when a later read fails', () async {
+      app.api
+        ..on('GET', retail, (_) => page(retailRows([12])))
+        ..problem('GET', retail, 500, 'INTERNAL_ERROR');
+      await app.signIn(AccountFamily.store);
+      await choices(null);
+      await app.container.read(ticketOrderChoicesProvider(null).notifier).refresh();
+      expect(await choices(null), [(12, 'SF-12')]);
+    });
+
+    test('are read in silence when the form is closed meanwhile', () async {
+      final answer = Completer<FakeReply>();
+      app.api.on('GET', '/store/v1/me/orders', (_) => answer.future);
+      await app.signIn(AccountFamily.store);
+      final form = app.container.listen(ticketOrderChoicesProvider(null), (_, _) {});
+      await pumpEventQueue();
+      form.close();
+      await pumpEventQueue();
+      answer.complete(problemReply(500, 'INTERNAL_ERROR'));
+      await pumpEventQueue();
+      expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(1));
+    });
+
+    test('start empty for another account, and an answer of the one before is dropped', () async {
+      final late = Completer<FakeReply>();
+      app.api
+        ..on('GET', retail, (_) => page(retailRows([12])))
+        ..on('GET', retail, (_) => late.future)
+        ..on('GET', merchant, (_) => page([orderRow(id: 4)]));
+      await app.signIn(AccountFamily.store);
+      await choices(null);
+      app.container.read(ticketOrderChoicesProvider(null).notifier).refresh().ignore();
+      await pumpEventQueue();
+      await signOut('/client/auth/logout');
+      expect(app.container.read(ticketOrderChoicesProvider(null)).value, isNull);
+      await app.signIn(AccountFamily.client);
+      late.complete(page(retailRows([12])));
+      expect(await choices(null), [(4, '#4')]);
     });
   });
 
@@ -231,7 +327,7 @@ void main() {
       final controller = form();
       files().pick([pdf()]);
       await pumpEventQueue();
-      final sent = await controller.send(_account.copyWith(orderId: 7, orderChoices: {7, 9}));
+      final sent = await controller.send(_account.copyWith(orderId: 7));
       expect(sent, const SentTicket(number: 'T-1042', page: AppDestination.guestTicket(token)));
       expect(app.api.sent('POST', '/store/v1/me/tickets').single.body, {
         'subject': 'A question',
@@ -243,7 +339,7 @@ void main() {
       expect(chips().chips, isEmpty);
     });
 
-    test('of a merchant goes to the portal and opens by its id; an order that cannot be chosen is left out', () async {
+    test('of a merchant goes to the portal and opens by its id; the order named in advance goes along', () async {
       app.api
         ..on('POST', '/client/files', (_) => FakeReply(201, storedFile(905)))
         ..on('POST', '/client/tickets', (_) => FakeReply(201, _created(id: 7)));
@@ -257,6 +353,7 @@ void main() {
         'subject': 'A question',
         'message': '',
         'category': 'other',
+        'orderId': 7,
         'fileIds': [905],
       });
     });
@@ -306,6 +403,21 @@ void main() {
       await pumpEventQueue();
       expect(app.api.sent('POST', '/store/v1/me/tickets'), hasLength(1));
       expect(app.api.sent('GET', '/store/v1/me/tickets'), hasLength(2));
+    });
+
+    test('whose answer is lost has the list read again: it may be there', () async {
+      app.api
+        ..on('GET', '/store/v1/me/tickets', (_) => FakeReply(200, <Object>[], const {'x-total-count': '0'}))
+        ..on('POST', '/store/v1/me/tickets', (_) => FakeReply.unreachable());
+      await app.signIn(AccountFamily.store);
+      app
+        ..watch(ticketListProvider)
+        ..watch(newTicketProvider);
+      await pumpEventQueue();
+      expect(await app.container.read(newTicketProvider.notifier).send(_account), isNull);
+      await pumpEventQueue();
+      expect(app.api.sent('GET', '/store/v1/me/tickets'), hasLength(2));
+      expect(app.api.sent('POST', '/store/v1/me/tickets'), hasLength(1));
     });
 
     test('leaves nothing after a sign-out: the files go and a late answer changes nothing', () async {

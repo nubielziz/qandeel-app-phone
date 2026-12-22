@@ -130,6 +130,26 @@ void main() {
     expect(ended, hasLength(1));
   });
 
+  test('a refusal of the network the phone was in is over at the next return', () async {
+    app.api.problem('GET', _path, 403, 'FORBIDDEN');
+    final connection = app.watch(_streamProvider);
+    final again = <ReadAgainReason>[];
+    connection.readAgain.listen(again.add);
+    await pumpEventQueue();
+    expect(connection.status, LiveStatus.stopped);
+
+    serveStreams();
+    report(active: false);
+    await pumpEventQueue();
+    expect(app.api.requests, hasLength(1));
+    report(active: true);
+    await pumpEventQueue();
+    await send('event: ready\ndata: {}\n\n');
+    expect(connection.status, LiveStatus.open);
+    expect(again, [ReadAgainReason.ready]);
+    expect(app.api.requests, hasLength(2));
+  });
+
   test('a 429 before the stream is waited out, not tried again at once', () async {
     app.api.problem('GET', _path, 429, 'RATE_LIMITED', headers: {'retry-after': '60'});
 

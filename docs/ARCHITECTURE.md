@@ -37,19 +37,22 @@ A sign-out keeps the cookie `__Host-gsm_store_link` (it proves that this app ask
 nobody is signed in.
 
 ## State
-- Reads: `CachedNotifier` (public, copy on disk, refreshed in the background after 30 s), `RefreshableNotifier` (one value) or `PagedNotifier` (lists). A provider hands out an
-  `AsyncValue` in all three.
+- Reads: `CachedNotifier` (public, copy on disk, refreshed in the background after 30 s and at a return to the app), `RefreshableNotifier` (one value) or `PagedNotifier` (lists). A
+  provider hands out an `AsyncValue` in all three.
+- A list has two ways to read again: `refresh()` for a person who asks for it starts at the first page; `reread()` for everything else reads all loaded rows, so nobody loses their place.
 - `RefreshableNotifier` and `PagedNotifier` keep their `AsyncValue` themselves and start empty in every `build`. An `AsyncNotifier` carries its last value into the next state, so the
   wallet of an account would still be there after a sign-out; only public data may use one.
 - Actions: `ActionNotifier`; a second call while one runs does nothing.
 - Flows with several steps (sign-in, checkout, top-up): a sealed state of their own.
 - Riverpod's automatic retry is off: the network layer decides.
 
-A failed refresh keeps what is on screen and returns the `Failure`.
+A failed refresh keeps what is on screen and returns the `Failure`. A write whose answer is lost (`Failure.isOutcomeUnknown`) may have been carried out, so what it changes is read again; the
+same press again repeats it with the same `Idempotency-Key`.
 
 ## Live updates
 `accountStreamProvider` holds the one stream of the signed-in account. The notifications feature reads its own events from it and feeds `LiveBus`; support reads the ticket events. Every
-other feature listens to the bus with `refreshOnLive`. `LiveResync` means that events may have been missed: read again.
+other feature listens to the bus with `refreshOnLive`. `LiveResync` means that events may have been missed: read again. It comes after a gap in the stream and at every return to the app, so
+what is on screen is right again also while the stream cannot be opened.
 
 ## Integration tests
 `test/integration` runs the app without its screens against the real backend, started on the same machine with its demo data. `flutter test` skips these files as long as `SHOP_E2E` is not set,

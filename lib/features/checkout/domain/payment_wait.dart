@@ -4,6 +4,9 @@ import 'package:imei_hub/features/checkout/domain/checkout.dart';
 const waitInterval = Duration(seconds: 3);
 const waitWindow = Duration(minutes: 2);
 
+/// The pause between two reads once [waitWindow] is over: some payments take longer.
+const waitAfterTimeOut = Duration(seconds: 15);
+
 /// The pause after a read that failed. The wait goes on.
 const waitAfterFailure = Duration(seconds: 5);
 

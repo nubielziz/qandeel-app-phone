@@ -31,11 +31,14 @@ final ticketStatusFilterProvider = NotifierProvider.autoDispose<TicketStatusFilt
 /// The tickets of the signed-in account, newest activity first, kept up to date by the account's live stream.
 final class TicketListController extends PagedNotifier<TicketRow> {
   @override
+  int get maxPageSize => 50;
+
+  @override
   ReadPage<TicketRow> source() {
     final family = ref.watchAccountScope().family;
     final statuses = ref.watch(ticketStatusFilterProvider);
     final repository = ref.watch(supportRepositoryProvider);
-    ref.refreshOnTicketChanges(() => unawaited(refresh()));
+    ref.refreshOnTicketChanges(() => unawaited(reread()));
     return (start, limit, cancellation) =>
         repository.list(family, start: start, limit: limit, statuses: statuses, cancellation: cancellation);
   }
@@ -62,6 +65,12 @@ final class UnreadTicketsController extends Notifier<bool> {
   bool _reading = false;
   bool _again = false;
 
+  /// What the stream said while the read under way was asked: its answer can be older.
+  List<TicketEvent> _heard = [];
+
+  /// After a 401 or 403 a navigation asks nothing more: only a return to the app or the open stream does.
+  bool _refused = false;
+
   @override
   bool build() {
     final life = _life = RequestCancellation();
@@ -71,6 +80,7 @@ final class UnreadTicketsController extends Notifier<bool> {
     _readAt = null;
     _reading = false;
     _again = false;
+    _refused = false;
     final family = ref.watch(accountScopeOrNullProvider)?.family;
     if (family == null) return false;
     final repository = ref.watch(supportRepositoryProvider);
@@ -88,7 +98,7 @@ final class UnreadTicketsController extends Notifier<bool> {
   /// Call it on every navigation: the list is read again, at most every 15 seconds.
   Future<void> onNavigation() async {
     final readAt = _readAt;
-    if (_reading) return;
+    if (_reading || _refused) return;
     if (readAt != null) {
       final passed = ref.read(clockProvider)().difference(readAt);
       // A device clock that was set back does not stop the reading.
@@ -107,16 +117,17 @@ final class UnreadTicketsController extends Notifier<bool> {
     final life = _life;
     do {
       _again = false;
+      final heard = _heard = [];
       final fetch = _fetch;
       if (fetch == null) break;
       try {
         final unread = await fetch(life);
         if (life.isCancelled) return;
-        _show(unread);
+        _refused = false;
+        _show(heard.fold(unread, unreadAfter));
       } on Failure catch (failure) {
         if (life.isCancelled) return;
-        // The session is gone: nothing is asked again until another account is here.
-        if (failure case ApiFailure(status: 401 || 403)) _fetch = null;
+        if (failure case ApiFailure(status: 401 || 403)) _refused = true;
       }
       _readAt = ref.read(clockProvider)();
     } while (_again);
@@ -129,6 +140,7 @@ final class UnreadTicketsController extends Notifier<bool> {
   }
 
   void _on(TicketEvent event) {
+    if (_reading) _heard.add(event);
     if (_unread case final unread?) _show(unreadAfter(unread, event));
   }
 }

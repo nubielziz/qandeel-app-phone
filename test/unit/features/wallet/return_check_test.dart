@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/notifications/domain/live_event.dart';
 import 'package:imei_hub/features/wallet/application/return_check_controller.dart';
 import 'package:imei_hub/features/wallet/application/top_up_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
@@ -67,6 +69,39 @@ void main() {
     expect(reads(app), 4);
   });
 
+  _test('"check again" starts the two minutes again once they ran out, and not before', (app, time) {
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    pass(time, 3);
+    void again() => app.container.read(returnCheckProvider(42).notifier).checkAgain();
+    again();
+    time.elapse(Duration.zero);
+    expect(reads(app), 1, reason: 'the check still runs');
+    pass(time, 130);
+    expect(state(app), isA<CheckTimedOut>());
+    final before = reads(app);
+    again();
+    time.elapse(Duration.zero);
+    expect(state(app), isA<AwaitingPayment>());
+    expect(reads(app), before + 1);
+    pass(time, 5);
+    expect(reads(app), before + 2);
+    pass(time, 120);
+    expect(state(app), isA<CheckTimedOut>());
+  });
+
+  _test('"check again" keeps to a Retry-After', (app, time) {
+    app.api.problem('GET', topUpRoute, 429, 'RATE_LIMITED', headers: {'retry-after': '600'});
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    expect(state(app), isA<CheckTimedOut>());
+    app.container.read(returnCheckProvider(42).notifier).checkAgain();
+    pass(time, 599);
+    expect(reads(app), 1);
+    pass(time, 1);
+    expect(reads(app), 2);
+  });
+
   _test('never asks sooner than Retry-After', (app, time) {
     app.api.problem('GET', topUpRoute, 429, 'RATE_LIMITED', headers: {'retry-after': '30'});
     start(app, time);
@@ -122,7 +157,7 @@ void main() {
     expect(reads(app), 2);
   });
 
-  _test('gives up after two minutes and says so', (app, time) {
+  _test('says after two minutes that nothing came, and asks every 15 seconds from then on', (app, time) {
     app.api.reply('GET', walletRoute, walletJson());
     app.watch(walletProvider);
     app.api.reply('GET', topUpRoute, _open());
@@ -132,9 +167,50 @@ void main() {
     pass(time, 1);
     expect(reads(app), 25);
     expect(state(app), isA<CheckTimedOut>());
-    pass(time, 300);
+    pass(time, 14);
     expect(reads(app), 25);
+    pass(time, 46);
+    expect(reads(app), 29);
+    expect(state(app), isA<CheckTimedOut>());
     expect(app.api.sent('GET', walletRoute), hasLength(2));
+  });
+
+  _test('money that arrives after the two minutes is shown, also to who never left the app', (app, time) {
+    app.api.reply('GET', walletRoute, walletJson());
+    app.watch(walletProvider);
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    pass(time, 200);
+    expect(state(app), isA<CheckTimedOut>());
+    app.api.reply('GET', topUpRoute, _open('credited'));
+    pass(time, 15);
+    expect(state(app), isA<PaymentCredited>());
+    expect(app.api.sent('GET', walletRoute), hasLength(3));
+    final all = reads(app);
+    pass(time, 300);
+    expect(reads(app), all);
+  });
+
+  _test('a payment that is confirmed after the two minutes is told, with two minutes of its own', (app, time) {
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    pass(time, 120);
+    expect(state(app), isA<CheckTimedOut>());
+    app.api.reply('GET', topUpRoute, _open('in_review'));
+    pass(time, 15);
+    expect(state(app), isA<PaymentInReview>());
+    pass(time, 119);
+    expect(state(app), isA<PaymentInReview>());
+    pass(time, 1);
+    expect(state(app), isA<CheckTimedOut>());
+    // The same answer again is no news.
+    pass(time, 60);
+    expect(state(app), isA<CheckTimedOut>());
+
+    setActive(app, time, active: false);
+    app.api.problem('GET', topUpRoute, 500, 'INTERNAL_ERROR');
+    setActive(app, time, active: true);
+    expect(state(app), isA<PaymentInReview>());
   });
 
   _test('a wait past the two minutes ends the check at once', (app, time) {
@@ -215,6 +291,25 @@ void main() {
     expect(state(app), isA<CheckTimedOut>());
   });
 
+  _test('after the two minutes a live event about money asks at once', (app, time) {
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    pass(time, 120);
+    expect(state(app), isA<CheckTimedOut>());
+    app.container.read(liveBusProvider).add(const LiveNotice(category: 'wallet'));
+    pass(time, 3);
+    expect(reads(app), 26);
+    expect(state(app), isA<CheckTimedOut>());
+    app.api.reply('GET', topUpRoute, _open('credited'));
+    app.container.read(liveBusProvider).add(const LiveNotice(category: 'payment'));
+    pass(time, 1);
+    expect(reads(app), 27);
+    expect(state(app), isA<PaymentCredited>());
+    app.container.read(liveBusProvider).add(const LiveNotice(category: 'wallet'));
+    pass(time, 30);
+    expect(reads(app), 27);
+  });
+
   _test('the time does not run out while the app is away', (app, time) {
     final answer = Completer<FakeReply>();
     app.api.on('GET', topUpRoute, (_) => answer.future);
@@ -237,8 +332,11 @@ void main() {
     setActive(app, time, active: false);
     setActive(app, time, active: true);
     expect(state(app), isA<CheckTimedOut>());
-    pass(time, 900);
+    pass(time, 599);
     expect(reads(app), 1);
+    pass(time, 1);
+    expect(reads(app), 2);
+    expect(state(app), isA<CheckTimedOut>());
   });
 
   _test('a sign-out on the way ends it', (app, time) {

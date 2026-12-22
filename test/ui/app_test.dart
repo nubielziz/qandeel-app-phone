@@ -240,7 +240,7 @@ void main() {
   });
 
   group('the end of a session', () {
-    const reason = 'This account cannot be used right now. Please contact support.';
+    const reason = 'This account cannot be used right now. Contact support.';
 
     void end() =>
         app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 403, code: ApiCodes.accountSuspended));

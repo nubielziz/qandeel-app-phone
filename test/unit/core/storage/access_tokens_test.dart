@@ -21,6 +21,17 @@ void main() {
     expect((await tokens.all()).first.savedAt, DateTime.utc(2026, 11, 15));
   });
 
+  test('never keeps what was kept out, and leaves what it has', () async {
+    await tokens.remember('a', label: 'SF-1');
+    tokens
+      ..keepOut('a')
+      ..keepOut('b');
+    await tokens.remember('a', label: 'SF-1 again');
+    await tokens.remember('b', label: 'SF-2');
+    await tokens.remember('c', label: 'SF-3');
+    expect(await kept(), ['SF-3', 'SF-1']);
+  });
+
   test('changes that come together lose nothing', () async {
     tokens.remember('a', label: 'SF-1').ignore();
     tokens.remember('b', label: 'SF-2').ignore();

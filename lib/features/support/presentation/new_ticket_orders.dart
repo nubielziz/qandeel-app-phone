@@ -49,7 +49,7 @@ final class TicketOrdersController extends RefreshableNotifier<List<TicketOrder>
       ],
       AccountFamily.store => [
         for (final order in (await orders.retailOrders(
-          null,
+          const {},
           start: 0,
           limit: _offered,
           cancellation: cancellation,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/time/refresh_scheduler.dart';
 import 'package:imei_hub/features/notifications/domain/live_event.dart';
 
@@ -17,12 +18,18 @@ final class LiveBus {
 
 final liveBusProvider = Provider<LiveBus>((ref) {
   final bus = LiveBus();
-  ref.onDispose(bus.dispose);
+  // Whoever comes back to the app sees today's values, also when the live stream does not open again.
+  ref
+    ..listen(appActiveProvider, (_, active) {
+      if (active) bus.add(const LiveResync());
+    })
+    ..onDispose(bus.dispose);
   return bus;
 });
 
 extension LiveRefresh on Ref {
-  /// Calls [refresh] after live events of these [categories], and after every [LiveResync]. Call it in `build`.
+  /// Calls [refresh] after live events of these [categories], after every [LiveResync] and when the app comes back to the
+  /// front. Call it in `build`.
   ///
   /// Events are collected, so ten of them give one request.
   void refreshOnLive(Set<String> categories, void Function() refresh) {

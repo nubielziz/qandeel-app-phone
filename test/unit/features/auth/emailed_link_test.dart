@@ -8,6 +8,7 @@ import 'package:imei_hub/features/auth/application/auth_controllers.dart';
 import 'package:imei_hub/features/auth/domain/link_exchange.dart';
 import 'package:imei_hub/features/auth/domain/person_details.dart';
 import 'package:imei_hub/features/auth/domain/sign_in.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 
 import '../../../support/contract.dart';
@@ -154,6 +155,17 @@ void main() {
       }
     });
 
+    test('refuses it also while the session of the device cannot be read', () async {
+      final app = TestApp();
+      await app.storeSession(AccountFamily.store);
+      app.api
+        ..on('GET', '/store/v1/me', (_) => FakeReply.unreachable())
+        ..reply('POST', exchangeRoute, exchanged({'next': 'passkey'}));
+      await app.container.read(sessionControllerProvider.notifier).restore();
+      expect(sessionOf(app), isA<SessionUnreachable>());
+      expect((await submit(app)).failure, isA<InvalidResponseFailure>());
+    });
+
     test('refuses a spent link, or a link while another account is signed in, without ending that session', () async {
       for (final (status, code) in [(410, 'TOKEN_INVALID'), (409, 'CONFLICT')]) {
         final app = TestApp();
@@ -231,6 +243,58 @@ void main() {
         expect(left.unfinished, isNull, reason: 'conflict: $conflict');
         expect(left.claimedOrders, 2);
       }
+    });
+
+    test('keeps the answer when the account cannot be read right after it', () async {
+      final unread = <String, ReplyWith>{
+        'no network': (_) => FakeReply.unreachable(),
+        'a server error': (_) => problemReply(500, 'INTERNAL_ERROR'),
+      };
+      for (final MapEntry(key: reason, value: answer) in unread.entries) {
+        final app = await visitorApp();
+        app.api
+          ..example('GET', '/store/v1/config')
+          ..on('GET', '/store/v1/me', answer);
+        opensSession(
+          app,
+          exchangeRoute,
+          AccountFamily.store,
+          body: exchanged({'claimedOrders': 2, 'passwordSet': false, 'pendingDetails': pendingDetails}),
+        );
+        final state = await submit(app);
+        expect(state, isA<ActionDone<LinkExchange>>(), reason: reason);
+        final done = (state as ActionDone<LinkExchange>).value;
+        expect(done.claimedOrders, 2, reason: reason);
+        expect(done.unfinished?.firstName, 'Sam', reason: reason);
+        expect(sessionOf(app), isA<SessionUnreachable>(), reason: reason);
+
+        readsAccount(app, AccountFamily.store, {'hasPassword': false});
+        await app.container.read(sessionControllerProvider.notifier).restore();
+        expect(sessionOf(app), isA<SignedIn>(), reason: reason);
+        expect(app.container.read(linkSignInProvider), same(state), reason: reason);
+      }
+    });
+
+    test('fails when the session is over before the account is read', () async {
+      final app = await visitorApp();
+      app.api.problem('GET', '/store/v1/me', 401, 'UNAUTHORIZED');
+      opensSession(app, exchangeRoute, AccountFamily.store, body: exchanged());
+      expect(await submit(app), isNot(isA<ActionDone<LinkExchange>>()));
+      expect(sessionOf(app), isA<SignedOut>());
+    });
+
+    test('fails when the session is over before the app has found the one it had', () async {
+      final app = TestApp();
+      await app.storeSession(AccountFamily.store);
+      app.api
+        ..on('GET', '/store/v1/me', (_) => Completer<FakeReply>().future)
+        ..problem('GET', '/store/v1/me', 401, 'UNAUTHORIZED');
+      app.watch(sessionControllerProvider);
+      await pumpEventQueue();
+      expect(sessionOf(app), isA<SessionRestoring>());
+      opensSession(app, exchangeRoute, AccountFamily.store, body: exchanged());
+      expect((await submit(app)).failure, isA<ApiFailure>());
+      expect(sessionOf(app), isA<SignedOut>());
     });
 
     test('is dropped by a sign-out while it runs', () async {

@@ -1,17 +1,11 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
-import 'package:imei_hub/core/state/refreshable_notifier.dart';
-import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
-import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
-import 'package:imei_hub/features/orders/domain/retail_order.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 
@@ -36,24 +30,6 @@ final class HomeOrder {
 /// The running orders on the home page, and how many the account has in all.
 typedef HomeOrders = ({List<HomeOrder> shown, int count});
 
-/// The newest orders of a customer. The list of the Orders tab cannot serve here: a filter chosen there would hide the running
-/// ones.
-final class _NewestRetailOrders extends RefreshableNotifier<List<RetailOrder>> {
-  static const _count = 20;
-
-  @override
-  Read<List<RetailOrder>> source() {
-    final repository = watchOrdersOf(ref, AccountFamily.store);
-    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
-    return (cancellation) async =>
-        (await repository.retailOrders(null, start: 0, limit: _count, cancellation: cancellation)).items;
-  }
-}
-
-final _newestRetailOrdersProvider = NotifierProvider.autoDispose<_NewestRetailOrders, AsyncValue<List<RetailOrder>>>(
-  _NewestRetailOrders.new,
-);
-
 const HomeOrders _none = (shown: [], count: 0);
 
 /// The orders on their way of whoever is signed in; none for a visitor.
@@ -74,9 +50,9 @@ final homeOrdersProvider = Provider.autoDispose<AsyncValue<HomeOrders>>(
       ];
       return (shown: shown, count: dashboard.openOrders < shown.length ? shown.length : dashboard.openOrders);
     }),
-    AccountFamily.store => ref.watch(_newestRetailOrdersProvider).whenData((orders) {
+    AccountFamily.store => ref.watch(retailOrdersInProgressProvider).whenData((orders) {
       final shown = [
-        for (final order in orders)
+        for (final order in orders.items)
           // Without its token an order has no page.
           if (order.status.isOpen && order.trackingToken != null)
             HomeOrder(
@@ -87,7 +63,7 @@ final homeOrdersProvider = Provider.autoDispose<AsyncValue<HomeOrders>>(
               createdAt: order.createdAt,
             ),
       ];
-      return (shown: shown, count: shown.length);
+      return (shown: shown, count: orders.total < shown.length ? shown.length : orders.total);
     }),
   },
 );
@@ -95,5 +71,5 @@ final homeOrdersProvider = Provider.autoDispose<AsyncValue<HomeOrders>>(
 /// Reads the orders of [homeOrdersProvider] again.
 Future<Failure?> refreshHomeOrders(WidgetRef ref, AccountFamily family) => switch (family) {
   AccountFamily.client => ref.read(orderDashboardProvider.notifier).refresh(),
-  AccountFamily.store => ref.read(_newestRetailOrdersProvider.notifier).refresh(),
+  AccountFamily.store => ref.read(retailOrdersInProgressProvider.notifier).refresh(),
 };

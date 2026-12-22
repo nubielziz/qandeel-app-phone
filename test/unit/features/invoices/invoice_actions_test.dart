@@ -158,6 +158,31 @@ void main() {
       expect(app.api.sent('GET', invoicesRoute), hasLength(2));
     });
 
+    test('whose answer is lost reads the list and the wallet again, also when the form was closed', () async {
+      app.api.reply('GET', invoicesRoute, [invoiceJson()]);
+      app.api.reply('GET', '/client/wallet', contractRoute('GET', '/client/wallet').example);
+      app.watch(invoicesProvider);
+      app.watch(walletProvider);
+      await pumpEventQueue();
+      app.api.on('POST', invoicesRoute, (_) => FakeReply.unreachable());
+      await create();
+      await pumpEventQueue();
+      expect(app.api.sent('GET', invoicesRoute), hasLength(2));
+      expect(app.api.sent('GET', '/client/wallet'), hasLength(2));
+
+      final answer = Completer<FakeReply>();
+      app.api.on('POST', invoicesRoute, (_) => answer.future);
+      final creating = create();
+      await pumpEventQueue();
+      form.close();
+      await pumpEventQueue();
+      answer.complete(FakeReply.unreachable());
+      await creating;
+      await pumpEventQueue();
+      expect(app.api.sent('GET', invoicesRoute), hasLength(3));
+      expect(app.api.sent('GET', '/client/wallet'), hasLength(3));
+    });
+
     test('a sign-out on the way opens nothing', () async {
       final answer = Completer<FakeReply>();
       app.api.on('POST', invoicesRoute, (_) => answer.future);
@@ -235,6 +260,14 @@ void main() {
       answer.complete(FakeReply(201, contractRoute('POST', receiptRoute).example));
       expect(await first, isNotNull);
       expect(app.api.sent('POST', receiptRoute), hasLength(1));
+    });
+
+    test('whose answer is lost reads the invoice again', () async {
+      await open();
+      app.api.on('POST', receiptRoute, (_) => FakeReply.unreachable());
+      expect(await sendReceipt(), isNull);
+      await pumpEventQueue();
+      expect(app.api.sent('GET', invoiceRoute), hasLength(2));
     });
 
     test('on a conflict the invoice is read again', () async {

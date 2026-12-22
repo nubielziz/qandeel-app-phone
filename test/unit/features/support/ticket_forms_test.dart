@@ -96,20 +96,13 @@ void main() {
         ('message', 'too_long'),
       ]);
     });
-
-    test('counts an order chosen in advance only when it can be chosen', () {
-      const form = AccountTicketForm(orderId: 7);
-      expect(form.chosenOrderId, isNull);
-      expect(form.copyWith(orderChoices: {3, 7}).chosenOrderId, 7);
-      expect(form.copyWith(orderChoices: {3}).chosenOrderId, isNull);
-    });
   });
 
   test('the refusals of a new ticket speak of the form', () {
     final limited = newTicketFailure(
       const ApiFailure(status: 429, code: 'RATE_LIMITED', retryAfter: Duration(minutes: 30)),
     );
-    expect(failureText(limited), 'You have sent several tickets in the last hour. Please wait before sending another.');
+    expect(failureText(limited), 'You have sent several tickets in the last hour. Wait before sending another.');
 
     final refused = newTicketFailure(
       const ApiFailure(

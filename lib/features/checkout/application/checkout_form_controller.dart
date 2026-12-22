@@ -80,6 +80,14 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
       };
     }
     _accountId = buyer.accountId;
+    if (_accountId != null) {
+      final built = ref;
+      // The email and the country may have changed elsewhere since they were read; the tax follows the country.
+      unawaited(ref.read(sessionControllerProvider.notifier).reloadAccount());
+      ref.listen(accountProvider, (_, account) {
+        if (account != null && account.id == _accountId) _takeProfile(built);
+      });
+    }
     if (_accountId != _typedBy && _typedBy != null) {
       // An expired session keeps the values for the same account; another account or a sign-out does not.
       final session = ref.read(sessionControllerProvider);
@@ -143,21 +151,24 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
     _sending = true;
     _emit();
     // What passed the check is what is sent: the boxes stay open while the request is on its way.
-    final email = _account?.email ?? _email.trim();
-    final country = _chosenCountry;
-    final region = _regions().contains(_region) ? _region : null;
+    final email = _email.trim();
+    final country = _country;
+    var region = _regions().contains(_region) ? _region : null;
     final currency = _currency;
     final quantity = service.quantity.parse(_quantity!)!;
     final inputs = orderInputs(service.fields, _inputs);
     try {
       final humanToken = await ref.read(humanCheckProvider).token();
       if (isOver(ref)) return;
+      // An account's email and country have no box, so what its profile says now is sent.
+      final account = _account;
+      if (account?.country != null) region = _regions().contains(_region) ? _region : null;
       final checkout = await ref
           .read(checkoutRepositoryProvider)
           .create(
             serviceId: service.service.id,
-            email: email,
-            country: country,
+            email: account?.email ?? email,
+            country: account?.country ?? country,
             region: region,
             currency: currency,
             quantity: quantity,
@@ -211,10 +222,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
       );
     } else if (failure.code == ApiCodes.maintenance) {
       _problem = CheckoutProblem(
-        withMaintenanceEnd(
-          'Checkout is temporarily unavailable because of maintenance. Please try again soon.',
-          failure,
-        ),
+        withMaintenanceEnd('Checkout is temporarily unavailable because of maintenance. Try again soon.', failure),
         reference: reference,
       );
     } else {
@@ -281,7 +289,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
   /// The message of the form for a refused value it has no box for, so it has to name the value.
   CheckoutProblem _unboxed(FieldFailure refused, String? reference) => CheckoutProblem(
     switch ((refused.field, refused.code)) {
-      ('email', 'blocked') => 'Your email is blocked. Please contact support.',
+      ('email', 'blocked') => 'Your email is blocked. Contact support.',
       ('country', 'unsupported') => issueText('country_unsupported'),
       ('currency', 'not_offered') => 'This currency is not offered. Choose another one.',
       _ => fieldText(refused),
@@ -306,6 +314,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
       // What an account typed is never shown to a guest.
       if (access is AccessGuest && _typedBy != null) _forgetTyped();
       final cancellation = _reading = RequestCancellation();
+      final country = _chosenCountry;
       final service = await _read(ref, cancellation);
       if (isOver(ref) || cancellation.isCancelled) return;
       if (access is AccessMerchant) {
@@ -318,8 +327,8 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
         _service = service;
         _firstQuantity(service.quantity);
         _emit();
-        // The currency may have changed while the service was being read.
-        if (ref.read(currencyProvider).value?.code != _currency) await _reprice(ref);
+        // The currency or the profile's country may have changed while the service was being read.
+        if (ref.read(currencyProvider).value?.code != _currency || _chosenCountry != country) await _reprice(ref);
       }
     } on Failure catch (failure) {
       if (isOver(ref) || failure is CancelledFailure) return;
@@ -327,6 +336,25 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
           ? const FormClosed(CheckoutClosedReason.gone)
           : FormUnavailable(failure);
     }
+  }
+
+  /// Takes over the email and the country of the account that types, when its profile says other ones now.
+  void _takeProfile(Ref ref) {
+    final old = _account;
+    // Before the form is loaded, the profile is read by the load itself.
+    if (old == null || isOver(ref)) return;
+    final access = checkoutAccess(ref.read(sessionControllerProvider), guestCheckout: false);
+    if (access is! AccessAccount || (access.email == old.email && access.country == old.country)) return;
+    _account = access;
+    // A refusal of the old email or country says nothing of the new one.
+    _problem = null;
+    if (access.country == old.country) return _emit();
+    _region = '';
+    _errors
+      ..remove('country')
+      ..remove('region');
+    _emit();
+    unawaited(_reprice(ref));
   }
 
   Future<ServiceDetail> _read(Ref ref, RequestCancellation cancellation) {

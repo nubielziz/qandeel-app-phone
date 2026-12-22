@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
@@ -37,17 +39,10 @@ class _SignInLinkPageState extends ConsumerState<SignInLinkPage> with SignsOut {
   /// What this link did. It stays on screen while the page leaves, when the controller has forgotten it already.
   ActionDone<LinkExchange>? _result;
 
-  Future<void> _submit() async {
+  void _submit() {
     final link = ref.read(linkSignInProvider.notifier)..reset();
-    final before = ref.read(sessionControllerProvider);
     setState(() => _asked = true);
-    await link.submit(widget.token, claimGuestOrders: _claims);
-    if (!mounted) return;
-    final session = ref.read(sessionControllerProvider);
-    if (session is! SessionUnreachable || identical(session, before)) return;
-    // The link opened the session, so another tap could only answer that it has expired.
-    context.tellUnread(ref.read(sessionControllerProvider.notifier));
-    _leave();
+    unawaited(link.submit(widget.token, claimGuestOrders: _claims));
   }
 
   void _follow(ActionState<LinkExchange>? before, ActionState<LinkExchange> now) {
@@ -61,6 +56,10 @@ class _SignInLinkPageState extends ConsumerState<SignInLinkPage> with SignsOut {
           MaterialPageRoute<void>(builder: (_) => FinishSignUpPage(details: unfinished)),
         );
       case ActionDone(:final value) when !value.hasNews:
+        // The link did its work and is used up, so only the account is read again.
+        if (ref.read(sessionControllerProvider) is SessionUnreachable) {
+          context.tellUnread(ref.read(sessionControllerProvider.notifier));
+        }
         _leave();
       case ActionFailed(:final failure) when failure.isSpentLink:
         Haptics.refusal();

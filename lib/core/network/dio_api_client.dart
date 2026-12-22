@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:cookie_jar/cookie_jar.dart' show Cookie;
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
+import 'package:imei_hub/core/links/url_text.dart';
 import 'package:imei_hub/core/network/api_client.dart';
 import 'package:imei_hub/core/network/problem.dart';
 import 'package:imei_hub/core/network/query.dart';
@@ -15,6 +17,7 @@ import 'package:imei_hub/core/network/session_cookies.dart';
 import 'package:imei_hub/core/network/sse_parser.dart';
 import 'package:imei_hub/core/paging/page.dart';
 import 'package:imei_hub/core/session/session_signals.dart';
+import 'package:json_annotation/json_annotation.dart' show BadKeyException;
 
 /// The API client on Dio.
 final class DioApiClient implements ApiClient {
@@ -44,13 +47,14 @@ final class DioApiClient implements ApiClient {
            connectTimeout: const Duration(seconds: 10),
            receiveTimeout: const Duration(seconds: 60),
            responseType: ResponseType.bytes,
+           validateStatus: (_) => true,
          ),
        ) {
     if (adapter != null) {
       _dio.httpClientAdapter = adapter;
       _files.httpClientAdapter = adapter;
     }
-    _dio.interceptors.add(CookieManager(_cookies.jar, ignoreInvalidCookies: true));
+    _dio.interceptors.add(_ReadableCookies(_cookies.jar));
   }
 
   /// Reads that failed on the way or in front of the API are tried again after these waits.
@@ -292,7 +296,9 @@ final class DioApiClient implements ApiClient {
     final status = response.statusCode ?? 0;
     _log?.call('$method ${redactPath(path)} $status ${watch.elapsedMilliseconds}ms ${_requestId(response) ?? ''}');
     if ((status >= 200 && status < 300) || (bytes && _isRedirect(status))) {
-      _cookies.remember(response.headers.value('x-csrf-token'));
+      final token = response.headers.value('x-csrf-token');
+      // Not the token of a session that ended or was replaced while the answer was on its way.
+      if (token != null && stamp == await _cookies.csrfToken()) _cookies.remember(token);
       return response;
     }
     final data = response.data;
@@ -361,6 +367,9 @@ final class DioApiClient implements ApiClient {
       return decode(text.trim().isEmpty ? null : jsonDecode(text));
     } on FormatException catch (error) {
       throw invalid(error);
+      // A key marked as required that is missing. The text names the key and quotes nothing.
+    } on BadKeyException catch (error) {
+      throw invalid(error);
       // A key that is missing or has another type fails as a TypeError inside the generated `fromJson`.
       // ignore: avoid_catching_errors
     } on TypeError catch (error) {
@@ -376,21 +385,35 @@ final class DioApiClient implements ApiClient {
   bool _isRedirect(int? status) => status == 302 || status == 303 || status == 307;
 }
 
+/// Leaves out a cookie that Dart cannot read (quotes, a space, a letter outside ASCII). Browsers take such a cookie of a proxy or
+/// a firewall, but the package would give up the whole answer for it, as if the connection was lost.
+final class _ReadableCookies extends CookieManager {
+  _ReadableCookies(super.cookieJar);
+
+  @override
+  Future<void> saveCookies(Response<dynamic> response) async {
+    final cookies = [for (final header in response.headers['set-cookie'] ?? const <String>[]) ?_read(header)];
+    if (cookies.isEmpty) return;
+    await cookieJar.saveFromResponse(response.requestOptions.uri.resolveUri(response.realUri), cookies);
+  }
+
+  /// The cookie as the device's record will be read, or null: one that is lost there takes the session beside it along.
+  static Cookie? _read(String header) {
+    try {
+      return Cookie.fromSetCookieValue('${Cookie.fromSetCookieValue(header)}');
+    } on Exception {
+      return null;
+    }
+  }
+}
+
 /// The file name of a `Content-Disposition` header, or null.
 String? fileNameFrom(String? header) {
   if (header == null) return null;
   final star = RegExp(r"filename\*\s*=\s*(?:UTF-8'[^']*')?([^;]+)", caseSensitive: false).firstMatch(header);
   final plain = RegExp(r'filename\s*=\s*"?([^";]+)"?', caseSensitive: false).firstMatch(header);
   var name = plain?.group(1)?.trim();
-  if (star != null) {
-    try {
-      name = Uri.decodeComponent(star.group(1)!.trim().replaceAll('"', ''));
-      // A broken percent code is an ArgumentError in the core library.
-      // ignore: avoid_catching_errors
-    } on ArgumentError {
-      // Keep the plain name.
-    }
-  }
+  if (star != null) name = percentDecoded(star.group(1)!.trim().replaceAll('"', '')) ?? name;
   // Never a path: the name ends up in the device's file system.
   final safe = name?.split(RegExp(r'[/\\]')).last.trim();
   return safe == null || safe.isEmpty || safe == '.' || safe == '..' ? null : safe;

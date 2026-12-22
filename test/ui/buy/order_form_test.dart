@@ -365,22 +365,35 @@ void main() {
   });
 
   group('a refused order', () {
-    testScreen('names both prices and is paid again at the new one', (screen) async {
+    const priceMoved = r'The price changed from $0.47 to $0.52. Check the new total, then place the order again.';
+
+    void refusePrice(LiveScreen screen) => screen.api.problem(
+      'POST',
+      ordersRoute,
+      409,
+      'PRICE_CHANGED',
+      extensions: {'listedPrice': '0.4700', 'currentPrice': '0.5200'},
+    );
+
+    testScreen('sends nothing when the price went up, names both and is paid at the new one', (screen) async {
+      await _showReview(screen);
+      screen.api.reply('GET', serviceRoute, serviceAnswer(price: '0.5200'));
+      await _pay(screen);
+      expect(find.text(priceMoved), findsOneWidget);
+      expect(screen.api.sent('POST', ordersRoute), isEmpty);
+      screen.api.on('POST', ordersRoute, placedAnswer);
+      await _pay(screen, r'$0.52');
+      expect(screen.routes.placedOrders, hasLength(1));
+    });
+
+    testScreen('says the same when the API finds the higher price first', (screen) async {
       await _showReview(screen);
       screen.api
-        ..reply('GET', serviceRoute, serviceAnswer(price: '0.5200'))
-        ..problem(
-          'POST',
-          ordersRoute,
-          409,
-          'PRICE_CHANGED',
-          extensions: {'listedPrice': '0.4700', 'currentPrice': '0.5200'},
-        );
+        ..reply('GET', serviceRoute, serviceAnswer())
+        ..reply('GET', serviceRoute, serviceAnswer(price: '0.5200'));
+      refusePrice(screen);
       await _pay(screen);
-      expect(
-        find.text(r'The price changed from $0.47 to $0.52. Check the new total, then place the order again.'),
-        findsOneWidget,
-      );
+      expect(find.text(priceMoved), findsOneWidget);
       screen.api.on('POST', ordersRoute, placedAnswer);
       await _pay(screen, r'$0.52');
       expect(screen.routes.placedOrders, hasLength(1));
@@ -389,20 +402,29 @@ void main() {
     testScreen('reads the price again before anything is paid', (screen) async {
       await _showReview(screen);
       screen.api
-        ..on('GET', serviceRoute, (_) => FakeReply.unreachable())
-        ..problem(
-          'POST',
-          ordersRoute,
-          409,
-          'PRICE_CHANGED',
-          extensions: {'listedPrice': '0.4700', 'currentPrice': '0.5200'},
-        );
+        ..reply('GET', serviceRoute, serviceAnswer())
+        ..on('GET', serviceRoute, (_) => FakeReply.unreachable());
+      refusePrice(screen);
       await _pay(screen);
       expect(find.textContaining(r'The price changed from $0.47 to $0.52. Could not reach'), findsOneWidget);
       screen.api.reply('GET', serviceRoute, serviceAnswer(price: '0.5200'));
       await screen.tap(find.text('Reload price'));
       expect(find.text(r'Pay $0.52'), findsOneWidget);
       expect(screen.api.sent('POST', ordersRoute), hasLength(1));
+    });
+
+    testScreen('is not even sent while the price cannot be read', (screen) async {
+      await _showReview(screen);
+      screen.api.on('GET', serviceRoute, (_) => FakeReply.unreachable());
+      await _pay(screen);
+      expect(find.textContaining('Could not reach'), findsOneWidget);
+      expect(screen.api.sent('POST', ordersRoute), isEmpty);
+      screen.api
+        ..reply('GET', serviceRoute, serviceAnswer())
+        ..on('POST', ordersRoute, placedAnswer);
+      await screen.tap(find.text('Reload price'));
+      await _pay(screen);
+      expect(screen.routes.placedOrders, hasLength(1));
     });
 
     testScreen('leads to the same order that is already open', (screen) async {

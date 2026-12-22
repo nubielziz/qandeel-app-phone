@@ -49,6 +49,7 @@ final class ApiSessionRepository implements SessionRepository {
 
   @override
   Future<void> signOut() async {
+    await _cookies.clearStored();
     try {
       await _api.run(WriteMethod.post, '/client/auth/logout', options: const WriteOptions(endsSession: false));
     } on Failure {

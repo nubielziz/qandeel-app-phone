@@ -374,6 +374,12 @@ void main() {
       expect(address.toString(), 'https://shop.example.com/en/services/unlock%20a%26b');
       expect(links.fromPath(address.toString()), const AppDestination.service('unlock a&b'));
     });
+
+    test('an order is shared as the page of its token', () {
+      final address = links.orderAddress('abc_DEF-123');
+      expect(address.toString(), 'https://shop.example.com/en/account/orders/abc_DEF-123');
+      expect(links.fromPath(address.toString()), const AppDestination.order('abc_DEF-123'));
+    });
   });
 
   test('no destination writes its token or address', () {

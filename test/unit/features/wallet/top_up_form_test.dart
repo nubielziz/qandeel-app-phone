@@ -188,6 +188,105 @@ void main() {
     expect(app.api.sent('GET', topUpsRoute), hasLength(2));
   });
 
+  test('a lost answer reads the wallet and the newest top-ups again, also when the form was closed', () async {
+    app.api.reply('GET', walletRoute, walletJson());
+    app.api.example('GET', topUpsRoute);
+    app.watch(walletProvider);
+    app.watch(latestTopUpsProvider);
+    await pumpEventQueue();
+    app.api.on('POST', topUpsRoute, (_) => FakeReply.unreachable());
+    await send();
+    await pumpEventQueue();
+    expect(app.api.sent('GET', walletRoute), hasLength(2));
+    expect(app.api.sent('GET', topUpsRoute), hasLength(2));
+
+    final answer = Completer<FakeReply>();
+    app.api.on('POST', topUpsRoute, (_) => answer.future);
+    final sending = send();
+    await pumpEventQueue();
+    form.close();
+    await pumpEventQueue();
+    answer.complete(FakeReply.unreachable());
+    await sending;
+    await pumpEventQueue();
+    expect(app.api.sent('GET', walletRoute), hasLength(3));
+    expect(app.api.sent('GET', topUpsRoute), hasLength(3));
+  });
+
+  group('after a lost answer', () {
+    /// The wallet as it looks once the top-up of the lost answer counts: no other one fits in today.
+    RetailWallet full() =>
+        RetailWalletDto.fromJson(walletJson(limits: {'topUpsLeftToday': 0})).toDomain() as RetailWallet;
+
+    test(
+      'the same top-up is sent once more although the wallet now takes no other, and is told by its answer',
+      () async {
+        app.api
+          ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
+          ..reply('POST', topUpsRoute, topUpJson());
+        expect(await send(), isNull);
+        expect(await send(amount: '50.00', wallet: full()), isA<TopUpCreated>());
+        expect(keys(), hasLength(2));
+        expect(keys().toSet(), hasLength(1));
+
+        // That was its answer: the next one is a new top-up, and none fits in.
+        expect(await send(wallet: full()), isNull);
+        expect((failure() as ValidationFailure).fields.single.code, 'daily_count');
+        expect(keys(), hasLength(2));
+      },
+    );
+
+    test('another amount or method is checked as ever', () async {
+      app.api.on('POST', topUpsRoute, (_) => FakeReply.unreachable());
+      await send();
+      await send(amount: '60', wallet: full());
+      expect((failure() as ValidationFailure).fields.single.code, 'daily_count');
+      await send(
+        method: _online,
+        wallet: _wallet(frozenAt: '2026-11-01T12:00:00.000Z'),
+      );
+      expect((failure() as ValidationFailure).fields.single.code, 'unavailable');
+      expect(keys(), hasLength(1));
+    });
+
+    test('being asked to slow down says nothing about it: the same top-up still goes again', () async {
+      app.api
+        ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
+        ..problem('POST', topUpsRoute, 429, 'RATE_LIMITED')
+        ..reply('POST', topUpsRoute, topUpJson());
+      await send();
+      await send(wallet: full());
+      expect((failure() as ApiFailure).isRateLimited, isTrue);
+      expect(await send(wallet: full()), isA<TopUpCreated>());
+      expect(keys(), hasLength(3));
+      expect(keys().toSet(), hasLength(1));
+    });
+
+    test('and so is the first one once another was sent: that one took its key', () async {
+      app.api
+        ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
+        ..problem('POST', topUpsRoute, 429, 'RATE_LIMITED');
+      await send();
+      await send(amount: '60');
+      expect(keys().toSet(), hasLength(2));
+      await send(wallet: full());
+      expect((failure() as ValidationFailure).fields.single.code, 'daily_count');
+      expect(keys(), hasLength(2));
+    });
+
+    test('a refusal of the same top-up ends that', () async {
+      app.api
+        ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
+        ..problem('POST', topUpsRoute, 422, 'VALIDATION_FAILED', errors: [(field: 'amount', code: 'daily_count')]);
+      await send();
+      await send(wallet: full());
+      expect(keys(), hasLength(2));
+      await send(wallet: full());
+      expect((failure() as ValidationFailure).fields.single.code, 'daily_count');
+      expect(keys(), hasLength(2));
+    });
+  });
+
   test('a sign-out on the way leaves nothing and opens nothing', () async {
     final answer = Completer<FakeReply>();
     app.api.on('POST', topUpsRoute, (_) => answer.future);

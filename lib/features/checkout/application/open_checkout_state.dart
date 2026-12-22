@@ -119,6 +119,7 @@ final class CheckoutOpen extends OpenCheckoutState {
     required this.marketing,
     required this.unticked,
     required this.payment,
+    required this.paymentStarted,
     required this.problem,
     required this.restart,
   });
@@ -136,6 +137,10 @@ final class CheckoutOpen extends OpenCheckoutState {
   /// The required agreements still to tick, after a try to pay without them.
   final Set<ConsentPurpose> unticked;
   final PaymentProgress payment;
+
+  /// A payment page was already handed out, now or in an earlier run of the app, so its money may be on the way: show
+  /// `paymentWaitProvider` first and offer to pay again only after `WaitTimedOut`.
+  final bool paymentStarted;
   final CheckoutProblem? problem;
 
   /// What opens a new checkout for the same purchase. It is there when [balance] or [problem] says to open one, unless the

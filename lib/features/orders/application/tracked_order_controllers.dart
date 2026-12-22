@@ -7,8 +7,8 @@ import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/state/refreshable_notifier.dart';
 import 'package:imei_hub/core/storage/access_tokens.dart';
-import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/open_order_notifier.dart';
+import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/tracked_order.dart';
@@ -24,7 +24,7 @@ final guestOrderListProvider = FutureProvider.autoDispose<List<AccessToken>>((re
 });
 
 /// The order a tracking token opens, for a visitor and for every account; null when there is no such order. A visitor's
-/// device keeps the token of an order it could open.
+/// device keeps the token of an order it could open, unless an account had it open in this run of the app.
 final class TrackedOrderController extends OpenOrderNotifier<TrackedOrder?> {
   TrackedOrderController(this.token);
 
@@ -34,11 +34,12 @@ final class TrackedOrderController extends OpenOrderNotifier<TrackedOrder?> {
   Read<TrackedOrder?> orderSource() {
     final ref = this.ref;
     // Sign-in and sign-out start it again, so nothing read before stays on screen.
-    ref.watch(accountScopeOrNullProvider);
+    final account = ref.watch(accountScopeOrNullProvider);
     final signedOut = ref.watch(signedOutProvider);
     final repository = ref.watch(ordersRepositoryProvider);
     final guestOrders = ref.watch(guestOrdersProvider);
-    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
+    // It stays the account's order when the session ends and it is read again without one.
+    if (account != null) guestOrders.keepOut(token);
     var kept = false;
     // The device's list is changed on the side: a secure store that fails must not keep the answer off the screen.
     return (cancellation) async {
@@ -60,6 +61,16 @@ final class TrackedOrderController extends OpenOrderNotifier<TrackedOrder?> {
 
   @override
   OrderStatus? statusOf(TrackedOrder? order) => order?.status;
+
+  @override
+  OrderStatus? listedStatus() {
+    final listed = [
+      if (ref.read(retailOrdersProvider.exists)) ...?ref.read(retailOrdersProvider).value?.items,
+      if (ref.read(latestRetailOrdersProvider.exists)) ...?ref.read(latestRetailOrdersProvider).value?.items,
+      if (ref.read(retailOrdersInProgressProvider.exists)) ...?ref.read(retailOrdersInProgressProvider).value?.items,
+    ];
+    return listed.where((order) => order.trackingToken == token).firstOrNull?.status;
+  }
 }
 
 final trackedOrderProvider = NotifierProvider.autoDispose

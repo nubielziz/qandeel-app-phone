@@ -12,14 +12,18 @@ import 'package:imei_hub/core/storage/access_tokens.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/notifications/domain/live_event.dart';
+import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
 import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/tracked_order.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/domain/session_state.dart';
+import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
 import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
+import '../wallet/samples.dart' show walletJson;
 
 const _route = '/store/v1/orders/{token}';
 const _token = 'Tq8Zr3LmV1xN7cHk2YwB5d';
@@ -145,12 +149,61 @@ void main() {
 
   run('is read again, not kept, after a sign-out', family: AccountFamily.store, () {
     open(_answer('completed'));
-    app.api.problem('GET', _route, 500, 'INTERNAL_ERROR');
     signOut();
     time.elapse(second);
     expect(reads(), 2);
-    expect(shown(), isNull);
+    expect(shown(), isNotNull);
+    expect(remembered(), isEmpty);
   });
+
+  run('is not kept when the session ends by itself', family: AccountFamily.store, () {
+    open(_answer('completed'));
+    app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+    time.elapse(second);
+    expect(reads(), 2);
+    expect(shown(), isNotNull);
+    expect(remembered(), isEmpty);
+  });
+
+  test('a visitor whose session is still being looked for keeps the order', () {
+    fakeAsync((async) {
+      time = async;
+      app = TestApp();
+      app.api.reply('GET', _route, _answer('completed'));
+      app.watch(trackedOrderProvider(_token));
+      expect(app.container.read(sessionControllerProvider), isA<SessionRestoring>());
+      settle();
+      expect(remembered(), [_token]);
+    });
+  });
+
+  for (final (name, behind) in [
+    ('list', retailOrdersProvider),
+    ('newest orders', latestRetailOrdersProvider),
+    ('orders in progress', retailOrdersInProgressProvider),
+  ]) {
+    run(
+      'tells a customer\'s $name and wallet of a status they do not show, with no live stream',
+      family: AccountFamily.store,
+      () {
+        final row =
+            (contractRoute('GET', '/store/v1/me/orders').example! as List<dynamic>).first as Map<String, dynamic>;
+        app.api
+          ..reply('GET', '/store/v1/me/orders', [
+            {...row, 'status': 'processing', 'trackingToken': _token},
+          ])
+          ..reply('GET', '/store/v1/me/wallet', walletJson());
+        app
+          ..watch<Object>(behind)
+          ..watch(walletProvider);
+        settle();
+        open(_answer('completed'));
+        time.elapse(second);
+        expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(2));
+        expect(app.api.sent('GET', '/store/v1/me/wallet'), hasLength(2));
+      },
+    );
+  }
 
   group('a secure store that cannot be written', () {
     /// The app over a store that refuses every write.

@@ -40,7 +40,7 @@ final class StatementController extends PagedNotifier<StatementLine> {
     final family = ref.watchAccountScope().family;
     final repository = ref.watch(walletRepositoryProvider);
     final range = family.isMerchant ? const StatementRange.all() : ref.watch(statementRangeProvider);
-    ref.refreshOnLive({...moneyEvents, 'order'}, () => unawaited(refresh()));
+    ref.refreshOnLive({...moneyEvents, 'order'}, () => unawaited(reread()));
     return (start, limit, cancellation) =>
         repository.statement(family, start: start, limit: limit, range: range, cancellation: cancellation);
   }
