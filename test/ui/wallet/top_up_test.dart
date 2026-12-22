@@ -142,9 +142,12 @@ void main() {
   testScreen('a refused reference gets the focus', (screen) async {
     await _open(screen, _topUp());
     await _addReceipt(screen);
-    screen.api.problem('POST', _receiptPath, 422, 'VALIDATION_FAILED', errors: [(field: 'reference', code: 'taken')]);
+    final answer = Completer<FakeReply>();
+    screen.api.on('POST', _receiptPath, (_) => answer.future);
     await screen.type(find.byType(EditableText), 'TRX5521');
     await screen.tap(find.text('Send receipt'));
+    answer.complete(problemReply(422, 'VALIDATION_FAILED', errors: [(field: 'reference', code: 'taken')]));
+    await screen.settle();
     expect(screen.tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
     expect(find.text('This reference was already used. Check the reference on your receipt.'), findsOneWidget);
   });
@@ -219,7 +222,25 @@ void main() {
     await _wait(screen, const Duration(seconds: 15));
     await _wait(screen, Duration.zero);
     await screen.settle();
-    expect(find.text('Added to your balance'), findsNWidgets(2));
+    expect(find.text('Added to your balance'), findsOneWidget);
+    expect(find.text('Credited'), findsOneWidget);
+  });
+
+  testScreen('does not ask to pay again between the news and the top-up itself', (screen) async {
+    await _open(screen, _online());
+    final again = Completer<FakeReply>();
+    final credited = _online({'status': 'credited'})..remove('paymentUrl');
+    screen.api
+      ..reply('GET', _path, credited)
+      ..on('GET', _path, (_) => again.future);
+    final reads = screen.api.sent('GET', _path).length;
+    await screen.tap(find.text('Continue to payment'));
+    await _wait(screen, Duration.zero);
+    expect(screen.api.sent('GET', _path), hasLength(reads + 2));
+    expect(find.text('Finish your payment'), findsNothing);
+    expect(find.text('Confirming your payment'), findsOneWidget);
+    again.complete(FakeReply(200, credited));
+    await screen.settle();
     expect(find.text('Credited'), findsOneWidget);
   });
 
@@ -256,6 +277,7 @@ void main() {
     await screen.tester.fling(find.byType(SingleChildScrollView).first, const Offset(0, 400), 1000);
     await screen.settle();
     expect(find.text('Unknown'), findsOneWidget);
+    expect(find.textContaining('added to your balance'), findsNothing);
     expect(find.text('Start a new top-up'), findsNothing);
   });
 

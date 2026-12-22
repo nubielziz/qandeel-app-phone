@@ -52,7 +52,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
   final _fileBox = GlobalKey();
 
   /// The method the person says they used, for an invoice that names none.
-  PaymentMethod? _method;
+  int? _methodId;
   int _attempt = 0;
 
   PaymentWatch _watch = PaymentWatch.off;
@@ -80,17 +80,17 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
     _lookLater();
   }
 
-  void _lookLater() {
+  void _lookLater([Failure? failed]) {
     _nextLook?.cancel();
-    final wait = returnCheckDelay(inReview: false);
+    final wait = returnCheckDelay(inReview: false, retryAfter: failed is ApiFailure ? failed.retryAfter : null);
     if (_paymentPage == null) {
       setState(() => _watch = PaymentWatch.off);
     } else if (ref.read(clockProvider)().difference(_watchedSince) + wait > returnCheckWindow) {
       setState(() => _watch = PaymentWatch.over);
     } else if (ref.read(appActiveProvider)) {
       _nextLook = Timer(wait, () async {
-        await _invoice.refresh();
-        if (mounted && _watch == PaymentWatch.on) _lookLater();
+        final failed = await _invoice.refresh();
+        if (mounted && _watch == PaymentWatch.on) _lookLater(failed);
       });
     }
   }
@@ -129,17 +129,20 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
           detail,
           fileId: upload is UploadDone ? upload.file.id : null,
           reference: _reference.text,
-          methodId: _method?.id,
+          methodId: _methodId,
         );
     if (!mounted) return;
     if (payment != null) {
       Haptics.success();
       notices.done('Receipt sent');
+      // For another receipt, should this one be rejected. The slot of the file empties itself with its form.
       _reference.clear();
-      ref.read(fileUploadProvider(_slot).notifier).remove();
       return;
     }
     setState(() => _attempt++);
+    // The field was locked while the receipt was on its way: it takes the focus once it is open again.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
     final refused = _refusalsOf(ref.read(invoiceReceiptProvider(widget.id)).failure);
     if (refused.containsKey('gatewayId')) {
       bringIntoView(_methodField);
@@ -275,7 +278,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
           ),
         InvoiceTransfer(
           detail: detail,
-          method: _method,
+          method: knownMethod(ref, _methodId),
           methodField: _methodField,
           methodError: refusals['gatewayId'],
           attempt: _attempt,
@@ -283,7 +286,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
               ? null
               : (method) {
                   _forgetRefusal();
-                  setState(() => _method = method);
+                  setState(() => _methodId = method.id);
                 },
         ),
         ReceiptStep(

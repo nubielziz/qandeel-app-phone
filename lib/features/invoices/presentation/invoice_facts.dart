@@ -80,7 +80,7 @@ List<PaymentFact> invoiceFacts(BuildContext context, WidgetRef ref, Invoice invo
         name: invoice.taxRate.isZero ? 'Tax' : 'Tax (${formatPercent(invoice.taxRate)})',
         value: moneyText(ref, invoice.taxAmount),
       ),
-    if (invoice.kind == InvoiceKind.topup && invoice.status != InvoiceStatus.voided && (divided || !open))
+    if (invoice.kind == InvoiceKind.topup && (invoice.status == InvoiceStatus.paid || open && divided))
       (name: open ? 'Will be added to your wallet' : 'Added to your wallet', value: moneyText(ref, invoice.netAmount)),
   ];
 }

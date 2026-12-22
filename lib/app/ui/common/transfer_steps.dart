@@ -37,7 +37,7 @@ import 'package:imei_hub/features/files/application/files_controllers.dart';
 import 'package:imei_hub/features/files/domain/file_size.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart';
-import 'package:material_ui/material_ui.dart' show SelectionArea;
+import 'package:material_ui/material_ui.dart' show SelectionArea, Theme;
 
 /// The method with this [id] from the account's list, for its picture and its kind; null until the list is read, and for a
 /// method that is no longer offered.
@@ -100,7 +100,6 @@ class PaymentHead extends ConsumerWidget {
     final picture = switch (method) {
       final method? => PaymentPicture.of(method),
       null when methodId == null => Center(
-        // The plate is light in both themes.
         child: AppIcon(LucideIcons.fileText, size: 26, color: AppColors.light.inkFaint),
       ),
       // An icon that turns into a logo a moment later would look like a mistake: the plate waits empty.
@@ -116,31 +115,46 @@ class PaymentHead extends ConsumerWidget {
         },
       ),
     };
-    final large = context.largeText;
-    final state = AnimatedSwitcher(
-      duration: context.motion(Motion.change),
-      child: KeyedSubtree(key: ValueKey(badge.label), child: badge),
-    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(
         children: [
-          Plate(size: 56, line: true, fills: method?.logoPath == null && _whole.contains(preset), child: picture),
+          Plate(
+            size: 56,
+            line: true,
+            fills: method?.logoPath == null && _whole.contains(preset),
+            // The plate is light in both themes, and so are the colours of an icon on it.
+            child: Theme(
+              data: Theme.of(context).copyWith(extensions: const [AppColors.light]),
+              child: picture,
+            ),
+          ),
           const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            // The state goes under a long amount or a large text instead of squeezing it.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 14,
+              runSpacing: 6,
               children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(moneyText(ref, amount), style: AppType.largeTitle.tabular),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(moneyText(ref, amount), style: AppType.largeTitle.tabular),
+                    ),
+                    Text(line, style: AppType.small.copyWith(color: context.colors.inkFaint)),
+                  ],
                 ),
-                Text(line, style: AppType.small.copyWith(color: context.colors.inkFaint)),
-                if (large) Padding(padding: const EdgeInsets.only(top: 6), child: state),
+                AnimatedSwitcher(
+                  duration: context.motion(Motion.change),
+                  child: KeyedSubtree(key: ValueKey(badge.label), child: badge),
+                ),
               ],
             ),
           ),
-          if (!large) ...[const SizedBox(width: 14), state],
         ],
       ),
     );
@@ -193,15 +207,12 @@ class TransferStep extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      constraints: const BoxConstraints(minHeight: 26),
-                      alignment: Alignment.centerLeft,
-                      child: Semantics(
-                        header: true,
-                        label: 'Step $number: $title',
-                        excludeSemantics: true,
-                        child: Text(title, style: AppType.subheading),
-                      ),
+                    Semantics(
+                      header: true,
+                      label: 'Step $number: $title',
+                      excludeSemantics: true,
+                      // A line as high as the circle beside it.
+                      child: Text(title, style: AppType.subheading.copyWith(height: 26 / AppType.subheading.fontSize!)),
                     ),
                     const SizedBox(height: 1),
                     Text(text, style: AppType.small.copyWith(color: colors.inkSoft)),
