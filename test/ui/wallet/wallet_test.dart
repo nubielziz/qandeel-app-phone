@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
+import 'package:imei_hub/features/wallet/presentation/wallet_rows.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_top_ups.dart';
 
 import '../../support/contract.dart';
@@ -175,6 +176,26 @@ void main() {
       await screen.pass();
       await screen.reach(find.text('Order #30'));
       expect(screen.api.sent('GET', merchantStatement).last.query['_start'], ['25']);
+    });
+
+    testScreen('builds only the lines in view, also when each is of another day', (screen) async {
+      await screen.merchant(
+        lines: [
+          for (var day = 30; day > 5; day--)
+            {
+              ...merchantLines.first,
+              'id': day,
+              'memo': 'Order #$day',
+              'createdAt': '2026-10-${'$day'.padLeft(2, '0')}T12:00:00.000Z',
+            },
+        ],
+      );
+      await screen.show(const WalletTab());
+      expect(find.text('Order #30'), findsOneWidget);
+      expect(find.text('Oct 30, 2026'), findsOneWidget);
+      expect(find.byType(MoneyRow, skipOffstage: false).evaluate().length, lessThan(12));
+      await screen.reach(find.text('Order #6'));
+      expect(find.byType(MoneyRow, skipOffstage: false).evaluate().length, lessThan(16));
     });
 
     testScreen('a next page that failed waits for its button', (screen) async {

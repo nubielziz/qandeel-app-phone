@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/parts/cards.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
@@ -686,6 +687,27 @@ void main() {
       await screen.settle();
       expect(lastPrices(screen), isNot(contains('q')));
       expect(find.text(r'$0.42'), findsOneWidget);
+    });
+
+    testScreen('leaves its rows alone while the keyboard slides, and gives them the room of the button', (
+      screen,
+    ) async {
+      await open(screen);
+      var rows = 0;
+      debugOnRebuildDirtyWidget = (element, _) {
+        if (element.widget is Plate) rows++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = null);
+      for (var height = 40.0; height <= 280; height += 40) {
+        screen.tester.view.viewInsets = FakeViewPadding(bottom: height);
+        await screen.tester.pump(const Duration(milliseconds: 16));
+        expect(find.text('Export CSV'), findsNothing);
+      }
+      screen.tester.view.viewInsets = FakeViewPadding.zero;
+      await screen.tester.pump();
+      expect(find.text('Export CSV'), findsOneWidget);
+      debugOnRebuildDirtyWidget = null;
+      expect(rows, 0);
     });
 
     testScreen('is narrowed and ordered, and exported the same way', (screen) async {

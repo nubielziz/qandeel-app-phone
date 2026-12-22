@@ -139,10 +139,17 @@ class _List extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverMainAxisGroup(
     slivers: [
-      CardOfRows(
-        count: list.items.length,
-        rowBuilder: (context, index) =>
-            Arrival(key: ValueKey(list.items[index].id), index: index, child: _TopUpRow(list.items[index])),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: AppPage.side),
+        sliver: SliverList.builder(
+          itemCount: list.items.length,
+          itemBuilder: (context, index) => CardRow(
+            key: ValueKey(list.items[index].id),
+            first: index == 0,
+            last: index == list.items.length - 1,
+            child: Arrival(index: index, child: _TopUpRow(list.items[index])),
+          ),
+        ),
       ),
       SliverToBoxAdapter(child: ListEnd(list, onMore: onMore)),
     ],

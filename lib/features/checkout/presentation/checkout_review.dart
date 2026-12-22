@@ -6,7 +6,6 @@ import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/device/app_lock.dart';
-import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
@@ -35,6 +34,7 @@ import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/countdown.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_parts.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_status.dart';
+import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart' show PaymentIconKind;
 import 'package:material_ui/material_ui.dart';
 
@@ -383,9 +383,6 @@ class _WaysToPay extends ConsumerWidget {
     final balance = open.balance;
     final ready = balance is BalanceReady;
     final on = open.choice is BalanceChoice;
-    final settings = ref.watch(phoneSettingsProvider);
-    // Until the settings are read nobody knows whether it may be seen.
-    final hidden = (settings?.hideBalance ?? true) && !ref.watch(balanceShownProvider);
     // The amounts already stand in the row and on the button.
     final note = balance is BalanceInsufficient
         ? 'Your balance is lower than this order.'
@@ -403,7 +400,7 @@ class _WaysToPay extends ConsumerWidget {
         RadioRow(
           title: 'Store balance',
           note: balance is BalanceAmounts
-              ? 'Available: ${hidden ? '••••••' : moneyText(ref, balance.available)}'
+              ? 'Available: ${hidesBalance(ref) ? '••••••' : moneyText(ref, balance.available)}'
               : null,
           leading: const _WalletTile(),
           on: on,

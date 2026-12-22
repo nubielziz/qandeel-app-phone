@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/days_sheet.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
@@ -32,7 +33,6 @@ import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/statement.dart';
-import 'package:imei_hub/features/wallet/presentation/wallet_head.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_rows.dart';
 
 /// Every movement of the balance, newest first, on a card for each day. A sliver: only what is in view is built.
@@ -220,46 +220,63 @@ class _DaysState extends ConsumerState<_Days> {
   Widget build(BuildContext context) {
     final lines = widget.list.items;
     final now = ref.read(clockProvider)();
-    final days = [for (final line in lines) dayWord(line.createdAt, now: now)];
-    // Where each day starts in the list.
-    final starts = [
-      for (var index = 0; index < days.length; index++)
-        if (index == 0 || days[index] != days[index - 1]) index,
-    ];
+    String? dayAt(int index) => index < 0 || index >= lines.length ? null : dayWord(lines[index].createdAt, now: now);
     return SliverMainAxisGroup(
       slivers: [
-        for (final (place, start) in starts.indexed) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(AppPage.side, place == 0 ? 2 : 14, AppPage.side, 8),
-              child: Semantics(
-                header: true,
-                child: Text(days[start], style: AppType.smallStrong.copyWith(color: context.colors.inkFaint)),
-              ),
-            ),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: AppPage.side),
+          // One list for all days: a sliver for each of them would build its first line however far away it is.
+          sliver: SliverList.builder(
+            itemCount: lines.length,
+            findChildIndexCallback: (key) => switch (lines.indexWhere((line) => ValueKey(line.id) == key)) {
+              -1 => null,
+              final index => index,
+            },
+            itemBuilder: (context, index) {
+              final line = lines[index];
+              final day = dayAt(index)!;
+              final opensDay = day != dayAt(index - 1);
+              return Column(
+                key: ValueKey(line.id),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (opensDay) _DayTitle(day, first: index == 0),
+                  CardRow(
+                    // Stays itself when a newer line takes the title of the day.
+                    key: ValueKey(line.id),
+                    first: opensDay,
+                    last: day != dayAt(index + 1),
+                    child: Arrival(
+                      index: index,
+                      child: NewRow(isNew: _new.contains(line.id), child: _Line(widget.family, line)),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
-          _day(lines, start, place + 1 < starts.length ? starts[place + 1] : lines.length),
-        ],
+        ),
         SliverToBoxAdapter(child: ListEnd(widget.list, onMore: ref.read(statementProvider.notifier).loadMore)),
       ],
     );
   }
+}
 
-  Widget _day(List<StatementLine> lines, int start, int end) => CardOfRows(
-    count: end - start,
-    indexOf: (key) {
-      final id = (key as ValueKey<int>).value;
-      final index = lines.indexWhere((line) => line.id == id, start);
-      return index < 0 || index >= end ? null : index - start;
-    },
-    rowBuilder: (context, index) {
-      final line = lines[start + index];
-      return Arrival(
-        key: ValueKey(line.id),
-        index: start + index,
-        child: NewRow(isNew: _new.contains(line.id), child: _Line(widget.family, line)),
-      );
-    },
+class _DayTitle extends StatelessWidget {
+  const _DayTitle(this.day, {required this.first});
+
+  final String day;
+
+  /// Whether it stands right under the title of the statement.
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(top: first ? 2 : 14, bottom: 8),
+    child: Semantics(
+      header: true,
+      child: Text(day, style: AppType.smallStrong.copyWith(color: context.colors.inkFaint)),
+    ),
   );
 }
 

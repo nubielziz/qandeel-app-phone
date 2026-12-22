@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
-import 'package:imei_hub/features/checkout/presentation/checkout_form_page.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_page.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_parts.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_status.dart';
@@ -33,6 +32,6 @@ class _PaymentWaitPageState extends ConsumerState<PaymentWaitPage> with LeavesOn
   Widget build(BuildContext context) => PaymentStatusPage(
     widget.token,
     onChooseAgain: () => replaceWith(context, CheckoutPage(widget.token, returned: true)),
-    onRestart: (start) => replaceWith(context, CheckoutFormPage(slug: start.slug, quantity: start.quantity)),
+    onRestart: (start) => restartPurchase(context, start),
   );
 }
