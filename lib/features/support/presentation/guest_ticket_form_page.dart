@@ -118,6 +118,7 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
       button: 'Send ticket',
       isSending: isSending,
       refusal: boxes.refusal,
+      unsure: 'If you get our email about this ticket, it arrived: there is no need to send it again.',
       onSend: () => unawaited(_send()),
       check: const SecurityCheckCard(),
       children: [

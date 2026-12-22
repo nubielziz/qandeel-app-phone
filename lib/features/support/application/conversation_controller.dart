@@ -19,6 +19,7 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/support/application/attachment_uploads.dart';
 import 'package:imei_hub/features/support/application/support_providers.dart';
+import 'package:imei_hub/features/support/domain/attachments.dart';
 import 'package:imei_hub/features/support/domain/conversation.dart';
 import 'package:imei_hub/features/support/domain/reply_box.dart';
 import 'package:imei_hub/features/support/domain/support_repository.dart';
@@ -36,6 +37,29 @@ final _whoProvider = Provider<({AccountScope? scope})?>(
     SessionRestoring() || SessionUnreachable() => null,
   },
 );
+
+/// A message that is on its way, or whose answer never came.
+final class _Sent {
+  _Sent({required this.draft, required this.files, required this.chips, required this.after});
+
+  /// The text of the box as it was, which may have grown since.
+  final String draft;
+
+  /// How many files it carries, and all their chips, refused ones too.
+  final int files;
+  final Set<int> chips;
+
+  /// The newest message there was before it.
+  final int after;
+
+  bool isIn(Conversation conversation) => conversation.messages.any(
+    (message) =>
+        message.id > after &&
+        message.from == MessageSender.you &&
+        message.body == draft.trim() &&
+        message.attachments.length == files,
+  );
+}
 
 /// One open conversation: the ticket, kept up to date, and what is being written under it.
 ///
@@ -63,9 +87,12 @@ final class ConversationController extends Notifier<ConversationState> {
   Timer? _poll;
   LiveConnection? _connection;
   LinkStatus _link = LinkStatus.idle;
-  Future<void>? _reading;
+  Future<Failure?>? _reading;
   bool _again = false;
   int _markedUpTo = 0;
+
+  /// Null once its answer is there, or once the ticket shows it.
+  _Sent? _sent;
 
   /// The last message the screen showed the end of the conversation under; null while the end is off screen.
   int? _shownUpTo;
@@ -92,6 +119,7 @@ final class ConversationController extends Notifier<ConversationState> {
     _reading = null;
     _again = false;
     _markedUpTo = 0;
+    _sent = null;
     _shownUpTo = null;
     if (_unreadable(who) case final unreadable?) {
       life.cancel();
@@ -202,60 +230,91 @@ final class ConversationController extends Notifier<ConversationState> {
   }
 
   /// Sends what is written, with the uploaded files. True when it arrived; otherwise the chat says why and keeps the text.
-  /// Nothing is sent twice by itself.
+  ///
+  /// Nothing is sent twice: when the answer of a message is lost, the ticket says whether it arrived, at once and before anything
+  /// else is sent.
   Future<bool> send() async {
     final chat = _chat;
     if (chat == null || chat.sending || chat.reply.closed) return false;
-    final life = _life;
-    final draft = chat.reply.draft;
-    final body = draft.trim();
-    final fileIds = chat.attachments.fileIds;
-    // The chips of this message, refused ones too. A file picked while it is on its way belongs to the next one.
-    final chips = {for (final chip in chat.attachments.chips) chip.key};
-    final problem = _problemOf(chat, body);
-    if (problem != null) {
+    if (_problemOf(chat) case final problem?) {
       state = ConversationReady(chat.copyWith(sendFailure: ValidationFailure([problem])));
       return false;
     }
+    final life = _life;
     state = ConversationReady(chat.copyWith(sending: true, sendFailure: null));
+    if (_sent case final before?) {
+      final unread = await _readFresh(life);
+      if (life.isCancelled) return false;
+      if (unread != null) return _notSent(unread);
+      final now = _chat;
+      if (now == null || now.reply.closed) return false;
+      if (!identical(_sent, before)) {
+        // It had arrived and is out of the box. What was added to it is not sent without another look at it.
+        if (now.reply.draft != chat.reply.draft || now.attachments != chat.attachments) return true;
+        state = ConversationReady(now.copyWith(sending: true));
+      }
+    }
+    final Attachments(:fileIds, :chips) = chat.attachments;
+    // A file picked while this one is on its way belongs to the next.
+    final sent = _sent = _Sent(
+      draft: chat.reply.draft,
+      files: fileIds.length,
+      chips: {for (final chip in chips) chip.key},
+      after: _chat?.conversation.messages.lastOrNull?.id ?? 0,
+    );
     try {
-      final message = await _repository.send(access, body: body, fileIds: fileIds);
+      final message = await _repository.send(access, body: sent.draft.trim(), fileIds: fileIds);
       if (life.isCancelled) return true;
-      _uploads.removeSent(chips);
-      if (_chat case final current?) {
-        final reply = current.reply;
-        _show(
-          current.copyWith(
-            sending: false,
-            attachments: _uploads.value,
-            conversation: current.conversation.sent(message),
-            reply: reply.copyWith(draft: reply.draft == draft ? '' : reply.draft, discarded: false),
-          ),
-        );
+      if (_chat case final now?) {
+        // The live stream may have brought it first, and another one be on its way by now.
+        final rest = identical(_sent, sent) ? _withoutSent(now, sent) : now;
+        _show(rest.copyWith(conversation: now.conversation.sent(message)));
       }
       return true;
     } on Failure catch (failure) {
       if (_isOver(life)) return false;
       if (_isGone(failure)) {
         _end();
-      } else if (failure.code == ApiCodes.ticketResolved) {
-        _closeRefused(draft);
-      } else {
-        // The message may have arrived although its answer did not: the person sees that before sending it again.
-        if (failure.isOutcomeUnknown) {
-          await _reading;
-          if (!life.isCancelled) await _reload();
-        }
-        if (life.isCancelled) return false;
-        if (_chat case final current?) {
-          state = ConversationReady(current.copyWith(sending: false, sendFailure: failure));
-        }
+        return false;
       }
-      return false;
+      if (failure.code == ApiCodes.ticketResolved) {
+        _sent = null;
+        _closeRefused(sent.draft);
+        return false;
+      }
+      if (failure.isOutcomeUnknown) {
+        await _readFresh(life);
+        if (life.isCancelled) return false;
+      }
+      if (!identical(_sent, sent)) return true;
+      if (!failure.isOutcomeUnknown) _sent = null;
+      return _notSent(failure);
     }
   }
 
-  static FieldFailure? _problemOf(TicketChat chat, String body) {
+  bool _notSent(Failure failure) {
+    if (_chat case final chat?) state = ConversationReady(chat.copyWith(sending: false, sendFailure: failure));
+    return false;
+  }
+
+  /// [chat] without what was [sent] in its reply box. What was added to the text meanwhile stays.
+  TicketChat _withoutSent(TicketChat chat, _Sent sent) {
+    _sent = null;
+    _uploads.removeSent(sent.chips);
+    final draft = chat.reply.draft;
+    return chat.copyWith(
+      sending: false,
+      sendFailure: null,
+      attachments: _uploads.value,
+      reply: chat.reply.copyWith(
+        draft: draft.startsWith(sent.draft) ? draft.substring(sent.draft.length).trimLeft() : draft,
+        discarded: false,
+      ),
+    );
+  }
+
+  static FieldFailure? _problemOf(TicketChat chat) {
+    final body = chat.reply.draft.trim();
     if (chat.attachments.isUploading) return const FieldFailure(field: 'fileIds', code: 'uploads_running');
     if (body.isEmpty && chat.attachments.fileIds.isEmpty) return const FieldFailure(field: 'body', code: 'required');
     if (body.length > ticketMessageMax) return const FieldFailure(field: 'body', code: 'too_long');
@@ -274,8 +333,14 @@ final class ConversationController extends Notifier<ConversationState> {
     if (!_life.isCancelled) _scheduler?.request();
   }
 
+  /// Reads the ticket as it is from now on: a read that already runs may have missed what just happened. Answers why it could not.
+  Future<Failure?> _readFresh(RequestCancellation life) async {
+    await _reading;
+    return life.isCancelled ? null : _reload();
+  }
+
   /// One read at a time; a wish during a read gives one more after it.
-  Future<void> _reload() {
+  Future<Failure?> _reload() {
     if (_reading case final running?) {
       _again = true;
       return running;
@@ -291,20 +356,22 @@ final class ConversationController extends Notifier<ConversationState> {
     });
   }
 
-  Future<void> _read() async {
+  Future<Failure?> _read() async {
     final life = _life;
-    if (life.isCancelled) return;
+    if (life.isCancelled) return null;
     try {
       final ticket = await _repository.read(access, cancellation: life);
       if (!_isOver(life)) _onTicket(ticket);
+      return null;
     } on Failure catch (failure) {
-      if (_isOver(life) || failure is CancelledFailure) return;
+      if (_isOver(life) || failure is CancelledFailure) return null;
       // A token the API cannot even read is a link that never worked.
       if (_isGone(failure) || access is TicketByToken && failure is ApiFailure && failure.status == 422) {
         _end();
       } else if (_chat == null) {
         state = ConversationFailed(failure);
       }
+      return failure;
     }
   }
 
@@ -328,6 +395,7 @@ final class ConversationController extends Notifier<ConversationState> {
 
   /// Shows [chat] with the reply box its status asks for, and marks what is on screen as read.
   void _show(TicketChat chat) {
+    if (_sent case final sent? when sent.isIn(chat.conversation)) return _show(_withoutSent(chat, sent));
     final reply = chat.reply.forStatus(chat.conversation.status, hasFiles: chat.attachments.chips.isNotEmpty);
     var next = chat.copyWith(reply: reply);
     if (reply.closed && !chat.reply.closed) {

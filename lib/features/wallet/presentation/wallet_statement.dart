@@ -32,6 +32,7 @@ import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
+import 'package:imei_hub/features/orders/domain/orders_repository.dart';
 import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/statement.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_rows.dart';
@@ -289,9 +290,6 @@ class _Line extends ConsumerStatefulWidget {
 }
 
 class _LineState extends ConsumerState<_Line> {
-  /// How many orders are read at once while the one of the line is looked for.
-  static const _orders = 200;
-
   final _reads = RequestCancellation();
   bool _opening = false;
 
@@ -301,17 +299,10 @@ class _LineState extends ConsumerState<_Line> {
     super.dispose();
   }
 
-  /// The line knows the number of its order, but the page of an order opens with its token: the account's orders know both.
-  Future<String?> _tokenOf(int id) async {
-    final repository = ref.read(ordersRepositoryProvider);
-    var start = 0;
-    while (true) {
-      final page = await repository.retailOrders(const {}, start: start, limit: _orders, cancellation: _reads);
-      if (page.items.where((order) => order.id == id).firstOrNull case final order?) return order.trackingToken;
-      start += page.items.length;
-      if (page.items.isEmpty || start >= page.total) return null;
-    }
-  }
+  /// The line knows the number of its order, but the page of an order opens with its token.
+  Future<String?> _tokenOf(int id) async =>
+      (await ref.read(ordersRepositoryProvider).findRetailOrder((order) => order.id == id, cancellation: _reads))
+          ?.trackingToken;
 
   Future<void> _open(int id) async {
     final routes = Go.of(context);

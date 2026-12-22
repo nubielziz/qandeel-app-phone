@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
@@ -11,6 +12,7 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/support/application/new_ticket_controllers.dart';
 import 'package:imei_hub/features/support/application/ticket_list_controllers.dart';
 import 'package:imei_hub/features/support/domain/attachments.dart';
+import 'package:imei_hub/features/support/domain/order_choices.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_forms.dart';
 
@@ -216,26 +218,38 @@ void main() {
     const retail = '/store/v1/me/orders';
     const merchant = '/client/orders';
 
-    List<Object?> retailRows(List<int> ids) => [
-      for (final id in ids)
-        {...(contractRoute('GET', retail).example! as List<dynamic>).first as Map<String, dynamic>, 'id': id},
-    ];
+    Map<String, Object?> retailRow(int id) => {
+      ...(contractRoute('GET', retail).example! as List<dynamic>).first as Map<String, dynamic>,
+      'id': id,
+      'trackingToken': 'token-of-order-$id',
+    };
 
-    FakeReply page(List<Object?> rows) => FakeReply(200, rows, {'x-total-count': '${rows.length}'});
+    FakeReply page(List<Object?> rows, {int? total}) =>
+        FakeReply(200, rows, {'x-total-count': '${total ?? rows.length}'});
 
-    Future<List<(int, String)>> choices(int? named) async {
-      app.watch(ticketOrderChoicesProvider(named));
+    /// A customer with the orders [total] to 1, the newest first.
+    void haveOrders(int total) => app.api.on('GET', retail, (request) {
+      final start = int.parse(request.query['_start']!.single);
+      final end = int.parse(request.query['_end']!.single);
+      return page([for (var id = total - start; id > total - end && id > 0; id--) retailRow(id)], total: total);
+    });
+
+    Future<AsyncValue<TicketOrders>> open(String order) async {
+      app.watch(ticketOrdersProvider(order));
       await pumpEventQueue();
-      return [
-        for (final choice in app.container.read(ticketOrderChoicesProvider(named)).requireValue)
-          (choice.id, choice.number),
-      ];
+      return app.container.read(ticketOrdersProvider(order));
     }
 
-    test('are the 50 newest of a customer, with the named one that is not among them first', () async {
-      app.api.on('GET', retail, (_) => page(retailRows([12, 9])));
+    List<(int, String)> named(AsyncValue<TicketOrders> orders) => [
+      for (final order in orders.requireValue.offered) (order.id, order.number),
+    ];
+
+    test('are the 50 newest of a customer', () async {
+      app.api.on('GET', retail, (_) => page([retailRow(12), retailRow(9)]));
       await app.signIn(AccountFamily.store);
-      expect(await choices(3), [(3, 'SF-3'), (12, 'SF-12'), (9, 'SF-9')]);
+      final orders = await open('');
+      expect(named(orders), [(12, 'SF-12'), (9, 'SF-9')]);
+      expect(orders.requireValue.asked, isNull);
       expect(app.api.sent('GET', retail).single.query, {
         '_start': ['0'],
         '_end': ['50'],
@@ -243,66 +257,89 @@ void main() {
       expect(app.api.sent('GET', merchant), isEmpty);
     });
 
-    test('are the 50 newest of a merchant', () async {
+    test('are the 50 newest of a merchant, with the named one that is not among them first', () async {
       app.api.on('GET', merchant, (_) => page([orderRow(id: 12), orderRow(id: 9)]));
       await app.signIn(AccountFamily.client);
-      expect(await choices(9), [(12, '#12'), (9, '#9')]);
+      final orders = await open('3');
+      expect(named(orders), [(3, '#3'), (12, '#12'), (9, '#9')]);
+      expect(orders.requireValue.asked, 3);
       expect(app.api.sent('GET', merchant).single.query, {
         '_start': ['0'],
         '_end': ['50'],
         '_sort': ['createdAt'],
         '_order': ['desc'],
       });
-      final first = app.container.read(ticketOrderChoicesProvider(9)).requireValue.first;
-      expect(first.service, isNotEmpty);
-      expect(first.date, isNotNull);
+      expect(orders.requireValue.offered.last.service, isNotEmpty);
+      expect(orders.requireValue.offered.last.date, isNotNull);
     });
 
-    test('are only the named one when the orders cannot be read', () async {
-      app.api.problem('GET', retail, 500, 'INTERNAL_ERROR');
+    test('find the order of a customer by its token, however old it is', () async {
+      haveOrders(420);
       await app.signIn(AccountFamily.store);
-      expect(await choices(5), [(5, 'SF-5')]);
-      expect(await choices(null), isEmpty);
+      expect((await open('token-of-order-400')).requireValue.asked, 400);
+      expect(app.api.sent('GET', retail), hasLength(1));
+
+      final orders = (await open('token-of-order-7')).requireValue;
+      expect((orders.asked, orders.offered.first.id, orders.offered.length), (7, 7, 51));
+      expect(orders.offered.first.date, isNotNull);
+      expect(
+        [
+          for (final request in app.api.sent('GET', retail))
+            (request.query['_start']!.single, request.query['_end']!.single),
+        ],
+        [('0', '50'), ('0', '50'), ('50', '250'), ('250', '450')],
+      );
     });
 
-    test('stay as they were when a later read fails', () async {
+    test('say that the named order is not among them', () async {
+      haveOrders(3);
+      await app.signIn(AccountFamily.store);
+      final orders = (await open('token-of-another')).requireValue;
+      expect((orders.asked, orders.offered.length), (null, 3));
+      expect(app.api.sent('GET', retail), hasLength(1));
+    });
+
+    test('are a failure when they cannot be read, and stay as they were when a later read fails', () async {
       app.api
-        ..on('GET', retail, (_) => page(retailRows([12])))
+        ..problem('GET', retail, 500, 'INTERNAL_ERROR')
+        ..on('GET', retail, (_) => page([retailRow(12)]))
         ..problem('GET', retail, 500, 'INTERNAL_ERROR');
       await app.signIn(AccountFamily.store);
-      await choices(null);
-      await app.container.read(ticketOrderChoicesProvider(null).notifier).refresh();
-      expect(await choices(null), [(12, 'SF-12')]);
+      expect((await open('')).hasError, isTrue);
+      final controller = app.container.read(ticketOrdersProvider('').notifier);
+      expect(await controller.refresh(), isNull);
+      expect(await controller.refresh(), isA<ApiFailure>());
+      expect(named(await open('')), [(12, 'SF-12')]);
     });
 
     test('are read in silence when the form is closed meanwhile', () async {
       final answer = Completer<FakeReply>();
-      app.api.on('GET', '/store/v1/me/orders', (_) => answer.future);
+      app.api.on('GET', retail, (_) => answer.future);
       await app.signIn(AccountFamily.store);
-      final form = app.container.listen(ticketOrderChoicesProvider(null), (_, _) {});
+      final form = app.container.listen(ticketOrdersProvider(''), (_, _) {});
       await pumpEventQueue();
       form.close();
       await pumpEventQueue();
       answer.complete(problemReply(500, 'INTERNAL_ERROR'));
       await pumpEventQueue();
-      expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(1));
+      expect(app.api.sent('GET', retail), hasLength(1));
     });
 
     test('start empty for another account, and an answer of the one before is dropped', () async {
       final late = Completer<FakeReply>();
       app.api
-        ..on('GET', retail, (_) => page(retailRows([12])))
+        ..on('GET', retail, (_) => page([retailRow(12)]))
         ..on('GET', retail, (_) => late.future)
         ..on('GET', merchant, (_) => page([orderRow(id: 4)]));
       await app.signIn(AccountFamily.store);
-      await choices(null);
-      app.container.read(ticketOrderChoicesProvider(null).notifier).refresh().ignore();
+      await open('');
+      app.container.read(ticketOrdersProvider('').notifier).refresh().ignore();
       await pumpEventQueue();
       await signOut('/client/auth/logout');
-      expect(app.container.read(ticketOrderChoicesProvider(null)).value, isNull);
+      expect(app.container.read(ticketOrdersProvider('')).value, isNull);
       await app.signIn(AccountFamily.client);
-      late.complete(page(retailRows([12])));
-      expect(await choices(null), [(4, '#4')]);
+      late.complete(page([retailRow(12)]));
+      expect(named(await open('')), [(4, '#4')]);
     });
   });
 
@@ -405,19 +442,151 @@ void main() {
       expect(app.api.sent('GET', '/store/v1/me/tickets'), hasLength(2));
     });
 
-    test('whose answer is lost has the list read again: it may be there', () async {
-      app.api
-        ..on('GET', '/store/v1/me/tickets', (_) => FakeReply(200, <Object>[], const {'x-total-count': '0'}))
-        ..on('POST', '/store/v1/me/tickets', (_) => FakeReply.unreachable());
-      await app.signIn(AccountFamily.store);
-      app
-        ..watch(ticketListProvider)
-        ..watch(newTicketProvider);
-      await pumpEventQueue();
-      expect(await app.container.read(newTicketProvider.notifier).send(_account), isNull);
-      await pumpEventQueue();
-      expect(app.api.sent('GET', '/store/v1/me/tickets'), hasLength(2));
-      expect(app.api.sent('POST', '/store/v1/me/tickets'), hasLength(1));
+    group('whose answer is lost', () {
+      const list = '/store/v1/me/tickets';
+
+      /// A ticket of the list with the words of [_account].
+      Map<String, Object?> row({String at = '2026-11-15T10:00:00.000Z', String subject = 'A question', int? order}) => {
+        ...(contractRoute('GET', list).example! as List<dynamic>).first as Map<String, dynamic>,
+        'number': 'T-1042',
+        'token': token,
+        'subject': subject,
+        'orderId': order,
+        'createdAt': at,
+      };
+
+      /// Signed in a minute before ten, with the connection gone for the ticket. [tickets] is what the list says each time.
+      Future<NewTicketController> lose(List<FakeReply> tickets, {String message = 'Hello'}) async {
+        app = TestApp(clock: () => DateTime.utc(2026, 11, 15, 9, 59));
+        for (final answer in tickets) {
+          app.api.on('GET', list, (_) => answer);
+        }
+        app.api
+          ..on('POST', list, (_) => FakeReply.unreachable())
+          ..on(
+            'GET',
+            '/store/v1/tickets/{token}',
+            (_) => FakeReply(
+              200,
+              ticketJson(
+                messages: [messageJson(1, from: 'you', body: message)],
+              ),
+            ),
+          );
+        await app.signIn(AccountFamily.store);
+        return form();
+      }
+
+      FakeReply listed([List<Object?> rows = const []]) => FakeReply(200, rows, {'x-total-count': '${rows.length}'});
+
+      const found = SentTicket(number: 'T-1042', page: AppDestination.guestTicket(token));
+
+      test('is found among the tickets: it had arrived', () async {
+        final controller = await lose([
+          listed([row(subject: 'Another'), row()]),
+        ]);
+        expect(await controller.send(_account), found);
+        expect(app.container.read(newTicketProvider), isA<ActionDone<SentTicket>>());
+        expect(app.api.sent('POST', list), hasLength(1));
+      });
+
+      test('is looked for again before it is sent again', () async {
+        final controller = await lose([
+          listed(),
+          problemReply(500, 'INTERNAL_ERROR'),
+          listed([row()]),
+        ]);
+        expect(await controller.send(_account), isNull);
+        expect(failure(), isA<NetworkFailure>());
+        // Nobody can say yet, so it does not leave a second time.
+        expect(await controller.send(_account), isNull);
+        expect(failure(), isA<ApiFailure>());
+        expect(app.api.sent('POST', list), hasLength(1));
+        expect(await controller.send(_account), found);
+        expect(app.api.sent('POST', list), hasLength(1));
+      });
+
+      test('is sent again when it is not there', () async {
+        final controller = await lose([listed()]);
+        await controller.send(_account);
+        app.api.on('POST', list, (_) => FakeReply(201, _created(token: token)));
+        expect(await controller.send(_account), found);
+        expect(app.api.sent('POST', list), hasLength(2));
+      });
+
+      test('is not taken for an older one with the same words, for one of another order or with other words', () async {
+        final older = await lose([
+          listed([row(at: '2026-11-15T09:40:00.000Z'), row(order: 5)]),
+        ]);
+        expect(await older.send(_account), isNull);
+        final other = await lose([
+          listed([row()]),
+        ], message: 'Something else');
+        expect(await other.send(_account), isNull);
+      });
+
+      test('has the list on the screen read again', () async {
+        final controller = await lose([listed()]);
+        app.api.on('GET', '/store/v1/me/stream', (_) => FakeReply.stream(const Stream.empty()));
+        app.watch(ticketListProvider);
+        await pumpEventQueue();
+        final before = app.api.sent('GET', list).length;
+        await controller.send(_account);
+        await pumpEventQueue();
+        // Once to look for the ticket, once for the screen.
+        expect(app.api.sent('GET', list), hasLength(before + 2));
+      });
+    });
+
+    group('that is sent before the id of its order is known', () {
+      const orders = '/store/v1/me/orders';
+      final named = _account.copyWith(orderToken: _orderToken);
+
+      Future<NewTicketController> open(String tokenOfOrder) async {
+        app.api
+          ..on(
+            'GET',
+            orders,
+            (_) => FakeReply(
+              200,
+              [
+                {
+                  ...(contractRoute('GET', orders).example! as List<dynamic>).first as Map<String, dynamic>,
+                  'id': 31,
+                  'trackingToken': tokenOfOrder,
+                },
+              ],
+              const {'x-total-count': '1'},
+            ),
+          )
+          ..on('POST', '/store/v1/me/tickets', (_) => FakeReply(201, _created(token: token)));
+        await app.signIn(AccountFamily.store);
+        return form();
+      }
+
+      test('has it looked up first', () async {
+        final controller = await open(_orderToken);
+        expect(await controller.send(named), isNotNull);
+        expect(app.api.sent('POST', '/store/v1/me/tickets').single.body, {
+          'subject': 'A question',
+          'message': 'Hello',
+          'category': 'other',
+          'orderId': 31,
+        });
+      });
+
+      test('does not leave without it', () async {
+        final controller = await open('another-token');
+        expect(await controller.send(named), isNull);
+        final problem = (failure()! as ValidationFailure).fields.single;
+        expect((problem.field, fieldText(problem)), ('orderId', 'We could not find this order.'));
+
+        app.api.on('GET', orders, (_) => FakeReply.unreachable());
+        await controller.send(named);
+        await controller.send(named);
+        expect(failure(), isA<NetworkFailure>());
+        expect(app.api.sent('POST', '/store/v1/me/tickets'), isEmpty);
+      });
     });
 
     test('leaves nothing after a sign-out: the files go and a late answer changes nothing', () async {

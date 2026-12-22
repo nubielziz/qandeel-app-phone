@@ -121,8 +121,12 @@ class _Instead extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    AppButton leadTo(String label, AppDestination destination) =>
-        AppButton(label, kind: ButtonKind.stage, onTap: () => Go.of(context).to(destination));
+    // There is nothing to come back to here, except after a sign-in.
+    AppButton leadTo(String label, AppDestination destination) => AppButton(
+      label,
+      kind: ButtonKind.stage,
+      onTap: () => Go.of(context).to(destination, replace: destination is! SignInDestination),
+    );
     final signedIn = ref.watch(accountScopeOrNullProvider) != null;
     return switch (state) {
       ConversationFailed(failure: ApiFailure(status: 401)) => StageMessage(

@@ -3,9 +3,6 @@ import 'package:imei_hub/core/session/account_family.dart';
 
 part 'order_choices.freezed.dart';
 
-/// What the picker of a new ticket needs of an order, of either family.
-typedef RecentOrder = ({int id, String service, DateTime createdAt});
-
 /// An order a new ticket can be about. [service] and [date] are null for one that is known by its id alone.
 @freezed
 abstract class OrderChoice with _$OrderChoice {
@@ -14,18 +11,18 @@ abstract class OrderChoice with _$OrderChoice {
 
     /// The order's name: `SF-12` for a customer, `#12` for a merchant.
     required String number,
-    required String? service,
-    required DateTime? date,
+    String? service,
+    DateTime? date,
   }) = _OrderChoice;
+
+  /// The order [id] of an account of this [family].
+  factory OrderChoice.of(AccountFamily family, int id, {String? service, DateTime? date}) =>
+      OrderChoice(id: id, number: family.isMerchant ? '#$id' : 'SF-$id', service: service, date: date);
 }
 
-/// The choices of the picker: the [recent] orders, and before them the [named] one when it is not among them.
-List<OrderChoice> orderChoices(AccountFamily family, List<RecentOrder> recent, int? named) {
-  String number(int id) => family.isMerchant ? '#$id' : 'SF-$id';
-  return [
-    if (named != null && !recent.any((order) => order.id == named))
-      OrderChoice(id: named, number: number(named), service: null, date: null),
-    for (final (:id, :service, :createdAt) in recent)
-      OrderChoice(id: id, number: number(id), service: service, date: createdAt),
-  ];
-}
+/// What the order box of a new ticket has: the orders to choose from, and the id of the one the form was opened for.
+typedef TicketOrders = ({List<OrderChoice> offered, int? asked});
+
+/// The [newest] orders and the one the form was opened for, which stands first when it is not among them.
+TicketOrders ticketOrders(List<OrderChoice> newest, {required OrderChoice? asked}) =>
+    (offered: [if (asked != null && newest.every((order) => order.id != asked.id)) asked, ...newest], asked: asked?.id);

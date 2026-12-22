@@ -2,40 +2,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/support/domain/order_choices.dart';
 
-final _recent = <RecentOrder>[
-  (id: 12, service: 'iPhone unlock', createdAt: DateTime.utc(2026, 11, 9, 12)),
-  (id: 9, service: 'Carrier check', createdAt: DateTime.utc(2026, 11, 5, 12)),
+final _newest = [
+  OrderChoice.of(AccountFamily.store, 12, service: 'iPhone unlock', date: DateTime.utc(2026, 11, 9, 12)),
+  OrderChoice.of(AccountFamily.store, 9, service: 'Carrier check', date: DateTime.utc(2026, 11, 5, 12)),
 ];
 
 void main() {
-  List<(int, String)> named(AccountFamily family, List<RecentOrder> recent, int? order) => [
-    for (final choice in orderChoices(family, recent, order)) (choice.id, choice.number),
-  ];
+  List<int> ids(TicketOrders orders) => [for (final order in orders.offered) order.id];
 
-  test('lists each recent order with the name of its family, its service and its date', () {
-    expect(
-      orderChoices(AccountFamily.store, _recent, null).first,
-      OrderChoice(id: 12, number: 'SF-12', service: 'iPhone unlock', date: DateTime.utc(2026, 11, 9, 12)),
-    );
-    expect(named(AccountFamily.store, _recent, null), [(12, 'SF-12'), (9, 'SF-9')]);
-    expect(named(AccountFamily.client, _recent, null), [(12, '#12'), (9, '#9')]);
+  test('an order has the name its family uses', () {
+    expect(OrderChoice.of(AccountFamily.store, 12).number, 'SF-12');
+    expect(OrderChoice.of(AccountFamily.client, 12).number, '#12');
   });
 
-  test('puts a named order that is older than the recent ones first, by its number alone', () {
-    expect(named(AccountFamily.store, _recent, 3), [(3, 'SF-3'), (12, 'SF-12'), (9, 'SF-9')]);
-    expect(named(AccountFamily.client, _recent, 3).first, (3, '#3'));
-    expect(
-      orderChoices(AccountFamily.client, _recent, 3).first,
-      const OrderChoice(id: 3, number: '#3', service: null, date: null),
-    );
+  test('the order the form was opened for stands first when it is older than the newest ones', () {
+    final orders = ticketOrders(_newest, asked: OrderChoice.of(AccountFamily.store, 3));
+    expect(ids(orders), [3, 12, 9]);
+    expect(orders.asked, 3);
   });
 
-  test('adds nothing for a named order that is listed', () {
-    expect(named(AccountFamily.store, _recent, 9), [(12, 'SF-12'), (9, 'SF-9')]);
+  test('it stays in its place when it is one of them, with what is known about it', () {
+    final orders = ticketOrders(_newest, asked: OrderChoice.of(AccountFamily.store, 9));
+    expect(ids(orders), [12, 9]);
+    expect(orders.offered.last.service, 'Carrier check');
+    expect(orders.asked, 9);
   });
 
-  test('offers the named order when no order could be read', () {
-    expect(named(AccountFamily.client, [], 5), [(5, '#5')]);
-    expect(named(AccountFamily.store, [], null), isEmpty);
+  test('a form that was opened for none has only the newest ones', () {
+    final orders = ticketOrders(_newest, asked: null);
+    expect(ids(orders), [12, 9]);
+    expect(orders.asked, isNull);
+    expect(ticketOrders(const [], asked: null).offered, isEmpty);
   });
 }

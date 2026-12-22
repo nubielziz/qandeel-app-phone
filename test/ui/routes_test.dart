@@ -130,6 +130,17 @@ void main() {
     });
   }
 
+  wholeAppTest('a page of the website says when no app opens it', (app) async {
+    const reason = 'No app on this phone opens this.';
+    await app.browse();
+    await app.go(const AppDestination.helpCentre());
+    expect(app.app.launcher.tabs, [siteAddress(_shop, const AppDestination.helpCentre())]);
+    expect(find.text(reason), findsNothing);
+    app.app.launcher.succeeds = false;
+    await app.go(const AppDestination.sitePage('terms'));
+    expect(find.text(reason), findsOneWidget);
+  });
+
   wholeAppTest('a visitor signs in on the way to a page of the account, and then is there', (app) async {
     await app.open();
     expect(find.byType(WelcomePage), findsOneWidget);
