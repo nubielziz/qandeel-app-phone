@@ -10,6 +10,7 @@ import 'package:imei_hub/core/storage/access_tokens.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/open_order_notifier.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
+import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/tracked_order.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
@@ -58,7 +59,7 @@ final class TrackedOrderController extends OpenOrderNotifier<TrackedOrder?> {
   }
 
   @override
-  bool isOpen(TrackedOrder? order) => order?.status.isOpen ?? false;
+  OrderStatus? statusOf(TrackedOrder? order) => order?.status;
 }
 
 final trackedOrderProvider = NotifierProvider.autoDispose

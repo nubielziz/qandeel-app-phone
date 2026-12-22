@@ -37,7 +37,7 @@ described here when it is merged (`PROGRESS.md` says which are). The doc comment
 | `SignedOut(endedBy)` | the public shop; with `endedBy`, say once why the session ended |
 | `SignInPending(newPassword)` / `(code)` | the forced new password / the two-step code; the API gives ten minutes |
 | `SignedIn(account)` | everything; `account.family` picks retail or merchant screens |
-| `SessionUnreachable(failure)` | "cannot reach the shop" with `restore()` as "try again"; nothing is lost |
+| `SessionUnreachable(failure)` | `failureText(failure)` (the shop cannot be reached, or the device is locked and keeps its secure store closed) with `restore()` as "try again"; nothing is lost |
 
 What an account may see comes from its getters: `canUseInvoices`, `canSeeApiKeys`, `canSetNotificationPreferences`, `canUseTwoFactor`, `canRequestErasure`, `isEmailVerified`. `signOut()` ends the session.
 
@@ -202,11 +202,13 @@ Customers buy here; visitors too, but only when the build (`GUEST_CHECKOUT`) and
 
 | Need | Take | Notes |
 |---|---|---|
-| Dashboard | `orderDashboardProvider` | follows live events |
+| Dashboard | `orderDashboardProvider` | see "Fresh values" below |
 | List, filter, CSV | `merchantOrdersProvider` (`PagedState`), `merchantOrderFilterProvider.notifier.apply(MerchantOrderFilter(…))`, `orderExportProvider.notifier.export()` | days are `YYYY-MM-DD`. The file has the same filters as the list; `EXPORT_TOO_LARGE` has its sentence |
 | One order | `merchantOrderProvider(id)`: `order`, `answers`, `events` | It is read every 30 s while it is open and on live events. While a dialog is up, call `hold()` of its notifier and the function it returns when the dialog closes, so nothing moves under the person. `OrderResult.codes` = a list of codes to copy, else plain text |
 | Cancel, ask for verification | `orderActionProvider(id).notifier.cancel() / verify()` | show the buttons by `order.canCancel` and `order.canVerify`; ask first. `orderActionNotes(order)` gives the sentence under each |
 | The order form | `orderFormProvider(serviceId)` | see below |
+
+**Fresh values.** The API tells a merchant nothing live about the result of an order. The list, the dashboard and the wallet are read again when the app comes back to the front, after every action, and when an open order is read with another status. Give the list and the dashboard a pull to refresh (`refresh()`).
 
 The order form is `OrderFormLoading`, `OrderFormUnavailable` (not for sale to this account), `OrderFormFailed(failure)` or `OrderFormOpen`. Two steps, `step`: the details, then the review.
 - `setQuantity`, `setField`, `setFile` while typing; `proceed()` checks and returns the first box with a message, to focus it; `editDetails()` goes back; `place()` orders.

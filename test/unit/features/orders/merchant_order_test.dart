@@ -64,8 +64,11 @@ void main() {
         app.api.reply('GET', _route, orderAnswer(status: 'completed'));
         time.elapse(half);
         expect(shown(app).status, OrderStatus.completed);
+        time.elapse(second);
+        // The notice for the lists reaches this order too.
+        expect(reads(app), 4);
         time.elapse(half * 4);
-        expect(reads(app), 3);
+        expect(reads(app), 4);
       });
     });
 
@@ -176,6 +179,45 @@ void main() {
       reads(app),
       for (final route in ['/client/orders', '/client/dashboard', '/client/wallet']) app.api.sent('GET', route).length,
     ];
+
+    test('what a timed read finds is told to the lists, the dashboard and the wallet, once', () {
+      run((time, app) {
+        openAll(time, app);
+        time.elapse(half + second);
+        expect(readsOfAll(app), [2, 1, 1, 1]);
+        app.api.reply('GET', _route, orderAnswer(status: 'completed'));
+        time.elapse(half);
+        expect(readsOfAll(app), [4, 2, 2, 2]);
+        time.elapse(half * 2);
+        expect(readsOfAll(app), [4, 2, 2, 2]);
+      });
+    });
+
+    test('an order that comes back to the front with another status is told too', () {
+      run((time, app) {
+        openAll(time, app);
+        app.container.read(appActiveProvider.notifier).report(active: false);
+        app.api.reply('GET', _route, orderAnswer(status: 'rejected'));
+        time.elapse(half * 3);
+        expect(readsOfAll(app), [1, 1, 1, 1]);
+        app.container.read(appActiveProvider.notifier).report(active: true);
+        time.elapse(second);
+        expect(readsOfAll(app), [3, 2, 2, 2]);
+      });
+    });
+
+    test('a cancelled order is read once more, not told twice', () {
+      run((time, app) {
+        openAll(time, app);
+        app.api
+          ..reply('POST', '$_route/cancel', null)
+          ..reply('GET', _route, orderAnswer(status: 'rejected'));
+        action(app).cancel().ignore();
+        time.elapse(half);
+        expect(shown(app).status, OrderStatus.rejected);
+        expect(readsOfAll(app), [2, 2, 2, 2]);
+      });
+    });
 
     for (final name in ['cancel', 'verify']) {
       test('$name posts an empty body and reads the order, the lists, the dashboard and the wallet again', () {
