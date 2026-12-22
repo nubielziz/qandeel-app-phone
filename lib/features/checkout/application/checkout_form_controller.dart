@@ -222,10 +222,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
       );
     } else if (failure.code == ApiCodes.maintenance) {
       _problem = CheckoutProblem(
-        withMaintenanceEnd(
-          'Checkout is temporarily unavailable because of maintenance. Please try again soon.',
-          failure,
-        ),
+        withMaintenanceEnd('Checkout is temporarily unavailable because of maintenance. Try again soon.', failure),
         reference: reference,
       );
     } else {
@@ -292,7 +289,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
   /// The message of the form for a refused value it has no box for, so it has to name the value.
   CheckoutProblem _unboxed(FieldFailure refused, String? reference) => CheckoutProblem(
     switch ((refused.field, refused.code)) {
-      ('email', 'blocked') => 'Your email is blocked. Please contact support.',
+      ('email', 'blocked') => 'Your email is blocked. Contact support.',
       ('country', 'unsupported') => issueText('country_unsupported'),
       ('currency', 'not_offered') => 'This currency is not offered. Choose another one.',
       _ => fieldText(refused),

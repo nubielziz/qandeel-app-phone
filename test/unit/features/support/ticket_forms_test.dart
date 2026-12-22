@@ -102,7 +102,7 @@ void main() {
     final limited = newTicketFailure(
       const ApiFailure(status: 429, code: 'RATE_LIMITED', retryAfter: Duration(minutes: 30)),
     );
-    expect(failureText(limited), 'You have sent several tickets in the last hour. Please wait before sending another.');
+    expect(failureText(limited), 'You have sent several tickets in the last hour. Wait before sending another.');
 
     final refused = newTicketFailure(
       const ApiFailure(

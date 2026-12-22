@@ -13,6 +13,9 @@ enum OrderStatus implements WireEnum {
   @override
   final String wire;
 
+  /// The statuses of an order that is on its way.
+  static const inProgress = {pending, processing};
+
   /// The order can still change by itself.
   bool get isOpen => this != completed && this != rejected;
 }

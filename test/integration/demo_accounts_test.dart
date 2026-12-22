@@ -299,7 +299,7 @@ final class _Reading {
     var byStatus = 0;
     final counted = <OrderStatus, int>{};
     for (final status in OrderStatus.values.where((s) => s != OrderStatus.unknown)) {
-      final rows = await _orders(MerchantOrderFilter(status: status), 'the ${status.name} orders');
+      final rows = await _orders(MerchantOrderFilter(statuses: {status}), 'the ${status.name} orders');
       check(rows.every((o) => o.status == status), 'the ${status.name} filter shows other orders');
       counted[status] = rows.length;
       byStatus += rows.length;
@@ -397,10 +397,10 @@ final class _Reading {
 
   // ---- A customer's orders ----
 
-  Future<List<RetailOrder>> _retail(OrderStatus? status, String what) async {
-    final subscription = _container.listen(retailOrderStatusProvider, (_, _) {});
+  Future<List<RetailOrder>> _retail(Set<OrderStatus> statuses, String what) async {
+    final subscription = _container.listen(retailOrderStatusesProvider, (_, _) {});
     try {
-      _container.read(retailOrderStatusProvider.notifier).choose(status);
+      _container.read(retailOrderStatusesProvider.notifier).choose(statuses);
       return await _all(what, retailOrdersProvider, () => _container.read(retailOrdersProvider.notifier), (o) => o.id);
     } finally {
       subscription.close();
@@ -408,11 +408,11 @@ final class _Reading {
   }
 
   Future<void> retailOrders() async {
-    final all = await _retail(null, 'the list of orders');
+    final all = await _retail(const {}, 'the list of orders');
     check(_isSorted(all.map((o) => o.createdAt), ascending: false), 'the newest orders are not first');
     var byStatus = 0;
     for (final status in OrderStatus.values.where((s) => s != OrderStatus.unknown)) {
-      final rows = await _retail(status, 'the ${status.name} orders');
+      final rows = await _retail({status}, 'the ${status.name} orders');
       check(rows.every((o) => o.status == status), 'the ${status.name} filter shows other orders');
       byStatus += rows.length;
     }

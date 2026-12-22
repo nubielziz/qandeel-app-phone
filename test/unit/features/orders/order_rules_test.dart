@@ -160,7 +160,7 @@ void main() {
       expect(
         query(
           const MerchantOrderFilter(
-            status: OrderStatus.completed,
+            statuses: {OrderStatus.completed, OrderStatus.rejected},
             type: ServiceType.rent,
             search: '  iphone ',
             from: '2026-11-01',
@@ -170,7 +170,7 @@ void main() {
         {
           ...newest,
           'q': ['iphone'],
-          'status': ['completed'],
+          'status': ['completed', 'rejected'],
           'type': ['rent'],
           'createdAt_gte': ['2026-11-01T00:00:00.000Z'],
           'createdAt_lte': ['2026-11-09T23:59:59.999Z'],
@@ -193,7 +193,7 @@ void main() {
       expect(
         query(
           const MerchantOrderFilter(
-            status: OrderStatus.unknown,
+            statuses: {OrderStatus.unknown},
             type: ServiceType.unknown,
             from: '2026-02-30',
             to: '09/11/2026',
@@ -205,7 +205,7 @@ void main() {
     });
 
     test('give the file the same filters, days included, without paging', () {
-      const filter = MerchantOrderFilter(status: OrderStatus.pending, search: 'iphone', from: '2026-11-01');
+      const filter = MerchantOrderFilter(statuses: {OrderStatus.pending}, search: 'iphone', from: '2026-11-01');
       expect(encodeQuery(filter.exportQuery), {
         '_sort': ['createdAt'],
         '_order': ['desc'],

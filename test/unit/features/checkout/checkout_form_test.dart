@@ -507,7 +507,7 @@ void main() {
       await app.open();
       app.controller.setInput('imei', imei);
       await app.submit();
-      expect(app.form.problem!.message, 'Please sign in to continue.');
+      expect(app.form.problem!.message, 'Sign in to continue.');
       expect(app.form.problem!.wayOut, CheckoutWayOut.signIn);
       expect(app.form.inputs['imei'], imei);
       expect(app.container.read(sessionControllerProvider), isA<SignedIn>());
@@ -646,7 +646,7 @@ void main() {
 
     test('becomes the message of the form', () async {
       for (final (field, code, message, wayOut) in [
-        ('email', 'blocked', 'Your email is blocked. Please contact support.', CheckoutWayOut.support),
+        ('email', 'blocked', 'Your email is blocked. Contact support.', CheckoutWayOut.support),
         ('country', 'unsupported', 'We do not sell to this country yet.', null),
         ('currency', 'not_offered', 'This currency is not offered. Choose another one.', null),
       ]) {

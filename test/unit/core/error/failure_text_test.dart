@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 
-const _general = 'Something went wrong. Please try again.';
+const _general = 'Something went wrong. Try again.';
 
 String textOf(String code, {Duration? retryAfter}) =>
     failureText(ApiFailure(status: 409, code: code, retryAfter: retryAfter));
@@ -115,7 +115,7 @@ void main() {
 
     test('gives the wait in seconds below two minutes', () {
       String wait(Duration retryAfter) => textOf('RATE_LIMITED', retryAfter: retryAfter);
-      expect(wait(const Duration(seconds: 42)), 'Too many attempts. Please wait and try again. Try again in 42 s.');
+      expect(wait(const Duration(seconds: 42)), 'Too many attempts. Try again in 42 s.');
       expect(wait(const Duration(seconds: 119)), endsWith('Try again in 119 s.'));
       expect(wait(const Duration(milliseconds: 1200)), endsWith('Try again in 2 s.'));
     });
@@ -123,12 +123,12 @@ void main() {
     test('gives the wait in minutes from two minutes on, rounded up', () {
       String wait(int seconds) => textOf('RATE_LIMITED', retryAfter: Duration(seconds: seconds));
       expect(wait(120), endsWith('Try again in about 2 min.'));
-      expect(wait(900), 'Too many attempts. Please wait and try again. Try again in about 15 min.');
+      expect(wait(900), 'Too many attempts. Try again in about 15 min.');
       expect(wait(901), endsWith('about 16 min.'));
     });
 
     test('adds no wait without a Retry-After or on another code', () {
-      const limited = 'Too many attempts. Please wait and try again.';
+      const limited = 'Too many attempts. Wait a moment and try again.';
       expect(textOf('RATE_LIMITED'), limited);
       expect(textOf('RATE_LIMITED', retryAfter: Duration.zero), limited);
       expect(textOf('CONFLICT', retryAfter: const Duration(minutes: 15)), 'This changed in the meantime. Try again.');
