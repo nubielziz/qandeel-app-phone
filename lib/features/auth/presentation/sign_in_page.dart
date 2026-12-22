@@ -3,17 +3,16 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/emailed_link.dart';
 import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/security_check.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
-import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/auth/application/auth_controllers.dart';
@@ -63,22 +62,12 @@ class _SignInPageState extends ConsumerState<SignInPage> {
     if (ref.read(sessionControllerProvider) is SignInPending) _password.clear();
   }
 
-  /// The app's root says why a session ended, but it does not know that this was only half a sign-in. A newer notice takes the
-  /// place of the older one, so the person still reads one.
-  void _sessionChanged(SessionState? before, SessionState now) {
-    if (before is SignInPending && now is SignedOut && now.endedBy?.code == ApiCodes.unauthorized) {
-      NoticeHost.of(context).problem('Your sign-in expired. Start again.');
-    }
-  }
-
   void _askForLink(LinkRequestPage Function(String email) page) =>
       unawaited(Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page(_email.text.trim()))));
 
   @override
   Widget build(BuildContext context) {
-    ref
-      ..listen(passwordSignInProvider, _answered)
-      ..listen(sessionControllerProvider, _sessionChanged);
+    ref.listen(passwordSignInProvider, _answered);
     final busy = ref.watch(passwordSignInProvider).isRunning;
     final colors = context.colors;
     return SignInForm(
@@ -162,6 +151,9 @@ class _SignInPageState extends ConsumerState<SignInPage> {
           kind: ButtonKind.outline,
           onTap: () => _askForLink((email) => LinkRequestPage.signIn(email: email)),
         ),
+        const SizedBox(height: 6),
+        // Our emails outlive the page that asked for them, and a new merchant gets one without asking.
+        Center(child: LinkButton('Paste a link from an email', onTap: () => unawaited(pasteEmailedLink(context, ref)))),
       ],
     );
   }

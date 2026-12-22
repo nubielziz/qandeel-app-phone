@@ -28,9 +28,9 @@ class ProfileEmail extends ConsumerWidget {
     final notices = NoticeHost.of(context);
     switch (sending) {
       case ActionDone(value: VerificationMail.sent):
-        notices.done('We sent a new email to ${account.email}.');
+        notices.done('A new link is on its way to ${account.email}');
       case ActionDone(value: VerificationMail.alreadyVerified):
-        notices.done('Your email address is verified.');
+        notices.done('Your email is verified');
       case ActionFailed(:final failure):
         notices.problem(failureText(failure));
         Haptics.refusal();

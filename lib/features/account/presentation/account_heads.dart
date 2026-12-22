@@ -135,7 +135,7 @@ class _OrderNumbers extends ConsumerWidget {
         child: Column(
           children: [
             Text(
-              'Your order numbers could not be read.',
+              'We could not load your order numbers.',
               textAlign: TextAlign.center,
               style: AppType.small.copyWith(color: context.colors.stageInkSoft),
             ),
@@ -285,7 +285,7 @@ class UnreachableHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _CentredHead(
     icon: unreachableIcon(failure),
-    title: 'Your account could not be read',
+    title: 'We could not load your account',
     text: failureText(failure),
     reference: failureReference(failure),
     child: const RestoreButton(),

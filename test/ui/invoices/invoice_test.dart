@@ -193,7 +193,7 @@ void main() {
     screen.api.on('POST', '/client/files', (_) => answer.future);
     await screen.tap(find.text('Choose file'));
     expect(find.text('receipt.pdf'), findsOneWidget);
-    expect(find.textContaining('Uploading, '), findsOneWidget);
+    expect(find.textContaining('Uploading… '), findsOneWidget);
     expect(_button(screen.tester, 'Uploading your receipt').onTap, isNull);
     await screen.tap(find.bySemanticsLabel('Remove file'));
     expect(find.text('Choose file'), findsOneWidget);
@@ -411,7 +411,7 @@ void main() {
 
   testScreen('an online invoice without a page to pay it on leads to the support', (screen) async {
     await _open(screen, onlineInvoice()..remove('paymentUrl'));
-    expect(find.text('The payment page is not available'), findsOneWidget);
+    expect(find.text('The payment page is not available any more'), findsOneWidget);
     await screen.tap(find.text('Contact support'));
     expect(screen.routes.visited, [const AppDestination.newTicket()]);
   });

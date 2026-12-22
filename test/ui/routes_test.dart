@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
 import 'package:imei_hub/app/ui/navigation/site_address.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
@@ -286,6 +287,7 @@ void main() {
     await app.pass();
     expect(find.byType(TwoStepPage), findsNothing);
     expect(find.byType(SignInPage), findsOneWidget);
+    expect(find.byType(Notice), findsNothing, reason: 'the person went back, nothing expired');
 
     session.pending(SignInStep.newPassword);
     await app.pass();

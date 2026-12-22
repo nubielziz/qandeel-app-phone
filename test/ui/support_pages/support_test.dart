@@ -115,7 +115,7 @@ void main() {
         ..api.on('GET', '/client/tickets', (_) => FakeReply.unreachable());
       await screen.signIn(AccountFamily.client);
       await screen.show(const SupportPage());
-      expect(find.text('Your tickets could not be loaded'), findsOneWidget);
+      expect(find.text('We could not load your tickets'), findsOneWidget);
       expect(find.text('Order delay'), findsOneWidget);
       final told = find.textContaining('connection').evaluate().length;
       await screen.tap(find.text('Try again'));

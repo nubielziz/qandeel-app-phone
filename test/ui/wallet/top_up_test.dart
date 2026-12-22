@@ -233,7 +233,7 @@ void main() {
     expect(find.text('Cancel this top-up?'), findsNothing);
     expect(find.text('This top-up can no longer be changed.'), findsOneWidget);
     expect(find.text(r'$50.00 was added to your balance on Nov 9, 2026.'), findsOneWidget);
-    await screen.tap(find.text('Go to your wallet'));
+    await screen.tap(find.text('Back to wallet'));
     expect(screen.routes.replaced, [const AppDestination.wallet()]);
   });
 
@@ -347,7 +347,7 @@ void main() {
     screen.api.problem('GET', _path, 404, 'NOT_FOUND');
     await screen.show(const TopUpPage(42));
     expect(find.text('We could not find this top-up'), findsOneWidget);
-    await screen.tap(find.text('Go to your wallet'));
+    await screen.tap(find.text('Back to wallet'));
     expect(screen.routes.replaced, [const AppDestination.wallet()]);
   });
 

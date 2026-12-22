@@ -99,11 +99,7 @@ class _FilterButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
-    label: switch (filters) {
-      0 => 'Filter and sort',
-      1 => 'Filter and sort, 1 filter on',
-      final count => 'Filter and sort, $count filters on',
-    },
+    label: filters == 0 ? 'Filters' : 'Filters, $filters set',
     radius: BorderRadius.circular(24),
     child: SizedBox.square(
       dimension: 48,

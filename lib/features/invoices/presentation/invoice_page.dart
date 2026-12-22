@@ -315,7 +315,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
       _Stage.unpayable => [
         StateCard(
           icon: LucideIcons.unlink,
-          title: 'The payment page is not available',
+          title: 'The payment page is not available any more',
           text: 'If you did not finish paying, contact support or add funds again.',
           action: LinkButton('Contact support', onTap: _support),
         ),

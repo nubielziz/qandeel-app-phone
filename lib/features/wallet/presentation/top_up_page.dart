@@ -180,7 +180,7 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
         reference: reference,
       ),
       _Stage.online => OnlinePaymentBar(page: topUp!.paymentPage!, onOpened: _follow, onCheck: _check),
-      _Stage.credited => _ActionBar('Go to your wallet', onTap: () => _go(const AppDestination.wallet())),
+      _Stage.credited => _ActionBar('Back to wallet', onTap: () => _go(const AppDestination.wallet())),
       _Stage.rejected ||
       _Stage.cancelled ||
       _Stage.unpayable => _ActionBar('Start a new top-up', onTap: () => _go(const AppDestination.addFunds())),
@@ -401,7 +401,7 @@ class _Unread extends StatelessWidget {
       text: 'The link may belong to another account.',
       actions: [
         AppButton(
-          'Go to your wallet',
+          'Back to wallet',
           kind: ButtonKind.stage,
           onTap: () => Go.of(context).to(const AppDestination.wallet(), replace: true),
         ),

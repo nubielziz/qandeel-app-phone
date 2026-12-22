@@ -37,7 +37,7 @@ Future<CatalogQuery?> showServicesFilterSheet(
   required CatalogQuery plain,
 }) => showSheet<CatalogQuery>(
   context,
-  label: 'Filter and sort',
+  label: 'Filters',
   builder: (context) => _FilterForm(query: query, plain: plain),
 );
 
@@ -93,7 +93,7 @@ class _FilterFormState extends ConsumerState<_FilterForm> {
     final byPrice = ref.watch(publicPricesShownProvider);
     final currency = ref.watch(currencyProvider).value?.code;
     return SheetMessage(
-      title: 'Filter and sort',
+      title: 'Filters',
       actions: [
         AppButton(
           'Show services',

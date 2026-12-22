@@ -429,7 +429,7 @@ class _PriceCard extends ConsumerWidget {
                 ValueRow(count > 1 ? 'Subtotal' : 'Price', moneyText(ref, form.estimatedNet)),
                 ValueRow('Tax (${formatPercent(service.price.taxRate)})', moneyText(ref, form.estimatedTax)),
               ],
-              ValueRow(count > 1 || taxed ? 'Estimated total' : 'Your price', moneyText(ref, form.estimatedTotal)),
+              ValueRow(count > 1 || taxed ? 'Estimated total' : 'Price', moneyText(ref, form.estimatedTotal)),
             ],
           ),
         ),
