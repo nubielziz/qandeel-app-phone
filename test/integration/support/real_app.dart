@@ -37,7 +37,7 @@ final class RealApp {
             shopOrigin: environment.shopOrigin,
             cookies: ref.watch(sessionCookiesProvider),
             signals: ref.watch(sessionSignalsProvider),
-            adapter: _OwnAddress(),
+            adapter: network,
           ),
         ),
       ],
@@ -45,6 +45,7 @@ final class RealApp {
   }
 
   final FakeLauncher launcher = FakeLauncher();
+  final PhoneNetwork network = PhoneNetwork();
   late final ProviderContainer container;
 
   SessionState get session => container.read(sessionControllerProvider);
@@ -96,14 +97,29 @@ final class _DevelopmentCheck implements HumanCheck {
 }
 
 /// The real network with an address of its own for each app: the API counts its limits per address.
-final class _OwnAddress implements HttpClientAdapter {
+final class PhoneNetwork implements HttpClientAdapter {
   final HttpClientAdapter _network = HttpClientAdapter();
   final String _address = [10, for (var i = 0; i < 3; i++) 1 + Random().nextInt(253)].join('.');
+  ({String method, String path})? _lost;
+
+  /// Loses the next answer to a [method] on a path that ends with [path]: the server does its work, the app sees a broken
+  /// connection.
+  void loseNextAnswer(String method, String path) => _lost = (method: method, path: path);
 
   @override
-  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) {
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
     options.headers['x-forwarded-for'] = _address;
-    return _network.fetch(options, requestStream, cancelFuture);
+    final answer = await _network.fetch(options, requestStream, cancelFuture);
+    if (_lost case (:final method, :final path) when options.method == method && options.uri.path.endsWith(path)) {
+      _lost = null;
+      await answer.stream.drain<void>();
+      throw DioException.connectionError(requestOptions: options, reason: 'the answer was lost');
+    }
+    return answer;
   }
 
   @override
