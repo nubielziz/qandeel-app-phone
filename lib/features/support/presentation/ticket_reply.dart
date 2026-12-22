@@ -25,6 +25,7 @@ import 'package:imei_hub/features/support/domain/reply_box.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_access.dart';
 import 'package:imei_hub/features/support/domain/ticket_chat.dart';
+import 'package:imei_hub/features/support/presentation/ticket_bar.dart';
 import 'package:imei_hub/features/support/presentation/ticket_words.dart';
 import 'package:intl/intl.dart' show Bidi;
 import 'package:material_ui/material_ui.dart';
@@ -38,7 +39,9 @@ class TicketReplyBar extends ConsumerWidget {
   /// What the messages and this bar share: the height of the phone without its bars, the keyboard and the bar at the top.
   static double _roomOf(BuildContext context) {
     final view = MediaQuery.of(context);
-    return view.size.height - view.viewPadding.top - 64 - math.max(view.viewInsets.bottom, view.viewPadding.bottom);
+    // The frame of a page keeps the upper bar of the phone from what stands at its lower edge.
+    final above = MediaQueryData.fromView(View.of(context)).viewPadding.top + TicketBar.height;
+    return view.size.height - above - math.max(view.viewInsets.bottom, view.viewPadding.bottom);
   }
 
   @override
@@ -112,9 +115,11 @@ class _ReplyBoxState extends ConsumerState<_ReplyBox> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final TicketChat(:reply, :attachments, :sending, :sendFailure, :conversation) = widget.chat;
+    final problem = sendingProblem(widget.chat);
     final hasContent = reply.draft.trim().isNotEmpty || attachments.activeCount > 0;
     final full = attachments.activeCount >= maxAttachments;
     final room = TicketReplyBar._roomOf(context);
+    final input = AppType.input.copyWith(color: colors.ink, fontWeight: FontWeight.w400);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -139,8 +144,8 @@ class _ReplyBoxState extends ConsumerState<_ReplyBox> {
                       : _ChosenFiles(attachments, onRemove: widget.controller.removeFile),
                 ),
                 Refusal(
-                  sendFailure == null ? null : sendingProblem(sendFailure),
-                  reference: sendFailure == null ? null : failureReference(sendFailure),
+                  problem,
+                  reference: problem == null ? null : failureReference(sendFailure!),
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 ),
               ],
@@ -169,12 +174,13 @@ class _ReplyBoxState extends ConsumerState<_ReplyBox> {
                       controller: _text,
                       onChanged: widget.controller.write,
                       minLines: 1,
-                      maxLines: math.max(1, math.min(_lines, room * 0.3 ~/ context.lineOf(AppType.input))),
+                      // Flutter takes the line breaks out of the text of a field that has only one.
+                      maxLines: (room * 0.3 ~/ context.lineOf(input)).clamp(2, _lines),
                       keyboardType: TextInputType.multiline,
                       textInputAction: TextInputAction.newline,
                       textCapitalization: TextCapitalization.sentences,
                       textDirection: Bidi.startsWithRtl(reply.draft) ? TextDirection.rtl : TextDirection.ltr,
-                      style: AppType.input.copyWith(color: colors.ink),
+                      style: input,
                       cursorWidth: 2,
                       decoration: InputDecoration(
                         isDense: true,
@@ -182,7 +188,7 @@ class _ReplyBoxState extends ConsumerState<_ReplyBox> {
                         contentPadding: _fieldMargin,
                         hintText: context.largeText ? 'Your reply…' : 'Write your reply…',
                         hintMaxLines: 1,
-                        hintStyle: AppType.input.copyWith(color: colors.inkFaint),
+                        hintStyle: input.copyWith(color: colors.inkFaint),
                       ),
                     ),
                   ),
@@ -326,14 +332,14 @@ class _ChosenFile extends StatelessWidget {
 }
 
 /// Says that the ticket takes no more replies, what became of the one being written, and where to go on.
-class _ClosedNotice extends ConsumerWidget {
+class _ClosedNotice extends StatelessWidget {
   const _ClosedNotice(this.reply, {required this.newTicket});
 
   final ReplyBox reply;
   final VoidCallback newTicket;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final colors = context.colors;
     final soft = AppType.small.copyWith(color: colors.inkSoft);
     return ConstrainedBox(

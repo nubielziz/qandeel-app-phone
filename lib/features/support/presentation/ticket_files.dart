@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
@@ -24,7 +25,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// One file of a message: a small picture that opens, or a row that saves the file on the phone.
 class TicketFileView extends StatelessWidget {
-  const TicketFileView(this.target, {required this.mine, super.key});
+  const TicketFileView(this.target, {super.key});
 
   /// A larger picture is only fetched when the person asks for it.
   static const _previewMax = 2 * 1024 * 1024;
@@ -32,13 +33,10 @@ class TicketFileView extends StatelessWidget {
 
   final TicketFile target;
 
-  /// Whether it lies on the blue bubble of the person.
-  final bool mine;
-
   @override
   Widget build(BuildContext context) {
     final TicketAttachment(:mimeType, :size) = target.file;
-    return _pictures.contains(mimeType) && size <= _previewMax ? _Preview(target) : _FileRow(target, mine: mine);
+    return _pictures.contains(mimeType) && size <= _previewMax ? _Preview(target) : _FileRow(target);
   }
 }
 
@@ -59,17 +57,15 @@ Future<void> _save(BuildContext context, WidgetRef ref, TicketFile target) async
 }
 
 class _FileRow extends ConsumerWidget {
-  const _FileRow(this.target, {required this.mine});
+  const _FileRow(this.target);
 
   final TicketFile target;
-  final bool mine;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final file = target.file;
     final busy = ref.watch(ticketFileProvider(target).select((state) => state.isRunning));
-    final ink = mine ? AppColors.onPrimary : colors.ink;
     final corners = BorderRadius.circular(12);
     final size = formatFileSize(file.size);
     return Pressable(
@@ -80,7 +76,7 @@ class _FileRow extends ConsumerWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: 52),
         padding: const EdgeInsets.fromLTRB(12, 7, 14, 7),
-        decoration: BoxDecoration(color: mine ? AppColors.stageQuiet : colors.sunken, borderRadius: corners),
+        decoration: BoxDecoration(color: colors.sunken, borderRadius: corners),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -88,11 +84,11 @@ class _FileRow extends ConsumerWidget {
               dimension: 22,
               child: LoadingSwap(
                 ready: !busy,
-                waiting: OrbitSpinner(size: 22, color: ink),
+                waiting: OrbitSpinner(size: 22, color: colors.accentInk),
                 child: AppIcon(
                   file.mimeType.startsWith('image/') ? LucideIcons.image : LucideIcons.fileText,
                   size: 20,
-                  color: ink,
+                  color: colors.inkSoft,
                 ),
               ),
             ),
@@ -105,9 +101,9 @@ class _FileRow extends ConsumerWidget {
                     file.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppType.smallStrong.copyWith(color: ink),
+                    style: AppType.smallStrong.copyWith(color: colors.ink),
                   ),
-                  Text(size, style: AppType.caption.copyWith(color: mine ? ink : colors.inkFaint)),
+                  Text(size, style: AppType.caption.copyWith(color: colors.inkFaint)),
                 ],
               ),
             ),
@@ -135,12 +131,34 @@ class _PreviewState extends ConsumerState<_Preview> {
   /// The row stays while the person tries once more from it.
   bool _failed = false;
 
+  /// Where the conversation stands: listened to until the picture is asked for.
+  ScrollPosition? _place;
+  bool _asked = false;
+
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(ticketFileProvider(widget.target).notifier).download();
-    });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked) return;
+    _place?.removeListener(_ask);
+    _place = Scrollable.of(context).position..addListener(_ask);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ask());
+  }
+
+  /// Fetches the picture once it is two screens away or nearer: a long conversation would else load all of them when it opens.
+  void _ask() {
+    if (!mounted || _asked) return;
+    final picture = context.findRenderObject()!;
+    final there = RenderAbstractViewport.of(picture).getOffsetToReveal(picture, 0).offset;
+    if ((there - _place!.pixels).abs() > 2 * _place!.viewportDimension) return;
+    _asked = true;
+    _place!.removeListener(_ask);
+    unawaited(ref.read(ticketFileProvider(widget.target).notifier).download());
+  }
+
+  @override
+  void dispose() {
+    _place?.removeListener(_ask);
+    super.dispose();
   }
 
   @override
@@ -154,7 +172,7 @@ class _PreviewState extends ConsumerState<_Preview> {
         constraints: const BoxConstraints(minHeight: _height),
         alignment: Alignment.center,
         decoration: BoxDecoration(color: context.colors.bone, borderRadius: corners),
-        child: _FileRow(widget.target, mine: false),
+        child: _FileRow(widget.target),
       );
     }
     final name = widget.target.file.name;

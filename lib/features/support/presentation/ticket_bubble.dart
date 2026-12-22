@@ -67,8 +67,7 @@ class TicketBubble extends StatelessWidget {
               textDirection: Bidi.startsWithRtl(message.body) ? TextDirection.rtl : TextDirection.ltr,
               style: AppType.body.copyWith(color: ink),
             ),
-          for (final file in message.attachments)
-            TicketFileView((access: access, file: file), mine: mine, key: ValueKey(file.id)),
+          for (final file in message.attachments) TicketFileView((access: access, file: file), key: ValueKey(file.id)),
         ],
       ),
     );

@@ -26,6 +26,9 @@ TicketChat? _chatOf(ConversationState state) => switch (state) {
 class TicketBar extends ConsumerWidget {
   const TicketBar(this.access, {super.key});
 
+  /// Without the bar of the phone. Large text makes it higher.
+  static const height = 64.0;
+
   final TicketAccess access;
 
   @override
@@ -59,6 +62,24 @@ class TicketBar extends ConsumerWidget {
     };
     // Beside a large text the badge would leave no room for the number, and a third line none for the messages.
     final below = context.largeText && !lost;
+    final words = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48, minWidth: double.infinity),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: below ? 3 : 0,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          title,
+          Row(
+            spacing: 5,
+            children: [
+              Flexible(child: below && badge != null ? badge : who),
+              if (number != null) AppIcon(LucideIcons.info, size: 13, color: small.color, label: 'Details'),
+            ],
+          ),
+        ],
+      ),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.over,
@@ -67,7 +88,7 @@ class TicketBar extends ConsumerWidget {
       child: Padding(
         padding: EdgeInsets.fromLTRB(4, MediaQuery.paddingOf(context).top, 16, below ? 6 : 0),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
+          constraints: const BoxConstraints(minHeight: height),
           child: Row(
             spacing: 4,
             children: [
@@ -79,30 +100,13 @@ class TicketBar extends ConsumerWidget {
                 onTap: () => unawaited(Navigator.maybePop(context)),
               ),
               Expanded(
-                child: Pressable(
-                  onTap: number == null ? null : () => unawaited(_showInfo(context)),
-                  button: number != null,
-                  radius: BorderRadius.circular(12),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 48, minWidth: double.infinity),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      spacing: below ? 3 : 0,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        title,
-                        Row(
-                          spacing: 5,
-                          children: [
-                            Flexible(child: below && badge != null ? badge : who),
-                            if (number != null)
-                              AppIcon(LucideIcons.info, size: 13, color: small.color, label: 'Details'),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                child: number == null
+                    ? words
+                    : Pressable(
+                        onTap: () => unawaited(_showInfo(context)),
+                        radius: BorderRadius.circular(12),
+                        child: words,
+                      ),
               ),
               if (!context.largeText) ?badge,
             ],

@@ -2,8 +2,10 @@ import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
+import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_chat.dart';
+import 'package:imei_hub/features/support/domain/ticket_forms.dart';
 import 'package:intl/intl.dart';
 
 /// Who answers in a ticket. The API never names a person of the team.
@@ -47,8 +49,15 @@ String dayOf(DateTime moment, {required DateTime now}) {
   return day == formatDate(now) ? 'Today' : day;
 }
 
-/// Why a message was not sent, by its first wrong part when the failure names one.
-String sendingProblem(Failure failure) => switch (failure) {
-  ValidationFailure(:final fields) || ApiFailure(:final fields) when fields.isNotEmpty => fieldText(fields.first),
-  _ => failureText(failure),
+/// Why the last message was not sent, by its first wrong part when the failure names one; null when nothing is in its way.
+String? sendingProblem(TicketChat chat) => switch (chat.sendFailure) {
+  null => null,
+  ValidationFailure(:final fields) || ApiFailure(:final fields) when fields.isNotEmpty => switch (fields.first) {
+    // Said only as long as it is true: the files finish by themselves.
+    FieldFailure(code: 'uploads_running') when !chat.attachments.isUploading => null,
+    FieldFailure(field: 'body', code: 'too_long') =>
+      'A message can have up to ${formatNumber(ticketMessageMax)} characters.',
+    final field => fieldText(field),
+  },
+  final failure => failureText(failure),
 };
