@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
@@ -328,7 +329,7 @@ class _InboxState extends ConsumerState<_Inbox> {
             itemBuilder: (context, index) {
               if (index == items.length) return ListEnd(list, onMore: _list.loadMore);
               final item = items[index];
-              final day = dayTitle(item.createdAt, above: index == 0 ? null : items[index - 1].createdAt, now: now);
+              final day = newDayWord(item.createdAt, before: index == 0 ? null : items[index - 1].createdAt, now: now);
               return Column(
                 key: ValueKey(item.id),
                 crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -8,6 +8,8 @@ import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
+import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 
 /// Lets the person keep [file] on the phone and offers to open it. The shop's files are never opened from its answer itself.
@@ -36,6 +38,25 @@ Future<void> saveFile(BuildContext context, WidgetRef ref, DownloadedFile file) 
     notices.problem('The file could not be saved. Check the free space and try again.');
     Haptics.refusal();
   }
+}
+
+/// Downloads a file and lets the person keep it, or says why there is none. [missing] is the sentence for a file that is not there.
+Future<void> downloadAndSave(
+  BuildContext context,
+  WidgetRef ref, {
+  required Future<DownloadedFile?> Function() download,
+  required Failure? Function() failure,
+  String missing = 'This file is no longer available.',
+}) async {
+  final notices = NoticeHost.of(context);
+  final file = await download();
+  if (!context.mounted) return;
+  if (file != null) return saveFile(context, ref, file);
+  final reason = failure();
+  // Another download of it runs, or nobody waits for this one any more.
+  if (reason == null) return;
+  notices.problem(reason is ApiFailure && reason.code == ApiCodes.notFound ? missing : failureText(reason));
+  Haptics.refusal();
 }
 
 /// Copies a text and says so. A [secret] stays out of Android's clipboard preview.

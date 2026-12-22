@@ -4,16 +4,13 @@ import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/transfer_steps.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
-import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
-import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/features/files/application/files_controllers.dart';
@@ -154,17 +151,12 @@ class _Payment extends ConsumerWidget {
 }
 
 /// Brings a file of the invoice and lets the person keep it.
-Future<void> _download(BuildContext context, WidgetRef ref, int id) async {
-  final notices = NoticeHost.of(context);
-  final download = fileDownloadProvider(id);
-  final file = await ref.read(download.notifier).download();
-  if (!context.mounted) return;
-  if (file != null) return saveFile(context, ref, file);
-  if (ref.read(download).failure case final failure?) {
-    notices.problem(failureText(failure));
-    Haptics.refusal();
-  }
-}
+Future<void> _download(BuildContext context, WidgetRef ref, int id) => downloadAndSave(
+  context,
+  ref,
+  download: ref.read(fileDownloadProvider(id).notifier).download,
+  failure: () => ref.read(fileDownloadProvider(id)).failure,
+);
 
 class _Receipt extends ConsumerWidget {
   const _Receipt(this.file);

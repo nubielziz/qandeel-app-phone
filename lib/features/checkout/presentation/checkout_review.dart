@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/device/app_lock.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
@@ -282,7 +283,7 @@ class _OrderCard extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       head: Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: ServiceHead(art: art, name: service.name, note: deliverySentence(service.deliveryTime)),
+        child: ServiceHead(art: art, name: service.name, note: deliverySentence(service.deliveryTime) ?? ''),
       ),
       rows: [
         if (imei != null && imei.isNotEmpty) ValueRow('IMEI', imei),

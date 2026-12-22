@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -198,7 +199,7 @@ class _TopUpRow extends ConsumerWidget {
           MethodType.card || MethodType.unknown => LucideIcons.creditCard,
         }, size: 38),
         title: topUp.number,
-        note: '${dayName(topUp.createdAt, now: ref.read(clockProvider)())}, ${method.name}',
+        note: '${dayWord(topUp.createdAt, now: ref.read(clockProvider)())}, ${method.name}',
         amount: moneyText(ref, topUp.amount),
         under: badge == null ? null : Padding(padding: const EdgeInsets.only(top: 4), child: badge),
       ),

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
@@ -19,7 +21,6 @@ import 'package:imei_hub/features/orders/domain/retail_order.dart';
 import 'package:imei_hub/features/orders/presentation/orders_filter_sheet.dart';
 import 'package:imei_hub/features/orders/presentation/orders_list.dart';
 import 'package:imei_hub/features/orders/presentation/orders_rows.dart';
-import 'package:imei_hub/features/orders/presentation/orders_time.dart';
 
 /// The orders of a merchant, with a search, the states beside each other and a sheet for the other filters.
 class MerchantOrders extends ConsumerStatefulWidget {
@@ -103,7 +104,7 @@ class _MerchantOrdersState extends ConsumerState<MerchantOrders> {
     status: order.status,
     service: order.serviceName,
     type: order.serviceType,
-    time: orderTime(order.createdAt, now: now),
+    time: dayAndTime(order.createdAt, now: now),
     extra: switch (order.verificationStatus) {
       VerificationStatus.requested => 'Verification requested',
       VerificationStatus.accepted => 'Verification accepted',
@@ -180,7 +181,7 @@ class CustomerOrders extends ConsumerWidget {
       number: order.number,
       status: order.status,
       service: order.serviceName,
-      time: orderTime(order.createdAt, now: now),
+      time: dayAndTime(order.createdAt, now: now),
       extra: facts.isEmpty ? null : facts.join(' · '),
       price: moneyText(ref, order.totalPrice),
       onTap: trackingToken == null ? null : () => Go.of(context).to(AppDestination.order(trackingToken)),

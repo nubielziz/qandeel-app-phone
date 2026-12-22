@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
@@ -23,7 +24,6 @@ import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_access.dart';
 import 'package:imei_hub/features/support/domain/ticket_chat.dart';
 import 'package:imei_hub/features/support/presentation/ticket_bubble.dart';
-import 'package:imei_hub/features/support/presentation/ticket_words.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The messages of an open ticket, the newest at the lower edge, and the order they are about above them.
@@ -159,7 +159,11 @@ class _TicketMessagesState extends ConsumerState<TicketMessages> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (index > 0) const SizedBox(height: 14),
-                if (_dayAbove(messages, index, now) case final day?) ...[_DayLine(day), const SizedBox(height: 14)],
+                if (newDayWord(message.createdAt, before: index == 0 ? null : messages[index - 1].createdAt, now: now)
+                    case final day?) ...[
+                  _DayLine(day),
+                  const SizedBox(height: 14),
+                ],
                 TicketBubble(
                   message,
                   access: widget.access,
@@ -176,13 +180,6 @@ class _TicketMessagesState extends ConsumerState<TicketMessages> {
           ),
       ],
     );
-  }
-
-  /// The day a message begins. A conversation that began today needs no line for it.
-  static String? _dayAbove(List<TicketMessage> messages, int index, DateTime now) {
-    final day = dayOf(messages[index].createdAt, now: now);
-    final before = index == 0 ? dayOf(now, now: now) : dayOf(messages[index - 1].createdAt, now: now);
-    return day == before ? null : day;
   }
 }
 

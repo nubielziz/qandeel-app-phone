@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -19,7 +20,6 @@ import 'package:imei_hub/features/orders/application/order_list_controllers.dart
 import 'package:imei_hub/features/orders/domain/order_dashboard.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
-import 'package:intl/intl.dart';
 
 const _title = 'Account';
 const _side = AppPage.side;
@@ -74,7 +74,7 @@ class AccountHead extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         _Mark(merchant ? 'Merchant' : 'Retail'),
-                        _Mark('Since ${_monthOf(account.createdAt)}'),
+                        _Mark('Since ${monthAndYear(account.createdAt)}'),
                       ],
                     ),
                   ],
@@ -100,9 +100,6 @@ class AccountHead extends StatelessWidget {
       ],
     );
   }
-
-  /// "March 2025": the day says nothing here.
-  static String _monthOf(DateTime moment) => DateFormat('MMMM y', 'en_US').format(moment.toUtc());
 }
 
 /// A small word on the dark head.

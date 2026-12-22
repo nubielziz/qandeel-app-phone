@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/ticket_words.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -23,14 +24,6 @@ import 'package:imei_hub/features/support/application/ticket_list_controllers.da
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_access.dart';
 
-/// The word of each state a ticket can be in, and its colour.
-const _states = {
-  TicketStatus.newTicket: ('New', Tone.accent),
-  TicketStatus.open: ('In progress', Tone.warning),
-  TicketStatus.pending: ('Awaiting reply', Tone.quiet),
-  TicketStatus.resolved: ('Resolved', Tone.success),
-};
-
 /// The tickets of the signed-in account, newest activity first.
 class AccountTickets extends ConsumerWidget {
   const AccountTickets({super.key});
@@ -41,7 +34,9 @@ class AccountTickets extends ConsumerWidget {
       context,
       title: 'Show tickets',
       choices: [
-        for (final status in [null, ..._states.keys]) (value: (status,), label: _filterName(status)),
+        (value: (null,), label: _filterName(null)),
+        for (final status in TicketStatus.values)
+          if (status != TicketStatus.unknown) (value: (status,), label: _filterName(status)),
       ],
       chosen: (shown,),
     );
@@ -52,7 +47,8 @@ class AccountTickets extends ConsumerWidget {
   Future<void> _readAgain(BuildContext context, WidgetRef ref) =>
       refreshOrTell(context, ref.read(ticketListProvider.notifier).refresh);
 
-  static String _filterName(TicketStatus? shown) => _states[shown]?.$1 ?? 'All tickets';
+  static String _filterName(TicketStatus? shown) =>
+      (shown == null ? null : ticketStatusWords(shown)?.$1) ?? 'All tickets';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -221,10 +217,7 @@ class _TicketRow extends StatelessWidget {
       title: ticket.subject,
       note: '$last, ticket ${ticket.number}',
       isNews: ticket.hasUnread,
-      badge: switch (_states[ticket.status]) {
-        (final word, final tone) => StateBadge(word, tone: tone),
-        null => null,
-      },
+      badge: ticketBadge(ticket.status),
       onTap: () => Go.of(context).to(switch (ticket.access) {
         TicketByToken(:final token) => AppDestination.guestTicket(token),
         TicketById(:final id) => AppDestination.ticket(id),

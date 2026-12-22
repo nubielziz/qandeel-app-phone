@@ -3,13 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
-import 'package:intl/intl.dart';
 
 /// Whose profile it is, on the dark stage. The stage reaches up behind the [ProfileBar] that stays above it.
 class ProfileHead extends StatelessWidget {
@@ -49,7 +49,7 @@ class ProfileHead extends StatelessWidget {
                 alignment: WrapAlignment.center,
                 spacing: 6,
                 runSpacing: 6,
-                children: [_Chip(rank.name), _Chip('Since ${_month(createdAt)}')],
+                children: [_Chip(rank.name), _Chip('Since ${monthAndYear(createdAt)}')],
               ),
             ],
           ),
@@ -57,9 +57,6 @@ class ProfileHead extends StatelessWidget {
       ],
     );
   }
-
-  /// "March 2025", in UTC like every other date of the app.
-  static String _month(DateTime moment) => DateFormat('MMMM y', 'en_US').format(moment.toUtc());
 }
 
 class _Chip extends StatelessWidget {

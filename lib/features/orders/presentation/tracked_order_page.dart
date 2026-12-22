@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -14,7 +15,6 @@ import 'package:imei_hub/features/orders/application/tracked_order_controllers.d
 import 'package:imei_hub/features/orders/domain/order_result.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/tracked_order.dart';
-import 'package:imei_hub/features/orders/presentation/order_file_button.dart';
 import 'package:imei_hub/features/orders/presentation/order_frame.dart';
 import 'package:imei_hub/features/orders/presentation/order_parts.dart';
 import 'package:imei_hub/features/orders/presentation/order_result_card.dart';
@@ -51,12 +51,6 @@ class _TrackedOrder extends ConsumerWidget {
 
   final TrackedOrder order;
   final String token;
-
-  /// The shop writes some delivery times in words of its own, such as "24/7"; only a plain span fits into the sentence.
-  static final _span = RegExp(
-    r'^(?:\d+(?:\s*(?:-|–|to)\s*\d+)?\s*(?:(?:business|working) )?(?:min|hr|hour|day|week)[a-z]*\s*)+$',
-    caseSensitive: false,
-  );
 
   bool _has(TimelineType type) => order.timeline.any((entry) => entry.type == type);
 
@@ -106,9 +100,7 @@ class _TrackedOrder extends ConsumerWidget {
         isPaid: _has(TimelineType.paid),
         service: order.serviceName,
         type: order.serviceType,
-        waitingFor: _span.hasMatch(order.deliveryTime)
-            ? 'Delivered within ${order.deliveryTime}'
-            : 'The result will appear here',
+        waitingFor: deliveredWithin(order.deliveryTime) ?? 'The result will appear here',
         ended: endedText(order.status, placed: order.placedAt, ended: ended),
       ),
       onRefresh: () => refreshOrTell(context, ref.read(trackedOrderProvider(token).notifier).refresh),

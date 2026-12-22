@@ -1,3 +1,4 @@
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
@@ -40,20 +41,8 @@ final class OrderHeadline {
 
   bool get isOver => !status.isOpen;
 
-  OrbitStage get stage => switch (status) {
-    OrderStatus.pending || OrderStatus.unknown => isPaid ? OrbitStage.paid : OrbitStage.pending,
-    OrderStatus.processing => OrbitStage.processing,
-    OrderStatus.completed => OrbitStage.completed,
-    OrderStatus.rejected => OrbitStage.rejected,
-  };
-
-  String get state => switch (status) {
-    OrderStatus.pending => 'Pending',
-    OrderStatus.processing => 'Processing',
-    OrderStatus.completed => 'Completed',
-    OrderStatus.rejected => 'Rejected',
-    OrderStatus.unknown => 'In progress',
-  };
+  OrbitStage get stage => orderStage(status, isPaid: isPaid);
+  String get state => orderStatusText(status);
 }
 
 /// The page of one order: the dark head with its ring, and under it what belongs to the state of the order.

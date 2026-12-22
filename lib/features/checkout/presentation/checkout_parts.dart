@@ -107,13 +107,6 @@ class ValueRowBones extends StatelessWidget {
   );
 }
 
-/// How long the delivery takes, as a sentence. The time comes from staff, so it is not always a number.
-String deliverySentence(String time) => switch (time.trim()) {
-  '' => '',
-  final time when time.startsWith(RegExp(r'\d')) => 'Delivered within $time',
-  final time => 'Delivery time: $time',
-};
-
 /// The bar with the main button of a step. Why the step was refused opens over the button, and scrolls by itself when its text is
 /// large, so that the button never leaves the screen.
 class CheckoutBar extends StatelessWidget {

@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
@@ -17,7 +19,6 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
-import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/checkout/presentation/order_form_parts.dart';
 import 'package:imei_hub/features/orders/application/merchant_order_controllers.dart';
@@ -94,13 +95,8 @@ final class _Progress {
   /// Whether the money of a refused order went back.
   final bool refunded;
 
-  OrbitStage get stage => switch (status) {
-    // It was paid before it was placed.
-    OrderStatus.pending || OrderStatus.unknown => OrbitStage.paid,
-    OrderStatus.processing => OrbitStage.processing,
-    OrderStatus.completed => OrbitStage.completed,
-    OrderStatus.rejected => OrbitStage.rejected,
-  };
+  /// The order was paid before it was placed.
+  OrbitStage get stage => orderStage(status, isPaid: true);
 }
 
 class _Placed extends ConsumerStatefulWidget {
@@ -264,7 +260,7 @@ class _PlacedState extends ConsumerState<_Placed> {
       _ => ('Delivered', StepPhase.next),
     };
     OrderStep dated(String title, StepPhase state, DateTime? moment) =>
-        OrderStep(title, state: state, end: moment == null ? null : _time(moment));
+        OrderStep(title, state: state, end: moment == null ? null : clockTimeUtc(moment));
 
     return [
       dated('Service chosen', StepPhase.done, chosen),
@@ -274,9 +270,6 @@ class _PlacedState extends ConsumerState<_Placed> {
       lastState == StepPhase.next ? OrderStep(last, state: lastState, end: 'Next') : dated(last, lastState, ended),
     ];
   }
-
-  /// "10:42 AM UTC": the page is about the last minutes, so the day says nothing.
-  static String _time(DateTime moment) => formatDateTime(moment).split(', ').last;
 }
 
 /// How the order stands, in words. A change is read out by itself.
@@ -286,26 +279,22 @@ class _Words extends StatelessWidget {
   final _Progress progress;
   final bool merchant;
 
-  /// "6 min" and "2 days" fit the sentence of the title; other words of the shop stand alone.
-  static final _duration = RegExp(r'^\d+ (min|minutes?|hr|hours?|days?)( \d+ (min|minutes?|hr|hours?))*$');
-
   @override
   Widget build(BuildContext context) {
     final _Progress(:status, :delivery, :refunded) = progress;
-    final known = _duration.hasMatch(delivery);
-    final within = known ? 'Delivered within $delivery' : null;
+    final within = deliveredWithin(delivery);
     // Emails about a result are the shop's rule for customers, and off for merchants until they turn them on.
     final later = [
-      if (delivery.isNotEmpty && !known) 'Delivery time: $delivery',
+      if (within == null) ?deliverySentence(delivery),
       'You can close the app.',
       merchant ? 'The result waits in your orders.' : 'We email you when the result is in.',
     ].join('\n');
-    final (state, title, text) = switch (status) {
-      OrderStatus.pending || OrderStatus.unknown => ('Order placed', within ?? 'We received your order', later),
-      OrderStatus.processing => ('Processing', within ?? 'We are working on it', later),
-      OrderStatus.completed => ('Completed', 'Your order is complete', 'The result is ready.'),
+    final state = status == OrderStatus.pending ? 'Order placed' : orderStatusText(status);
+    final (title, text) = switch (status) {
+      OrderStatus.pending || OrderStatus.unknown => (within ?? 'We received your order', later),
+      OrderStatus.processing => (within ?? 'We are working on it', later),
+      OrderStatus.completed => ('Your order is complete', 'The result is ready.'),
       OrderStatus.rejected => (
-        'Rejected',
         'We could not complete this order',
         !refunded
             ? 'Open the order to see why.'

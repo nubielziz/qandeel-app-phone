@@ -143,6 +143,19 @@ void main() {
       expect(screen.tester.widget<AppField>(_message).error, isNotNull);
     });
 
+    testScreen('is told how long a message can be, and keeps all of it', (screen) async {
+      await account(screen);
+      await screen.show(const NewTicketPage());
+      await write(screen);
+      final pasted = 'a' * 4001;
+      await screen.type(_in(_message), pasted);
+      await screen.tap(_open);
+      expect(screen.api.sent('POST', '/client/tickets'), isEmpty);
+      final box = screen.tester.widget<AppField>(_message);
+      expect(box.error, 'A message can have up to 4,000 characters.');
+      expect(box.controller.text, pasted);
+    });
+
     testScreen('sends once, however often the button is tapped', (screen) async {
       await account(screen);
       final answer = Completer<FakeReply>();
@@ -318,6 +331,17 @@ void main() {
       await screen.pass();
       expect(screen.tester.widget<AppField>(_email).error, isNotNull);
       expect(hasFocus(screen, _email), isTrue);
+    });
+
+    testScreen('is told how long a message can be', (screen) async {
+      await screen.visit();
+      await screen.show(const GuestTicketFormPage());
+      await screen.type(_in(_email), 'lina@example.com');
+      await write(screen);
+      await screen.type(_in(_message), 'a' * 4001);
+      await screen.tap(_send);
+      expect(screen.api.sent('POST', '/store/v1/tickets'), isEmpty);
+      expect(screen.tester.widget<AppField>(_message).error, 'A message can have up to 4,000 characters.');
     });
 
     testScreen('reads where the link went, opens the mail, and can send another ticket', (screen) async {

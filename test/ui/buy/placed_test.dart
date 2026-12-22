@@ -118,7 +118,7 @@ void main() {
       );
       await _nextRead(screen);
       expect(find.text('Your order is complete'), findsOneWidget);
-      expect(find.text('10:44 AM UTC'), findsOneWidget);
+      expect(find.text('10:44 UTC'), findsOneWidget);
       expect(find.text('See the result'), findsOneWidget);
       expect(_ring(screen).stage, OrbitStage.completed);
 
@@ -138,7 +138,7 @@ void main() {
 
       answer.complete(FakeReply(200, orderAnswer()));
       await screen.pass();
-      expect(find.text('10:41 AM UTC'), findsOneWidget);
+      expect(find.text('10:41 UTC'), findsOneWidget);
       expect(_ring(screen).stage, OrbitStage.processing);
     });
 

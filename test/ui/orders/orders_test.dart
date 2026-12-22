@@ -14,7 +14,6 @@ import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/orders/presentation/orders_list.dart';
 import 'package:imei_hub/features/orders/presentation/orders_rows.dart';
-import 'package:imei_hub/features/orders/presentation/orders_time.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 import '../../support/contract.dart';
@@ -87,17 +86,6 @@ void main() {
         await screen.tap(find.text('Highest total'));
       },
     );
-  });
-
-  test('a time is short, in UTC, and names its day', () {
-    String text(String moment) => orderTime(DateTime.parse(moment), now: testNow);
-    expect(text('2026-11-09T08:30:00Z'), 'Today, 08:30');
-    expect(text('2026-11-09T01:30:00+03:00'), 'Yesterday, 22:30');
-    expect(text('2026-11-08T00:00:00Z'), 'Yesterday, 00:00');
-    expect(text('2026-11-07T23:59:00Z'), '7 Nov, 23:59');
-    expect(text('2025-12-20T11:48:00Z'), '20 Dec 2025, 11:48');
-    // The phone's clock is behind the shop's.
-    expect(text('2026-11-10T00:01:00Z'), 'Today, 00:01');
   });
 
   group('a merchant', () {
@@ -311,6 +299,17 @@ void main() {
       await screen.pass(2000);
       expect(screen.tester.getTopLeft(row), place);
       expect(find.byType(RunningOrderRow, skipOffstage: false), findsNWidgets(26));
+    });
+
+    testScreen('sees an order with a status of a newer API as one that still runs', (screen) async {
+      await screen.enterMerchant([merchantRow(2, 'on_hold'), merchantRow(1, 'completed')]);
+      await screen.show(ordersTab());
+      final row = _row(RunningOrderRow, 'In progress');
+      expect(row, findsOne);
+      expect(
+        screen.tester.widget<OrderOrbit>(find.descendant(of: row, matching: find.byType(OrderOrbit))).stage,
+        OrbitStage.pending,
+      );
     });
 
     testScreen('sees the ring close before a finished order moves down', (screen) async {

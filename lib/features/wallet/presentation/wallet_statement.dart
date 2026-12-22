@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/days_sheet.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
@@ -162,24 +163,19 @@ class _Narrowed extends ConsumerWidget {
 class _Download extends ConsumerWidget {
   const _Download();
 
-  Future<void> _save(BuildContext context, WidgetRef ref) async {
-    final notices = NoticeHost.of(context);
-    final export = ref.read(statementExportProvider.notifier);
-    final file = await export.export();
-    if (!context.mounted) return;
-    if (file != null) return saveFile(context, ref, file);
-    if (ref.read(statementExportProvider).failure case final failure?) {
-      notices.problem(failureText(failure));
-      Haptics.refusal();
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final busy = ref.watch(statementExportProvider.select((export) => export.isRunning));
     final ink = context.colors.accentInk;
     return Pressable(
-      onTap: () => unawaited(_save(context, ref)),
+      onTap: () => unawaited(
+        downloadAndSave(
+          context,
+          ref,
+          download: ref.read(statementExportProvider.notifier).export,
+          failure: () => ref.read(statementExportProvider).failure,
+        ),
+      ),
       busy: busy,
       label: busy ? 'Preparing the statement' : 'Download statement (CSV)',
       radius: BorderRadius.circular(24),
@@ -224,7 +220,7 @@ class _DaysState extends ConsumerState<_Days> {
   Widget build(BuildContext context) {
     final lines = widget.list.items;
     final now = ref.read(clockProvider)();
-    final days = [for (final line in lines) dayName(line.createdAt, now: now)];
+    final days = [for (final line in lines) dayWord(line.createdAt, now: now)];
     // Where each day starts in the list.
     final starts = [
       for (var index = 0; index < days.length; index++)
