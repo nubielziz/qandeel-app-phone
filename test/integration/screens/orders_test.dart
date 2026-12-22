@@ -267,11 +267,11 @@ final class _Merchant {
   }
 
   Future<int> place(String imei) async {
-    final order = await _app.container.read(ordersRepositoryProvider).place({
+    final placed = await _app.container.read(ordersRepositoryProvider).place({
       'serviceId': _service,
       'inputs': {'imei': imei},
     }, idempotencyKey: 'orders-screen-$imei');
-    return order.id;
+    return placed.order.id;
   }
 
   /// The order as the API has it now.
