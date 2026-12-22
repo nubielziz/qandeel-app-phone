@@ -9,6 +9,7 @@ import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/open_order_notifier.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/orders/domain/merchant_order.dart';
+import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/orders_repository.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
@@ -31,7 +32,11 @@ final class MerchantOrderController extends OpenOrderNotifier<MerchantOrderDetai
   }
 
   @override
-  bool isOpen(MerchantOrderDetail order) => order.order.status.isOpen;
+  OrderStatus? statusOf(MerchantOrderDetail order) => order.order.status;
+
+  /// The API sends a merchant no live event for the result of an order, so the lists and the wallet hear of it from here.
+  @override
+  void movedOn() => ref.read(liveBusProvider).add(ordersChanged);
 
   @override
   DateTime? cancelDeadline(MerchantOrderDetail order) => order.order.canCancel ? order.order.cancelUntil : null;

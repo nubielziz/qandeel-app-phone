@@ -1,6 +1,10 @@
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:imei_hub/core/error/failure.dart';
 
 /// Small secrets: the session's cookies and the access tokens of guests. Keychain on iOS, Keystore on Android.
+///
+/// Every call throws a [StorageFailure] when the device refuses.
 abstract interface class SecureStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
@@ -21,31 +25,44 @@ final class DeviceSecureStore implements SecureStore {
   final FlutterSecureStorage _storage;
 
   @override
-  Future<String?> read(String key) => _storage.read(key: key);
+  Future<String?> read(String key) => _asked(() => _storage.read(key: key));
 
   @override
-  Future<void> write(String key, String value) => _storage.write(key: key, value: value);
+  Future<void> write(String key, String value) => _asked(() => _storage.write(key: key, value: value));
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<void> delete(String key) => _asked(() => _storage.delete(key: key));
 
   @override
-  Future<void> clear() => _storage.deleteAll();
+  Future<void> clear() => _asked(_storage.deleteAll);
+
+  Future<T> _asked<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on PlatformException {
+      throw const StorageFailure();
+    }
+  }
 }
 
 /// A store in memory, for tests.
 final class MemorySecureStore implements SecureStore {
   final Map<String, String> values = {};
 
-  @override
-  Future<String?> read(String key) async => values[key];
+  /// Makes every call fail, as on a device that is locked.
+  bool isLocked = false;
 
   @override
-  Future<void> write(String key, String value) async => values[key] = value;
+  Future<String?> read(String key) async => _open[key];
 
   @override
-  Future<void> delete(String key) async => values.remove(key);
+  Future<void> write(String key, String value) async => _open[key] = value;
 
   @override
-  Future<void> clear() async => values.clear();
+  Future<void> delete(String key) async => _open.remove(key);
+
+  @override
+  Future<void> clear() async => _open.clear();
+
+  Map<String, String> get _open => isLocked ? throw const StorageFailure() : values;
 }

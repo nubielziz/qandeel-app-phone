@@ -90,6 +90,17 @@ final class HumanCheckFailure extends Failure {
   String toString() => 'HumanCheckFailure($reason)';
 }
 
+/// The device refused its secure store, as it can while it is locked. What is stored is not lost.
+final class StorageFailure extends Failure {
+  const StorageFailure();
+
+  @override
+  String get code => 'STORAGE_ERROR';
+
+  @override
+  String toString() => 'StorageFailure()';
+}
+
 /// A rule of the app refused the action before any request (an empty required field, a file that is too large).
 final class ValidationFailure extends Failure {
   const ValidationFailure(this.fields);
