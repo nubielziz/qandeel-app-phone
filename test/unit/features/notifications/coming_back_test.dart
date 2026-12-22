@@ -118,7 +118,11 @@ void main() {
       phone.app.api
         ..requests.clear()
         ..on('GET', _stream, (_) => FakeReply.stream(open()));
-      time.elapse(const Duration(seconds: 80));
+      // The next try comes within 72 seconds; one that stays silent for 45 seconds is opened again.
+      for (var second = 0; second < 80 && phone.app.api.sent('GET', _stream).isEmpty; second++) {
+        time.elapse(const Duration(seconds: 1));
+      }
+      time.elapse(const Duration(seconds: 10));
       expect(phone.reads.values, everyElement(1));
     });
   });
