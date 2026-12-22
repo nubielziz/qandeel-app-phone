@@ -336,31 +336,31 @@ class _NewsPill extends StatelessWidget {
     ),
     child: count == 0
         ? const SizedBox.shrink()
-        : Semantics(
-            liveRegion: true,
-            container: true,
-            child: Pressable(
-              onTap: onTap,
-              radius: BorderRadius.circular(24),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                padding: const EdgeInsets.fromLTRB(18, 8, 14, 8),
-                decoration: BoxDecoration(
-                  color: context.colors.notice,
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: context.colors.floatShadow,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
+        : Pressable(
+            onTap: onTap,
+            radius: BorderRadius.circular(24),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.fromLTRB(18, 8, 14, 8),
+              decoration: BoxDecoration(
+                color: context.colors.notice,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: context.colors.floatShadow,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Makes the button itself live: only a node with words of its own is read out when it appears.
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
                       count == 1 ? 'New message' : '$count new messages',
                       style: AppType.segment.copyWith(color: context.colors.onNotice),
                     ),
-                    const SizedBox(width: 6),
-                    AppIcon(LucideIcons.chevronDown, size: 18, color: context.colors.onNotice),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 6),
+                  AppIcon(LucideIcons.chevronDown, size: 18, color: context.colors.onNotice),
+                ],
               ),
             ),
           ),

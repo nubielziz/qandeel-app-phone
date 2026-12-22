@@ -178,6 +178,7 @@ final class FormBoxes {
   Widget box(String name, Widget child) => Focus(
     key: ValueKey(name),
     focusNode: _boxes.putIfAbsent(name, () => FocusNode(canRequestFocus: false, skipTraversal: true)),
+    includeSemantics: false,
     child: child,
   );
 

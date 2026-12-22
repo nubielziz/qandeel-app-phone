@@ -14,6 +14,7 @@ import '../../support/contract.dart';
 import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
+import '../support/spoken.dart';
 import 'account_pages.dart';
 
 const _setUp = '/store/v1/me/2fa/setup';
@@ -104,9 +105,11 @@ void main() {
       expect(find.text('JBSW Y3DP\nEHPK 3PXP\nJBSW Y3DP\nEHPK 3PXP'), findsOneWidget);
       expect(find.byType(QrPicture), findsOneWidget);
 
+      expect(spoken('Copy'), findsNothing);
       await screen.tap(find.text('Copy'));
       expect(screen.phone.secrets, [_secret]);
       expect(find.text('Copied'), findsOneWidget);
+      expect(spoken('Copied'), findsOne);
 
       Navigator.pop(screen.tester.element(find.byType(TwoFactorPage)));
       await screen.settle();

@@ -15,6 +15,7 @@ import 'package:imei_hub/features/support/presentation/new_ticket_page.dart';
 import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
+import '../support/spoken.dart';
 import 'support_answers.dart';
 
 const _orderToken = 'Tq8Zr3LmV1xN7cHk2YwB5dFa9PsJ4uE6';
@@ -207,6 +208,19 @@ void main() {
       expect(screen.api.sent('POST', '/client/tickets').single.body, isNot(contains('fileIds')));
     });
 
+    testScreen('hears the name of a file together with how it stands', (screen) async {
+      await account(screen);
+      screen.api.on('POST', '/client/files', (_) => _stored());
+      await screen.show(const NewTicketPage());
+      screen.files.files = [picture('payment.png'), picture('all.png', size: 6 << 20)];
+      await _attach(screen);
+      expect(
+        readInOrder(screen.tester),
+        containsAllInOrder(['payment.png\n48 KB', 'Remove payment.png', startsWith('all.png\n'), 'Remove all.png']),
+      );
+      expect(spoken('all.png'), findsOne);
+    });
+
     testScreen('is not told to wait any longer once the files are there', (screen) async {
       await account(screen);
       final upload = Completer<FakeReply>();
@@ -354,6 +368,7 @@ void main() {
       await screen.pass();
       expect(screen.routes.visited, isEmpty);
       expect(find.text('Ticket T-1042 received'), findsOneWidget);
+      expect(spoken('Ticket T-1042 received'), findsOne);
       expect(find.textContaining('lina@example.com', findRichText: true), findsOneWidget);
       screen.phone.hasMailApp = false;
       await screen.tap(find.text('Open your mail app'));

@@ -37,14 +37,17 @@ class NoticeHostState extends State<NoticeHost> {
   _Notice? _notice;
   Timer? _end;
 
-  /// The bars at the lower edge of the open pages, and the height of the one that is seen.
+  /// The bars at the lower edge of the open pages, and the one that is seen.
   final _floors = <_NoticeFloorState>{};
-  double _floor = 0;
+  ({double height, bool onKeyboard}) _floor = (height: 0, onKeyboard: false);
 
   /// Asks the bars after the layout that changed them.
   void _measure() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
-    final floor = _floors.fold<double>(0, (highest, bar) => math.max(highest, bar._height));
+    var floor = (height: 0.0, onKeyboard: false);
+    for (final bar in _floors) {
+      if (bar._height > floor.height) floor = (height: bar._height, onKeyboard: bar.widget.onKeyboard);
+    }
     if (floor != _floor) setState(() => _floor = floor);
   });
 
@@ -78,6 +81,8 @@ class NoticeHostState extends State<NoticeHost> {
   Widget build(BuildContext context) {
     final view = MediaQuery.of(context);
     final notice = _notice;
+    final keyboard = view.viewInsets.bottom;
+    final (:height, :onKeyboard) = _floor;
     return _NoticeScope(
       state: this,
       child: Stack(
@@ -89,7 +94,10 @@ class NoticeHostState extends State<NoticeHost> {
             left: 16 + view.viewPadding.left,
             right: 16 + view.viewPadding.right,
             // Over the lower bar of a page, and without one over the navigation of the tabs.
-            bottom: math.max(view.viewInsets.bottom + 12, _floor > 0 ? _floor + 16 : view.viewPadding.bottom + 80),
+            bottom: math.max(
+              keyboard + 12,
+              height > 0 ? height + (onKeyboard ? keyboard : 0) + 16 : view.viewPadding.bottom + 80,
+            ),
             child: AnimatedSwitcher(
               duration: context.motion(Motion.enter),
               reverseDuration: context.motion(Motion.exit),
@@ -140,9 +148,12 @@ class NoticeHostState extends State<NoticeHost> {
 
 /// The lower bar of a page. A notice stands over it, however high it is.
 class NoticeFloor extends StatefulWidget {
-  const NoticeFloor({required this.child, super.key});
+  const NoticeFloor({required this.child, super.key, this.onKeyboard = false});
 
   final Widget child;
+
+  /// Whether it stands on the keyboard. The lower bar of a frame reaches down behind it.
+  final bool onKeyboard;
 
   @override
   State<NoticeFloor> createState() => _NoticeFloorState();

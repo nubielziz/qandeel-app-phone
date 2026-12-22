@@ -47,13 +47,18 @@ class ShellState extends State<Shell> {
             if (_opened.contains(tab))
               Positioned.fill(
                 key: ValueKey(tab),
-                child: _FadeThrough(shown: tab == _tab, child: widget.pageOf(tab)),
+                // A keyboard goes through the whole page before it comes to the bar.
+                child: FocusTraversalGroup(
+                  child: _FadeThrough(shown: tab == _tab, child: widget.pageOf(tab)),
+                ),
               ),
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            child: AppNavigationBar(tab: _tab, onTab: open, runningOrders: widget.runningOrders),
+            child: FocusTraversalGroup(
+              child: AppNavigationBar(tab: _tab, onTab: open, runningOrders: widget.runningOrders),
+            ),
           ),
         ],
       ),

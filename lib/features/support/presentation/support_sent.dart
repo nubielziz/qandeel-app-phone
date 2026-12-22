@@ -127,8 +127,8 @@ class TicketSent extends ConsumerWidget {
 
   Widget _words(AppColors colors) => Semantics(
     container: true,
+    // Only a node with words of its own is read out when it appears.
     liveRegion: true,
-    explicitChildNodes: true,
     child: Column(
       children: [
         Semantics(

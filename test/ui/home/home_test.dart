@@ -12,6 +12,7 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
+import '../support/spoken.dart';
 import 'home_answers.dart';
 
 final Finder page = find.byType(ListView).first;
@@ -126,6 +127,18 @@ void main() {
 
       await press(screen, find.text('Search or enter an IMEI'));
       expect(screen.routes.searches, ['']);
+    });
+
+    testScreen('is read out before the page under it', (screen) async {
+      answerShop(screen.api);
+      await signInMerchant(screen);
+      await screen.show(homeInShell());
+      expect(readInOrder(screen.tester).take(4), [
+        'Home',
+        'Notifications, 3 unread',
+        'Account',
+        contains('Available balance'),
+      ]);
     });
 
     testScreen('shows the running orders of a merchant only', (screen) async {
