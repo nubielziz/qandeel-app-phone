@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
@@ -178,6 +179,29 @@ void main() {
     await screen.tap(find.text('Start a new top-up'));
     expect(screen.routes.replaced, [const AppDestination.addFunds()]);
   });
+
+  for (final (reply, told) in [
+    (() => FakeReply(200, _closed('cancelled')), 'Top-up cancelled'),
+    (FakeReply.unreachable, null),
+  ]) {
+    testScreen('a question closed too early is still answered: ${told ?? 'not cancelled'}', (screen) async {
+      await _open(screen, _topUp());
+      await screen.tap(find.text('Cancel top-up'));
+      await screen.settle();
+      final answer = Completer<FakeReply>();
+      screen.api.on('POST', _cancelPath, (_) => answer.future);
+      await screen.tap(find.text('Yes, cancel it'));
+      await screen.pass();
+      Navigator.of(screen.tester.element(find.text('Cancel this top-up?'))).pop();
+      await screen.settle();
+      expect(find.byType(Notice), findsNothing);
+      answer.complete(reply());
+      await screen.settle();
+      expect(find.byType(Notice), findsOneWidget);
+      if (told != null) expect(find.text(told), findsOneWidget);
+      expect(find.byType(TopUpPage), findsOneWidget);
+    });
+  }
 
   testScreen('a top-up that moved on cannot be cancelled, and shows what it is now', (screen) async {
     await _open(screen, _topUp());

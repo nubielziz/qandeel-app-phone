@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/device/app_lock.dart';
-import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
@@ -15,7 +15,6 @@ import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
-import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -35,7 +34,7 @@ import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/countdown.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_parts.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_status.dart';
-import 'package:imei_hub/features/shop/domain/shop_config.dart';
+import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart' show PaymentIconKind;
 import 'package:material_ui/material_ui.dart';
 
@@ -144,7 +143,7 @@ class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
           child: AppButton(
             open == null ? 'Pay' : 'Pay $total',
             icon: LucideIcons.lock,
-            height: 56,
+            large: true,
             busy: open?.payment is PaymentSending,
             onTap: open?.choice == null ? null : () => unawaited(_pay(due)),
           ),
@@ -284,7 +283,7 @@ class _OrderCard extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
       head: Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: ServiceHead(art: art, name: service.name, note: deliverySentence(service.deliveryTime)),
+        child: ServiceHead(art: art, name: service.name, note: deliverySentence(service.deliveryTime) ?? ''),
       ),
       rows: [
         if (imei != null && imei.isNotEmpty) ValueRow('IMEI', imei),
@@ -357,11 +356,11 @@ class _WaysToPay extends ConsumerWidget {
                 for (final method in methods)
                   RadioRow(
                     title: method.name,
-                    note: switch (PaymentPicture.ofShop(method).kind) {
+                    note: switch (kindOfShopMethod(method)) {
                       PaymentIconKind.crypto => 'Cryptocurrency',
                       _ => 'Secure payment page',
                     },
-                    leading: _Tile(method),
+                    leading: PaymentPicture.ofShop(method, size: _tileSize),
                     on: open.choice == GatewayChoice(method.code),
                     onTap: () => onChoose(GatewayChoice(method.code)),
                   ),
@@ -384,9 +383,6 @@ class _WaysToPay extends ConsumerWidget {
     final balance = open.balance;
     final ready = balance is BalanceReady;
     final on = open.choice is BalanceChoice;
-    final settings = ref.watch(phoneSettingsProvider);
-    // Until the settings are read nobody knows whether it may be seen.
-    final hidden = (settings?.hideBalance ?? true) && !ref.watch(balanceShownProvider);
     // The amounts already stand in the row and on the button.
     final note = balance is BalanceInsufficient
         ? 'Your balance is lower than this order.'
@@ -404,7 +400,7 @@ class _WaysToPay extends ConsumerWidget {
         RadioRow(
           title: 'Store balance',
           note: balance is BalanceAmounts
-              ? 'Available: ${hidden ? '••••••' : moneyText(ref, balance.available)}'
+              ? 'Available: ${hidesBalance(ref) ? '••••••' : moneyText(ref, balance.available)}'
               : null,
           leading: const _WalletTile(),
           on: on,
@@ -454,15 +450,6 @@ class _WalletTile extends StatelessWidget {
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile(this.method);
-
-  final ShopPaymentMethod method;
-
-  @override
-  Widget build(BuildContext context) => Plate(size: _tileSize, line: true, child: PaymentPicture.ofShop(method));
-}
-
 /// The boxes to tick before the payment. One that is missing says so and gets the focus.
 class _Agreements extends StatefulWidget {
   const _Agreements(
@@ -499,31 +486,28 @@ class _AgreementsState extends State<_Agreements> {
     super.dispose();
   }
 
-  /// A sentence whose box is [missed] turns red.
-  TextSpan _sentence(ConsentPurpose purpose, {required bool missed}) {
-    final colors = context.colors;
-    final style = missed ? TextStyle(color: colors.danger) : null;
+  TextSpan _sentence(ConsentPurpose purpose) {
     TextSpan linked(String before, String name, TapGestureRecognizer link) => TextSpan(
       text: before,
-      style: style,
       children: [
         TextSpan(
           text: name,
-          style: TextStyle(color: colors.accentInk, fontWeight: FontWeight.w600),
+          style: TextStyle(color: context.colors.accentInk, fontWeight: FontWeight.w600),
           recognizer: link,
         ),
         const TextSpan(text: '.'),
       ],
     );
-    TextSpan plain(String text) => TextSpan(text: text, style: style);
     return switch (purpose) {
       ConsentPurpose.terms => linked('I have read and accept the ', 'Terms of service', _terms),
       ConsentPurpose.privacy => linked('I have read the ', 'Privacy policy', _privacy),
       ConsentPurpose.refundPolicy => linked('I accept the ', 'Refund policy', _refund),
-      ConsentPurpose.withdrawalWaiver => plain(
-        'I want the service to start immediately, and I understand that I lose my right to withdraw once it has started.',
+      ConsentPurpose.withdrawalWaiver => const TextSpan(
+        text:
+            'I want the service to start immediately, and I understand that I lose my right to withdraw once it has '
+            'started.',
       ),
-      ConsentPurpose.marketing || ConsentPurpose.unknown => plain('Send me offers and news by email.'),
+      ConsentPurpose.marketing || ConsentPurpose.unknown => const TextSpan(text: 'Send me offers and news by email.'),
     };
   }
 
@@ -537,7 +521,7 @@ class _AgreementsState extends State<_Agreements> {
           widget.boxes.box(
             purpose.name,
             CheckRow(
-              sentence: _sentence(purpose, missed: unticked.contains(purpose)),
+              sentence: _sentence(purpose),
               on: accepted.contains(purpose),
               // What the shop has already recorded is not taken back here.
               onChanged: granted.contains(purpose) ? null : (on) => widget.onAccept(purpose, on),

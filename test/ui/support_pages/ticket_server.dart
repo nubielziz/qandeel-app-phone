@@ -108,11 +108,5 @@ Future<SupportServer> openMerchant(LiveScreen screen, [Map<String, Object?>? ans
   return server;
 }
 
-/// The bytes of a real photo.
-Future<Uint8List> pictureBytes() async {
-  final data = await rootBundle.load('assets/images/welcome.jpg');
-  return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-}
-
 FakeReply fileReply(Uint8List bytes, String name, String mime) =>
     FakeReply(200, bytes, {'content-type': mime, 'content-disposition': 'attachment; filename="$name"'});

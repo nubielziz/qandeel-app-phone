@@ -62,7 +62,7 @@ class _TwoFactorSetUpState extends ConsumerState<TwoFactorSetUp> {
     if (mounted) _begin();
   });
 
-  void _begin() => unawaited(ref.read(twoFactorProvider.notifier).setUp());
+  Future<void> _begin() => ref.read(twoFactorProvider.notifier).setUp();
 
   @override
   Widget build(BuildContext context) {
@@ -246,12 +246,11 @@ class _AppStepState extends ConsumerState<_AppStep> {
         const SizedBox(height: 9),
         Semantics(
           liveRegion: _copied,
-          child: IntrinsicWidth(
-            child: SoftButton(
-              _copied ? 'Copied' : 'Copy',
-              icon: _copied ? LucideIcons.check : LucideIcons.copy,
-              onTap: _copy,
-            ),
+          child: SoftButton(
+            _copied ? 'Copied' : 'Copy',
+            icon: _copied ? LucideIcons.check : LucideIcons.copy,
+            compact: true,
+            onTap: _copy,
           ),
         ),
       ],

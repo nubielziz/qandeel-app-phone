@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -9,7 +10,6 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/format/dates.dart';
-import 'package:intl/intl.dart';
 
 /// The first and the last day of what a list shows, as the API takes them (`YYYY-MM-DD`). Null leaves that end open.
 typedef Days = ({String? from, String? to});
@@ -151,7 +151,7 @@ class _Month extends StatelessWidget {
         Row(
           children: [
             AppIconButton(
-              LucideIcons.arrowLeft,
+              LucideIcons.chevronLeft,
               label: 'Previous month',
               onTap: () => onMonth(DateTime.utc(month.year, month.month - 1)),
             ),
@@ -159,15 +159,11 @@ class _Month extends StatelessWidget {
               child: Semantics(
                 header: true,
                 liveRegion: true,
-                child: Text(
-                  DateFormat('MMMM y', 'en_US').format(month),
-                  textAlign: TextAlign.center,
-                  style: AppType.bodyStrong,
-                ),
+                child: Text(monthAndYear(month), textAlign: TextAlign.center, style: AppType.bodyStrong),
               ),
             ),
             AppIconButton(
-              LucideIcons.arrowRight,
+              LucideIcons.chevronRight,
               label: 'Next month',
               color: next.isAfter(today) ? colors.lineStrong : null,
               onTap: next.isAfter(today) ? null : () => onMonth(next),

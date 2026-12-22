@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
@@ -11,30 +12,12 @@ import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/notifications/domain/price_change.dart';
 
 const _tile = 42.0;
 const _padding = EdgeInsets.all(14);
-
-/// The whole days between [moment] and [now]. A day is one of UTC, as every date of the app.
-int _daysAgo(DateTime moment, DateTime now) {
-  DateTime day(DateTime time) => DateTime.utc(time.toUtc().year, time.toUtc().month, time.toUtc().day);
-  return day(now).difference(day(moment)).inDays;
-}
-
-/// The title over a notification that is the first of its day; null for the others and for today, which needs none.
-/// [above] is when the notification before it in the list came.
-String? dayTitle(DateTime moment, {required DateTime? above, required DateTime now}) {
-  final days = _daysAgo(moment, now);
-  if (days <= 0 || (above != null && _daysAgo(above, now) == days)) return null;
-  return days == 1 ? 'Yesterday' : formatDate(moment);
-}
-
-/// "5:45 PM UTC": [formatDateTime] without its day, which stands over the row.
-String _timeOf(DateTime moment) => formatDateTime(moment).substring(formatDate(moment).length + 2);
 
 String? _nameOf(NotificationCategory category) => switch (category) {
   NotificationCategory.announcement => 'Announcement',
@@ -103,7 +86,7 @@ class NotificationRow extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        [?_nameOf(item.category), _timeOf(item.createdAt)].join(' · '),
+                        [?_nameOf(item.category), clockTimeUtc(item.createdAt)].join(' · '),
                         style: AppType.caption.copyWith(color: colors.inkFaint),
                       ),
                     ),
@@ -265,10 +248,7 @@ class _Price extends ConsumerWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Transform.flip(
-                        flipY: !cheaper,
-                        child: AppIcon(LucideIcons.trendingDown, size: 14, color: tone),
-                      ),
+                      AppIcon(cheaper ? LucideIcons.trendingDown : LucideIcons.trendingUp, size: 14, color: tone),
                       const SizedBox(width: 4),
                       Text(change, style: AppType.captionStrong.copyWith(color: tone)),
                     ],

@@ -187,7 +187,7 @@ class _FilterFormState extends ConsumerState<_FilterForm> {
           label: '$label$unit',
           keyboard: TextInputType.number,
           action: action,
-          tabular: true,
+          style: AppType.input.tabular,
           formatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669\u06f0-\u06f9]')),
             LengthLimitingTextInputFormatter(9),
@@ -222,7 +222,6 @@ class _NameList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    void retry() => unawaited(refreshOrTell(context, ref.read(catalogOverviewProvider.notifier).refresh));
     final overview = ref.watch(catalogOverviewProvider);
     if (overview.value case final overview?) {
       final names = namesOf(overview);
@@ -246,7 +245,7 @@ class _NameList extends ConsumerWidget {
         child: Loaded(
           overview,
           waiting: Breathing(label: 'Loading $title', child: const RowBones(count: 6)),
-          onRetry: retry,
+          onRetry: () => refreshOrTell(context, ref.read(catalogOverviewProvider.notifier).refresh),
           builder: (_) => const SizedBox.shrink(),
         ),
       ),

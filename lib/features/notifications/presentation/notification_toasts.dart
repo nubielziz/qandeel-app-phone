@@ -8,16 +8,26 @@ import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/notifications/application/toast_controller.dart';
 import 'package:imei_hub/features/notifications/domain/notification_toast.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
 
 /// Tells over every page what has just arrived, with a way to it. It stands inside [Go] and [NoticeHost], around all pages, and
 /// keeps the live stream of the account open.
-class NotificationToasts extends ConsumerWidget {
+class NotificationToasts extends ConsumerStatefulWidget {
   const NotificationToasts({required this.child, super.key});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NotificationToasts> createState() => _NotificationToastsState();
+}
+
+class _NotificationToastsState extends ConsumerState<NotificationToasts> {
+  VoidCallback? _takeAway;
+
+  @override
+  Widget build(BuildContext context) {
+    // What it says belongs to the account that has just left.
+    ref.listen(accountScopeOrNullProvider, (_, _) => _takeAway?.call());
     // Behind the fingerprint nobody may read what happens in the account.
     final open = ref.watch(appLockProvider) == LockState.open;
     ref.listen(notificationToastProvider, (_, toast) {
@@ -31,8 +41,9 @@ class NotificationToasts extends ConsumerWidget {
         SummaryToast(:final count) => ('$count new notifications', null),
       };
       final destination = ref.read(appLinksProvider).fromPath(link) ?? const AppDestination.notifications();
-      NoticeHost.of(context).done(words, action: (label: 'View', onTap: () => Go.of(context).to(destination)));
+      _takeAway = NoticeHost.of(context)
+          .done(words, action: (label: 'View', onTap: () => Go.of(context).to(destination)));
     });
-    return child;
+    return widget.child;
   }
 }

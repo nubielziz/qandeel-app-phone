@@ -1,8 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -95,14 +94,12 @@ class WalletTopUpsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final topUps = ref.watch(topUpsProvider);
     final controller = ref.read(topUpsProvider.notifier);
-    void more() => unawaited(controller.loadMore());
     return AppPage(
       bar: const TopBar('Top-ups'),
       child: PullToRefresh(
         onRefresh: () => refreshOrTell(context, controller.refresh),
         child: LoadsMore(
-          // After a failure the button at the end asks again, and not every move of the list.
-          onMore: topUps.value?.loadMoreFailure == null ? more : () {},
+          onMore: controller.loadMore,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -110,7 +107,7 @@ class WalletTopUpsPage extends ConsumerWidget {
               if (topUps.value case final list? when !list.isEmpty)
                 Arrivals(
                   count: list.items.length,
-                  child: _List(list, onMore: more),
+                  child: _List(list, onMore: controller.loadMore),
                 )
               else
                 SliverPadding(
@@ -142,10 +139,17 @@ class _List extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverMainAxisGroup(
     slivers: [
-      CardOfRows(
-        count: list.items.length,
-        rowBuilder: (context, index) =>
-            Arrival(key: ValueKey(list.items[index].id), index: index, child: _TopUpRow(list.items[index])),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: AppPage.side),
+        sliver: SliverList.builder(
+          itemCount: list.items.length,
+          itemBuilder: (context, index) => CardRow(
+            key: ValueKey(list.items[index].id),
+            first: index == 0,
+            last: index == list.items.length - 1,
+            child: Arrival(index: index, child: _TopUpRow(list.items[index])),
+          ),
+        ),
       ),
       SliverToBoxAdapter(child: ListEnd(list, onMore: onMore)),
     ],
@@ -202,7 +206,7 @@ class _TopUpRow extends ConsumerWidget {
           MethodType.card || MethodType.unknown => LucideIcons.creditCard,
         }, size: 38),
         title: topUp.number,
-        note: '${dayName(topUp.createdAt, now: ref.read(clockProvider)())}, ${method.name}',
+        note: '${dayWord(topUp.createdAt, now: ref.read(clockProvider)())}, ${method.name}',
         amount: moneyText(ref, topUp.amount),
         under: badge == null ? null : Padding(padding: const EdgeInsets.only(top: 4), child: badge),
       ),

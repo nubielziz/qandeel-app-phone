@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
+import 'package:imei_hub/app/ui/common/ticket_words.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -14,7 +15,6 @@ import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
-import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
@@ -49,7 +49,7 @@ mixin TicketFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
 
   /// What is wrong with the box of this field.
   String? problemOf(String field) => switch (_fieldsOf(sending.failure).where((wrong) => wrong.field == field)) {
-    final wrong when wrong.isNotEmpty && !_changed.contains(field) => fieldText(wrong.first),
+    final wrong when wrong.isNotEmpty && !_changed.contains(field) => ticketFieldText(wrong.first),
     _ => null,
   };
 
@@ -120,7 +120,10 @@ mixin TicketFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
     final chosen = await showChoiceSheet(
       context,
       title: 'Topic',
-      choices: [for (final topic in TopicLook.offered) (value: topic, label: topic.title)],
+      choices: [
+        for (final topic in TicketCategory.values)
+          if (ticketTopicText(topic) case final words?) (value: topic, label: words),
+      ],
       chosen: topic,
     );
     if (chosen == null || !mounted) return;
@@ -134,7 +137,7 @@ mixin TicketFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
       'category',
       ChoiceField(
         label: 'Topic',
-        value: topic.title,
+        value: ticketTopicText(topic),
         leading: AppIcon(topic.icon, size: 19, color: context.colors.accentInk),
         error: problemOf('category'),
         attempt: attempt,

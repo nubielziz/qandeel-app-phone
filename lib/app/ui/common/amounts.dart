@@ -9,11 +9,13 @@ import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 
-/// An amount with as many decimals as the shop gives its currency.
-String moneyText(WidgetRef ref, Money amount) {
+/// An amount with as many decimals as the shop gives its currency, and a minus as wide as a digit. With [signed] a plus stands
+/// before one that came in.
+String moneyText(WidgetRef ref, Money amount, {bool signed = false}) {
   final currencies = ref.watch(shopConfigProvider).value?.currencies ?? const [];
   final known = currencies.where((currency) => currency.code == amount.currency).firstOrNull;
-  return formatMoney(amount, decimals: known?.decimals);
+  final text = formatMoney(amount, decimals: known?.decimals).replaceFirst('-', '\u2212');
+  return signed && amount.isPositive ? '+$text' : text;
 }
 
 /// Whether a hidden balance is shown for the moment. The next time the app comes back, or another account does, it is hidden again.
@@ -32,6 +34,10 @@ final class BalanceShown extends Notifier<bool> {
 
 final balanceShownProvider = NotifierProvider<BalanceShown, bool>(BalanceShown.new);
 
+/// Whether "Hide my balance" covers every amount that tells the balance; also until the setting is read.
+bool hidesBalance(WidgetRef ref) =>
+    (ref.watch(phoneSettingsProvider)?.hideBalance ?? true) && !ref.watch(balanceShownProvider);
+
 /// The balance of the account. Its digits roll when it changes. With "Hide my balance" it shows dots until it is tapped.
 class BalanceText extends ConsumerWidget {
   const BalanceText(this.amount, {required this.style, super.key});
@@ -48,7 +54,7 @@ class BalanceText extends ConsumerWidget {
     final settings = ref.watch(phoneSettingsProvider);
     // Until the settings are read nobody knows whether it may be seen.
     if (settings != null && !settings.hideBalance) return text;
-    final shown = settings != null && ref.watch(balanceShownProvider);
+    final shown = !hidesBalance(ref);
     return Pressable(
       onTap: settings == null ? null : ref.read(balanceShownProvider.notifier).toggle,
       label: shown ? '$money. Hide it' : 'Balance hidden. Show it',

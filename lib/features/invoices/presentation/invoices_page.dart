@@ -13,6 +13,7 @@ import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/features/invoices/application/invoices_controllers.dart';
@@ -62,12 +63,14 @@ class _StatusChoice extends ConsumerWidget {
       onChanged: (status) => ref.read(invoiceFilterProvider.notifier).choose(InvoiceFilter(status: status)),
       choices: [
         const Choice(null, 'All'),
-        Choice(InvoiceStatus.open, 'Unpaid', count: counts?.open),
-        Choice(InvoiceStatus.paid, 'Paid', count: counts?.paid),
-        Choice(InvoiceStatus.voided, 'Void', count: counts?.voided),
+        Choice(InvoiceStatus.open, 'Unpaid', count: _countOf(counts?.open)),
+        Choice(InvoiceStatus.paid, 'Paid', count: _countOf(counts?.paid)),
+        Choice(InvoiceStatus.voided, 'Void', count: _countOf(counts?.voided)),
       ],
     );
   }
+
+  static String? _countOf(int? invoices) => invoices == null || invoices == 0 ? null : formatNumber(invoices);
 }
 
 class _Invoices extends ConsumerWidget {
@@ -86,8 +89,7 @@ class _Invoices extends ConsumerWidget {
     return PullToRefresh(
       onRefresh: () => refreshOrTell(context, () => _readAgain(ref)),
       child: LoadsMore(
-        // After a failure the button at the end asks again, and not every move of the list.
-        onMore: invoices.value?.loadMoreFailure == null ? more : () {},
+        onMore: more,
         child: Loaded(
           invoices,
           waiting: const SingleChildScrollView(

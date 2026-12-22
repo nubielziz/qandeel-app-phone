@@ -74,11 +74,6 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
     if (order != null) leave(() => Go.of(context).placed(order, from: _payButton.take()));
   }
 
-  /// Starts the same purchase again. Without its service the way back is the catalog.
-  void _restart(CheckoutStart? start) => start == null
-      ? Go.of(context).to(const AppDestination.services(), replace: true)
-      : replaceWith(context, CheckoutFormPage(slug: start.slug, quantity: start.quantity));
-
   void _show({required bool status}) => setState(() => _status = status);
 
   @override
@@ -101,7 +96,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
         key: const ValueKey('status'),
         art: widget.art,
         onChooseAgain: () => _show(status: false),
-        onRestart: _restart,
+        onRestart: (start) => restartPurchase(context, start),
       );
     } else if (_message(state) case final message?) {
       page = CheckoutMessagePage(key: const ValueKey('message'), title: 'Review and pay', message: message);
@@ -112,7 +107,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
         state: open,
         art: widget.art,
         payButton: _payButton,
-        onRestart: _restart,
+        onRestart: (start) => restartPurchase(context, start),
         onSeeStatus: _started ? () => _show(status: true) : null,
       );
     }
@@ -145,9 +140,14 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
         AppButton(
           restart == null ? 'Browse services' : 'Start again',
           kind: ButtonKind.stage,
-          onTap: () => _restart(restart),
+          onTap: () => restartPurchase(context, restart),
         ),
       ],
     ),
   };
 }
+
+/// Starts the same purchase again in place of the page of [context]. Without its service the way back is the catalog.
+void restartPurchase(BuildContext context, CheckoutStart? start) => start == null
+    ? Go.of(context).to(const AppDestination.services(), replace: true)
+    : replaceWith(context, CheckoutFormPage(slug: start.slug, quantity: start.quantity));

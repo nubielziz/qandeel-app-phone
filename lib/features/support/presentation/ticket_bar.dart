@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/ticket_words.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
-import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
@@ -15,7 +15,9 @@ import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/features/support/application/conversation_controller.dart';
 import 'package:imei_hub/features/support/domain/ticket_access.dart';
 import 'package:imei_hub/features/support/domain/ticket_chat.dart';
-import 'package:imei_hub/features/support/presentation/ticket_words.dart';
+
+/// The live link is lost, and is being made again.
+const _reconnecting = 'Reconnecting…';
 
 TicketChat? _chatOf(ConversationState state) => switch (state) {
   ConversationReady(:final chat) => chat,
@@ -54,14 +56,12 @@ class TicketBar extends ConsumerWidget {
     );
     final who = Semantics(
       liveRegion: lost,
-      child: Text(lost ? linkWords(LinkStatus.lost)! : supportName, style: small),
+      child: Text(lost ? _reconnecting : supportName, style: small),
     );
-    final badge = switch (status == null ? null : statusWords(status)) {
-      (final words, final tone) => StateBadge(words, tone: tone),
-      null => null,
-    };
-    // Beside a large text the badge would leave no room for the number, and a third line none for the messages.
-    final below = context.largeText && !lost;
+    final badge = status == null ? null : ticketBadge(status);
+    // Beside a large text the badge would leave no room for the number. Under it the badge takes the place of who answers, but not
+    // that of a lost link.
+    final below = context.largeText;
     final words = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48, minWidth: double.infinity),
       child: Column(
@@ -70,10 +70,13 @@ class TicketBar extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           title,
-          Row(
+          Wrap(
             spacing: 5,
+            runSpacing: 3,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Flexible(child: below && badge != null ? badge : who),
+              if (below) ?badge,
+              if (!below || badge == null || lost) who,
               if (number != null) AppIcon(LucideIcons.info, size: 13, color: small.color, label: 'Details'),
             ],
           ),
@@ -120,7 +123,8 @@ class TicketBar extends ConsumerWidget {
       showSheet<void>(context, label: 'Ticket information', builder: (_) => _TicketInfo(access));
 }
 
-/// What is known about a ticket beside its messages. It follows the ticket while it is open.
+/// What is known about a ticket beside its messages. It follows the ticket while it is open, and closes when the ticket is put
+/// away because somebody signed in or out.
 class _TicketInfo extends ConsumerWidget {
   const _TicketInfo(this.access);
 
@@ -129,13 +133,17 @@ class _TicketInfo extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = ref.watch(conversationProvider(access).select(_chatOf));
-    // Somebody signed in or out: nothing of the ticket is kept.
-    if (chat == null) return const SizedBox(height: 120, width: double.infinity);
+    if (chat == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && (ModalRoute.isCurrentOf(context) ?? false)) Navigator.pop(context);
+      });
+      return const SizedBox(width: double.infinity);
+    }
     final TicketChat(:ticket, :conversation, :order, :link) = chat;
     final rows = [
       ('Ticket', ticket.number),
-      ('Status', statusWords(conversation.status)?.$1),
-      ('Topic', topicWords(ticket.category)),
+      ('Status', ticketStatusWords(conversation.status)?.$1),
+      ('Topic', ticketTopicText(ticket.category)),
       ('Related order', order?.reference),
       ('Created', formatDateTime(ticket.createdAt)),
       ('Last update', formatDateTime(conversation.updatedAt)),
@@ -146,7 +154,14 @@ class _TicketInfo extends ConsumerWidget {
           null => null,
         },
       ),
-      ('Live updates', linkWords(link)),
+      (
+        'Live updates',
+        switch (link) {
+          LinkStatus.idle => null,
+          LinkStatus.live => 'Connected',
+          LinkStatus.lost => _reconnecting,
+        },
+      ),
     ];
     return SheetMessage(
       title: ticket.subject,

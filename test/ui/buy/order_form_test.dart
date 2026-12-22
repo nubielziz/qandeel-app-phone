@@ -6,10 +6,12 @@ import 'package:imei_hub/app/ui/device/owner_check.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/checkout/presentation/order_form_page.dart';
+import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:material_ui/material_ui.dart';
@@ -152,6 +154,28 @@ void main() {
       await screen.tap(find.text(_continue));
       expect(find.text('Review and pay'), findsOneWidget);
       expect(find.text(imei), findsOneWidget);
+    });
+
+    testScreen('change the quantity by one within its rule', (screen) async {
+      await merchantWith(screen, service: serviceAnswer(changes: {'minQty': 1, 'maxQty': 3}));
+      await screen.show(const OrderFormPage(serviceId: serviceId, imei: imei, quantity: 2));
+      await screen.tap(find.bySemanticsLabel('One more'));
+      expect(screen.tester.widget<TextField>(_field('Quantity')).controller!.text, '3');
+      expect(find.text(r'$1.41'), findsWidgets);
+      final more = find.byWidgetPredicate((widget) => widget is AppIconButton && widget.label == 'One more');
+      expect(screen.tester.widget<AppIconButton>(more).onTap, isNull);
+    });
+
+    testScreen('give a large text the whole width for the name of the service', text: 2, size: smallPhone, (
+      screen,
+    ) async {
+      await merchantWith(screen);
+      await screen.show(_filled);
+      final head = find.byType(ServiceHead).first;
+      final picture = screen.tester.getRect(find.descendant(of: head, matching: find.byType(Plate)));
+      final name = screen.tester.getRect(find.descendant(of: head, matching: find.text(serviceName)));
+      expect(name.top, greaterThan(picture.bottom));
+      expect(name.left, picture.left);
     });
 
     testScreen('offer the packs of a service that sells only these', (screen) async {
@@ -306,7 +330,7 @@ void main() {
     testScreen('warns about a low balance without closing the way', (screen) async {
       await _showReview(screen, available: '0.1000');
       expect(find.text('Your available balance is lower than this total.'), findsOneWidget);
-      expect(find.text(r'-$0.37'), findsOneWidget);
+      expect(find.text(r'−$0.37'), findsOneWidget);
       await screen.tap(find.text('Add funds'));
       expect(screen.routes.visited, [const AppDestination.addFunds()]);
       screen.api.on('POST', ordersRoute, placedAnswer);
@@ -336,7 +360,7 @@ void main() {
       await screen.pass();
       expect(find.text(r'$3,193.85'), findsNothing);
       expect(find.text(r'$3,193.38'), findsNothing);
-      expect(find.text(r'-$0.47'), findsOneWidget);
+      expect(find.text(r'−$0.47'), findsOneWidget);
     });
   });
 

@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
+import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -94,8 +95,17 @@ class _MerchantOrder extends ConsumerWidget {
           name,
           event.createdAt,
           amount: event.type == OrderEventType.hold ? moneyText(ref, _order.totalPrice) : null,
+          note: _explained.contains(event.type) && event.message.trim().isNotEmpty ? event.message.trim() : null,
         ),
   ];
+
+  /// The events whose name does not say enough: with them stands what the shop wrote.
+  static const _explained = {
+    OrderEventType.release,
+    OrderEventType.refund,
+    OrderEventType.reopened,
+    OrderEventType.verification,
+  };
 
   static const _eventNames = {
     OrderEventType.created: 'Order received',
@@ -112,18 +122,18 @@ class _MerchantOrder extends ConsumerWidget {
   /// What was ordered. [withoutImei] where the IMEI stands in boxes of its own.
   List<Widget> _inputs({bool withoutImei = false}) => [
     if (_order.imei case final input? when !withoutImei && detail.answers.every((answer) => answer.value != input))
-      OrderValue(_inputName, input),
+      ValueRow(_inputName, input),
     for (final OrderAnswer(:label, :value) in detail.answers)
-      if (!withoutImei || value != _order.imei) OrderValue(label, value),
-    if (_order.quantity > 1) OrderValue('Quantity', formatNumber(_order.quantity)),
+      if (!withoutImei || value != _order.imei) ValueRow(label, value),
+    if (_order.quantity > 1) ValueRow('Quantity', formatNumber(_order.quantity)),
   ];
 
   List<Widget> _price(WidgetRef ref) => [
-    if (_order.quantity > 1) OrderValue('Unit price', moneyText(ref, _order.unitPrice)),
-    OrderValue('Total', moneyText(ref, _order.totalPrice)),
+    if (_order.quantity > 1) ValueRow('Unit price', moneyText(ref, _order.unitPrice)),
+    ValueRow('Total', moneyText(ref, _order.totalPrice)),
   ];
 
-  List<Widget> get _source => [if (_sourceNames[_order.source] case final source?) OrderValue('Placed from', source)];
+  List<Widget> get _source => [if (_sourceNames[_order.source] case final source?) ValueRow('Placed from', source)];
 
   static const _sourceNames = {
     OrderSource.dhru: 'Dhru API',
@@ -268,8 +278,10 @@ class _MerchantOrder extends ConsumerWidget {
     },
   );
 
-  Widget _returned(WidgetRef ref) =>
-      ReturnedCard(title: '+${moneyText(ref, _order.totalPrice)}', text: 'Back in your wallet. You paid nothing.');
+  Widget _returned(WidgetRef ref) => ReturnedCard(
+    title: moneyText(ref, _order.totalPrice, signed: true),
+    text: 'Back in your wallet. You paid nothing.',
+  );
 
   Widget? get _inputFile => switch (_order.inputFileId) {
     final id? => OrderFileButton(id, 'Download the input file'),

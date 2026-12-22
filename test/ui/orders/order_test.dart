@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
+import 'package:imei_hub/app/ui/parts/rows.dart';
+import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -124,7 +126,8 @@ void main() {
       expect(find.text(r'+$20.55'), findsNothing);
       expect(find.text('Choose another service'), findsNothing);
       // The steps check nothing off that did not happen.
-      expect(find.descendant(of: find.byType(OrderSteps), matching: find.text('Rejected')), findsNothing);
+      final ended = find.descendant(of: find.byType(OrderSteps), matching: find.text('Rejected'));
+      expect(screen.tester.getSemantics(ended), isSemantics(value: StepPhase.refused.spoken));
       await screen.pass(3000);
       expect(find.text(r'+$20.55'), findsOneWidget);
       expect(find.text('This device is not supported by the service.'), findsOneWidget);
@@ -181,8 +184,31 @@ void main() {
       expect(find.text(r'+$9.80'), findsOneWidget);
       expect(find.text('iPhone 13 128GB'), findsOneWidget);
       expect(find.text('Refunded after verification'), findsOneWidget);
-      expect(find.widgetWithText(OrderValue, 'Refunded'), findsOneWidget);
+      expect(find.widgetWithText(ValueRow, 'Refunded'), findsOneWidget);
     });
+
+    for (final (state, order) in [('runs', runningOrder), ('is over', finishedOrder)]) {
+      testScreen('tells events of one name apart by what the shop wrote, while it $state', (screen) async {
+        await open(
+          screen,
+          order({
+            'events': [
+              {'id': 1, 'type': 'created', 'message': 'Order received via Portal', 'createdAt': ago(9)},
+              {'id': 2, 'type': 'verification', 'message': 'Verification requested', 'createdAt': ago(4)},
+              {'id': 3, 'type': 'reopened', 'message': ' ', 'createdAt': ago(3)},
+              {'id': 4, 'type': 'verification', 'message': ' The result is right. ', 'createdAt': ago(2)},
+            ],
+          }),
+        );
+        expect(find.text('Verification'), findsNWidgets(2));
+        expect(find.text('Verification requested'), findsOneWidget);
+        expect(find.text('The result is right.'), findsOneWidget);
+        expect(find.text('Reopened'), findsOneWidget);
+        expect(find.text(' '), findsNothing);
+        // Its name says enough.
+        expect(find.text('Order received via Portal'), findsNothing);
+      });
+    }
 
     testScreen('shows what the supplier wrote while it still runs', (screen) async {
       await open(
@@ -197,7 +223,7 @@ void main() {
 
     testScreen('calls an input an IMEI only when it is one', (screen) async {
       await open(screen, finishedOrder({'imei': 'amir92', 'answers': <Object?>[]}));
-      expect(find.descendant(of: find.widgetWithText(OrderValue, 'Input'), matching: find.text('amir92')), findsOne);
+      expect(find.descendant(of: find.widgetWithText(ValueRow, 'Input'), matching: find.text('amir92')), findsOne);
       await screen.tap(find.bySemanticsLabel('Share'));
       expect(screen.phone.shared.single, contains('\nInput: amir92\n'));
       await screen.tap(find.text('Order again'));

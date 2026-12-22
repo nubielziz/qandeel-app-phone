@@ -5,7 +5,6 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
-import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
@@ -17,16 +16,18 @@ import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Something that happened to an order, in the words of its page. [amount] is told in place of the time.
+/// Something that happened to an order, in the words of its page. [amount] is told in place of the time, and [note] is what the shop
+/// wrote about it.
 @immutable
 final class OrderMoment {
-  const OrderMoment(this.title, this.at, {this.amount});
+  const OrderMoment(this.title, this.at, {this.amount, this.note});
 
   static const rejected = 'Rejected';
 
   final String title;
   final DateTime at;
   final String? amount;
+  final String? note;
 }
 
 /// The day an order was over and how long a completed one took: "Nov 9, 2026, in 4 min".
@@ -69,32 +70,26 @@ class _OrderStepsState extends ConsumerState<OrderSteps> {
   Widget build(BuildContext context) {
     final OrderSteps(:moments, :status) = widget;
     final now = ref.watch(clockProvider)();
-    // Beside large words there is no room for a time.
-    final large = context.largeText;
-    OrderStep past(OrderMoment moment) {
-      final end = moment.amount ?? formatRelativeTime(moment.at, now: now);
-      return large
-          ? OrderStep('${moment.title}, $end', state: StepPhase.done)
-          : OrderStep(moment.title, end: end, state: StepPhase.done);
-    }
-
-    OrderStep ahead(String title, StepPhase phase) =>
-        OrderStep(title, state: phase, end: large ? null : (phase == StepPhase.now ? 'Now' : 'Next'));
-
     return Surface(
       padding: const EdgeInsets.all(16),
       child: StepList([
-        // The check of a step that is done would not suit a refusal, which has its own words after the ring.
-        ...moments
-            .takeWhile((moment) => status != OrderStatus.rejected || moment.title != OrderMoment.rejected)
-            .map(past),
+        for (final OrderMoment(:title, :at, :amount, :note) in moments)
+          OrderStep(
+            title,
+            state: title == OrderMoment.rejected ? StepPhase.refused : StepPhase.done,
+            end: amount ?? formatRelativeTime(at, now: now),
+            note: note,
+          ),
         ...switch (status) {
-          OrderStatus.pending => [
-            ahead('Pending', StepPhase.now),
-            ahead('Processing', StepPhase.next),
-            const OrderStep('Completed', state: StepPhase.next),
+          OrderStatus.pending => const [
+            OrderStep('Pending', state: StepPhase.now, end: 'Now'),
+            OrderStep('Processing', state: StepPhase.next, end: 'Next'),
+            OrderStep('Completed', state: StepPhase.next),
           ],
-          OrderStatus.processing => [ahead('Processing', StepPhase.now), ahead('Completed', StepPhase.next)],
+          OrderStatus.processing => const [
+            OrderStep('Processing', state: StepPhase.now, end: 'Now'),
+            OrderStep('Completed', state: StepPhase.next, end: 'Next'),
+          ],
           OrderStatus.completed || OrderStatus.rejected || OrderStatus.unknown => const [],
         },
       ]),
@@ -146,54 +141,33 @@ class OrderCard extends StatelessWidget {
   }
 }
 
-/// A name and its value. Large words stand under each other where they do not fit beside each other, so none is broken.
-class OrderValue extends StatelessWidget {
-  const OrderValue(this.name, this.value, {super.key, this.tone, this.icon});
-
-  final String name;
-  final String value;
-  final Tone? tone;
-  final LucideIcon? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!context.largeText) return ValueRow(name, value, tone: tone, icon: icon);
-    final colors = context.colors;
-    final ink = tone?.of(colors).$2 ?? colors.ink;
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 16,
-          children: [
-            Text(name, style: AppType.body.copyWith(color: colors.inkSoft)),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon case final icon?) ...[
-                  AppIcon(icon, size: 16, stroke: 2.2, color: ink),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(value, style: AppType.bodyStrong.tabular.copyWith(color: ink)),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 final _spaceInTime = RegExp(' (?=[AP]M|UTC)');
 
 /// The rows of the moments of an order, with their exact times. On a narrow phone the time stands whole under its day.
-List<Widget> momentRows(Iterable<OrderMoment> moments) => [
-  for (final moment in moments) OrderValue(moment.title, formatDateTime(moment.at).replaceAll(_spaceInTime, '\u00a0')),
-];
+List<Widget> momentRows(Iterable<OrderMoment> moments) => [for (final moment in moments) _MomentRow(moment)];
+
+class _MomentRow extends StatelessWidget {
+  const _MomentRow(this.moment);
+
+  final OrderMoment moment;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = ValueRow(moment.title, formatDateTime(moment.at).replaceAll(_spaceInTime, '\u00a0'));
+    final note = moment.note;
+    if (note == null) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(note, style: AppType.small.copyWith(color: context.colors.inkFaint)),
+        ),
+      ],
+    );
+  }
+}
 
 /// The money of an order came back.
 class ReturnedCard extends StatelessWidget {

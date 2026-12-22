@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/parts/cards.dart';
+import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/presentation/home_head.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
@@ -138,6 +139,26 @@ void main() {
       expect(screen.api.requests.where((request) => request.path == '/store/v1/me/orders'), isEmpty);
     });
 
+    testScreen('an order with a status of a newer API runs for a merchant too, also beside the ring', (screen) async {
+      final semantics = screen.tester.ensureSemantics();
+      answerShop(screen.api);
+      await signInMerchant(
+        screen,
+        orders: [
+          merchantOrder(2483, 'Blacklist check', status: 'on_hold'),
+          merchantOrder(2481, 'iCloud Clean / Lost Check'),
+          merchantOrder(2479, 'Vodafone UK iPhone Unlock', status: 'rejected'),
+        ],
+      );
+      await screen.show(homeInShell());
+      expect(find.byType(RunningOrderCard), findsNWidgets(2));
+      expect(find.text('In progress'), findsOneWidget);
+
+      await scrollBy(screen, 700);
+      expect(find.bySemanticsLabel('2 live orders'), findsOneWidget);
+      semantics.dispose();
+    });
+
     testScreen('shrinks into a bar and opens again', (screen) async {
       final semantics = screen.tester.ensureSemantics();
       answerShop(screen.api);
@@ -165,7 +186,8 @@ void main() {
     });
 
     testScreen('its ground keeps to its size on a page shorter than the screen', (screen) async {
-      double groundOf() => screen.tester.getSize(find.byType(HomeBackdrop)).height;
+      double groundOf() =>
+          screen.tester.getSize(find.descendant(of: find.byType(HomeHead), matching: find.byType(Stage)).first).height;
       double headOf() => screen.tester.getSize(find.byType(HomeHead)).height - HomeStage.overhang;
       answerNothing(screen.api);
       await screen.show(homeInShell());
@@ -267,6 +289,11 @@ void main() {
       expect(screen.routes.visited, const [AppDestination.order(orderToken)]);
       expect(find.textContaining(orderToken), findsNothing);
       expect(privateRequests(screen).where((path) => path.startsWith('/client')), isEmpty);
+
+      final semantics = screen.tester.ensureSemantics();
+      await scrollBy(screen, 700);
+      expect(find.bySemanticsLabel('2 live orders'), findsOneWidget);
+      semantics.dispose();
     });
 
     testScreen('nothing of an account stays after a sign-out', (screen) async {

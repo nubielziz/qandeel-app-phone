@@ -56,7 +56,7 @@ class OrdersScroll extends StatelessWidget {
           // It keeps its text and its focus while the list under it is read again.
           SliverToBoxAdapter(
             key: const ValueKey('tools'),
-            child: Padding(padding: const EdgeInsets.fromLTRB(AppPage.side, 1, AppPage.side, 0), child: tools),
+            child: Padding(padding: const EdgeInsets.fromLTRB(AppPage.side, 4, AppPage.side, 0), child: tools),
           ),
         ...slivers,
         SliverToBoxAdapter(child: SizedBox(height: AppNavigationBar.roomOf(context))),
@@ -114,8 +114,7 @@ class PagedOrders extends StatelessWidget {
       action: bare ? null : action,
       tools: bare ? null : tools,
       onRefresh: onRefresh,
-      // After a failure the button at the end asks again, and not every move of the list.
-      onMore: orders?.loadMoreFailure == null ? onMore : null,
+      onMore: onMore,
       slivers: [
         if (orders == null || empty)
           OrdersInstead(list, top: bare ? 6 : 20, onRetry: onRetry, child: noMatch ?? const NoOrders())

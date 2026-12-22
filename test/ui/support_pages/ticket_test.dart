@@ -7,6 +7,7 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/links/ticket_links.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/support/presentation/ticket_bubble.dart';
 import 'package:imei_hub/features/support/presentation/ticket_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -40,12 +41,6 @@ void main() {
     screenPictures(
       'ticket_files',
       prepare: (screen) async {
-        final photo = await pictureBytes();
-        screen.api.on(
-          'GET',
-          '/store/v1/tickets/{token}/files/{fileId}',
-          (_) => fileReply(photo, 'phone.jpg', 'image/jpeg'),
-        );
         server = serveTicket(
           screen,
           ticket(
@@ -193,6 +188,23 @@ void main() {
       expect(find.text('IMEI-HUB Support'), findsOneWidget);
     });
 
+    testScreen(
+      'in the largest text a lost link hides neither the status nor the reply box over the keyboard',
+      (screen) async {
+        final server = await openGuest(screen, ticket(status: 'pending'));
+        await screen.tester.runAsync(server.streams.last.close);
+        screen.tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await screen.pass();
+        expect(find.text('Reconnecting…').hitTestable(), findsOneWidget);
+        expect(find.text('Awaiting reply').hitTestable(), findsOneWidget);
+        await screen.type(find.byType(TextField), 'Any news?');
+        expect(screen.tester.getRect(find.byType(TextField)).bottom, lessThan(smallPhone.height - 260));
+        expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      },
+      size: smallPhone,
+      text: 2,
+    );
+
     testScreen('a message in Arabic stands from the right', (screen) async {
       const words = 'مرحبا، الطلب مرفوض';
       await openGuest(screen, ticket(messages: [message(1, '07:31', words)]));
@@ -252,6 +264,18 @@ void main() {
       await screen.pass();
       expect(find.text('Message number 40').hitTestable(), findsOneWidget);
       expect(screen.tester.getBottomLeft(find.byType(TextField)).dy, lessThan(designPhone.height - 300));
+    });
+
+    testScreen('the keyboard moves the messages without building them again', (screen) async {
+      await openGuest(screen, ticket(messages: manyMessages));
+      List<Widget> bubbles() => screen.tester.widgetList(find.byType(TicketBubble, skipOffstage: false)).toList();
+      final before = bubbles();
+      expect(before, hasLength(40));
+      for (var height = 30.0; height <= 300; height += 30) {
+        screen.tester.view.viewInsets = FakeViewPadding(bottom: height);
+        await screen.tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(bubbles(), [for (final bubble in before) same(bubble)]);
     });
   });
 
@@ -382,7 +406,6 @@ void main() {
   group('a file of a message', () {
     const route = '/store/v1/tickets/{token}/files/{fileId}';
     final receipt = attachment(5, 'receipt.pdf', 'application/pdf', 2048);
-    final photo = attachment(6, 'phone.jpg', 'image/jpeg', 67001);
 
     Future<void> open(LiveScreen screen, Map<String, Object?> file) => openGuest(
       screen,
@@ -415,45 +438,20 @@ void main() {
       expect(screen.phone.saved, hasLength(1));
     });
 
-    testScreen('that is a picture shows by itself, opens whole and can be saved', (screen) async {
-      final bytes = await pictureBytes();
+    testScreen('that is a picture is not shown in the app, only saved like the others', (screen) async {
+      final bytes = Uint8List(67001);
       screen.api.on('GET', route, (_) => fileReply(bytes, 'phone.jpg', 'image/jpeg'));
-      await open(screen, photo);
-      await screen.tap(find.bySemanticsLabel('Picture phone.jpg'));
-      await screen.settle();
-      expect(find.byType(InteractiveViewer), findsOneWidget);
-      await screen.tap(find.bySemanticsLabel('Save the picture'));
-      expect(screen.phone.saved.single.name, 'phone.jpg');
-      expect(screen.api.sent('GET', route), hasLength(1));
-    });
-
-    testScreen('that is a picture far above is only fetched when the person comes near it', (screen) async {
-      final bytes = await pictureBytes();
-      screen.api.on('GET', route, (_) => fileReply(bytes, 'phone.jpg', 'image/jpeg'));
-      await openGuest(
-        screen,
-        ticket(
-          messages: [
-            message(1, '07:31', 'Look at this.', files: [photo]),
-            ...manyMessages.skip(1),
-          ],
-        ),
-      );
+      await open(screen, attachment(6, 'phone.jpg', 'image/jpeg', bytes.length));
       expect(screen.api.sent('GET', route), isEmpty);
-      await screen.tester.drag(_list, const Offset(0, 5000));
-      await screen.settle();
-      expect(screen.api.sent('GET', route), hasLength(1));
-      expect(find.bySemanticsLabel('Picture phone.jpg').hitTestable(), findsOneWidget);
+      await screen.tap(find.bySemanticsLabel(RegExp('^Save phone.jpg, ')));
+      expect(screen.phone.saved.single.name, 'phone.jpg');
     });
 
-    testScreen('that is a picture which cannot be had becomes a row to try again from', (screen) async {
-      final bytes = await pictureBytes();
-      screen.api.on('GET', route, (_) => FakeReply.unreachable());
-      await open(screen, photo);
-      screen.api.on('GET', route, (_) => fileReply(bytes, 'phone.jpg', 'image/jpeg'));
-      await screen.tap(find.text('phone.jpg'));
-      expect(screen.phone.saved, hasLength(1));
-      expect(find.bySemanticsLabel('Picture phone.jpg'), findsOneWidget);
+    testScreen('that the shop no longer has says so', (screen) async {
+      screen.api.problem('GET', route, 404, 'NOT_FOUND');
+      await open(screen, receipt);
+      await screen.tap(find.text('receipt.pdf'));
+      expect(find.text('This file is no longer available.'), findsOneWidget);
     });
   });
 
@@ -540,6 +538,19 @@ void main() {
       expect(find.text('Great, I will wait for your reply.'), findsNothing);
       expect(find.textContaining('2478'), findsNothing);
       expect(find.textContaining('T-318'), findsNothing);
+    });
+
+    testScreen('what the ticket is about closes with it when the session ends', (screen) async {
+      await openMerchant(screen, ticket(orderId: 2478));
+      await screen.tap(find.text('Ticket T-318'));
+      expect(find.text('Order rejected, the phone is supported'), findsOneWidget);
+      screen.api.reply('POST', '/client/auth/logout', null);
+      await screen.tester.runAsync(screen.container.read(sessionControllerProvider.notifier).signOut);
+      await screen.pass(1500);
+      expect(find.text('Order rejected, the phone is supported'), findsNothing);
+      // Nothing lies over the page any more.
+      await screen.tap(find.text('Sign in'));
+      expect(screen.routes.visited, [const AppDestination.signIn()]);
     });
 
     testScreen("a merchant's ticket is not open to a customer", (screen) async {

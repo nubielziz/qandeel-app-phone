@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -62,9 +64,12 @@ class SwitchPicture extends StatelessWidget {
 
 /// The box of a checkbox; the row around it takes the tap.
 class CheckPicture extends StatelessWidget {
-  const CheckPicture({required this.on, super.key});
+  const CheckPicture({required this.on, super.key, this.missed = false});
 
   final bool on;
+
+  /// Whether the person went on without ticking it.
+  final bool missed;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +85,10 @@ class CheckPicture extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.primary.withValues(alpha: t),
             borderRadius: BorderRadius.circular(5),
-            border: Border.all(color: Color.lerp(colors.control, colors.primary, t)!, width: 2),
+            border: Border.all(
+              color: Color.lerp(missed ? colors.danger : colors.control, colors.primary, t)!,
+              width: 2,
+            ),
           ),
           child: OverflowBox(
             maxWidth: 15,
@@ -188,6 +196,13 @@ class SwitchRow extends StatelessWidget {
   /// Null while the choice cannot be changed.
   final ValueChanged<bool>? onChanged;
 
+  static const _least = 68.0;
+  static const _padding = EdgeInsets.fromLTRB(14, 9, 16, 9);
+
+  /// The height of a row with one line of title and one of note, for the grey shape that keeps its place.
+  static double heightWithNote(BuildContext context) =>
+      math.max(_least, _padding.vertical + context.lineOf(AppType.bodyStrong) + context.lineOf(AppType.small));
+
   @override
   Widget build(BuildContext context) {
     final change = onChanged;
@@ -198,11 +213,11 @@ class SwitchRow extends StatelessWidget {
       row: true,
       radius: BorderRadius.circular(12),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 68),
+        constraints: const BoxConstraints(minHeight: _least),
         child: _Dimmed(
           when: change == null,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 9, 16, 9),
+            padding: _padding,
             child: Row(
               children: [
                 if (icon case final icon?) ...[IconTile(icon), const SizedBox(width: 12)],
@@ -220,7 +235,7 @@ class SwitchRow extends StatelessWidget {
   }
 }
 
-/// A checkbox with its sentence, and under it what is wrong when the person went on without it.
+/// A checkbox with its sentence. When the person went on without it, both turn red and what is wrong stands under them.
 class CheckRow extends StatelessWidget {
   const CheckRow({
     required this.sentence,
@@ -274,10 +289,15 @@ class CheckRow extends StatelessWidget {
                     children: [
                       Padding(
                         padding: const EdgeInsets.all(1),
-                        child: CheckPicture(on: on),
+                        child: CheckPicture(on: on, missed: error != null),
                       ),
                       const SizedBox(width: _beforeText - 24),
-                      Expanded(child: Text.rich(sentence, style: AppType.body)),
+                      Expanded(
+                        child: Text.rich(
+                          sentence,
+                          style: error == null ? AppType.body : AppType.body.copyWith(color: context.colors.danger),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -368,8 +388,8 @@ final class Choice<T> {
   final String label;
   final LucideIcon? icon;
 
-  /// A small number behind the word, for example of unread notifications.
-  final int? count;
+  /// A small number behind the word, such as "3" or "99+". Null for none.
+  final String? count;
 }
 
 /// Two to four buttons in one row, of which one is chosen. The chosen pill slides from one to the other on a spring.
@@ -448,9 +468,9 @@ class ConnectedButtons<T> extends StatelessWidget {
               const SizedBox(width: 6),
             ],
             Text(choice.label, style: AppType.segment.copyWith(color: ink)),
-            if (choice.count case final count? when count > 0) ...[
+            if (choice.count case final count?) ...[
               const SizedBox(width: 6),
-              Text('$count', style: AppType.captionStrong.copyWith(color: ink)),
+              Text(count, style: AppType.captionStrong.copyWith(color: ink)),
             ],
           ],
         ),

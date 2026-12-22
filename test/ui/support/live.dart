@@ -73,6 +73,7 @@ final class FakePhone implements Phone {
   bool fails = false;
   int mailAppOpened = 0;
   int settingsOpened = 0;
+  bool hiddenInRecents = false;
   final List<String> shared = [];
   final List<String> secrets = [];
   final List<DownloadedFile> saved = [];
@@ -103,6 +104,9 @@ final class FakePhone implements Phone {
     opened.add(file);
     return opensFiles;
   }
+
+  @override
+  Future<void> hideInRecents(bool hide) async => hiddenInRecents = hide;
 
   @override
   Future<void> openSettings() async => settingsOpened++;

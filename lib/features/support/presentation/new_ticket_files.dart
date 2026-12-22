@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -35,7 +36,7 @@ class NewTicketFiles extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Files (optional)', style: AppType.smallStrong),
+        const FieldLabel('Files', optional: true),
         const SizedBox(height: 7),
         if (files.chips.isNotEmpty) ...[
           RowGroup(

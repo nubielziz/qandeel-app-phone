@@ -47,6 +47,10 @@ class Initials extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final initials = initialsOf(name);
+    // In a bar the letters take more of the circle and are lighter than on the head of a page.
+    final letters = size < 48
+        ? AppType.smallStrong.copyWith(fontSize: (size * 0.38).roundToDouble(), fontWeight: FontWeight.w700)
+        : AppType.title.copyWith(fontSize: (size * 0.348).roundToDouble(), letterSpacing: size * -0.0035);
     return ExcludeSemantics(
       child: Container(
         width: size,
@@ -58,7 +62,7 @@ class Initials extends StatelessWidget {
             : Text(
                 initials,
                 textScaler: TextScaler.noScaling,
-                style: AppType.smallStrong.copyWith(fontSize: size * 0.38, fontWeight: FontWeight.w700, color: ink),
+                style: letters.copyWith(color: ink),
               ),
       ),
     );

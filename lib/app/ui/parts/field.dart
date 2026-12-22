@@ -11,12 +11,57 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// The name over a field. What may stay empty says so in a quieter ink.
+class FieldLabel extends StatelessWidget {
+  const FieldLabel(this.label, {super.key, this.optional = false});
+
+  final String label;
+  final bool optional;
+
+  /// The same words for a screen reader.
+  static String words(String label, {required bool optional}) => optional ? '$label (optional)' : label;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      text: label,
+      children: [
+        if (optional)
+          TextSpan(
+            text: ' (optional)',
+            style: AppType.smallMedium.copyWith(color: context.colors.inkFaint),
+          ),
+      ],
+    ),
+    style: AppType.smallStrong,
+  );
+}
+
+/// The eye that shows and hides a password, or [several] that share it.
+class SecretEye extends StatelessWidget {
+  const SecretEye({required this.shown, required this.onTap, super.key, this.several = false});
+
+  final bool shown;
+  final bool several;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => AppIconButton(
+    shown ? LucideIcons.eyeOff : LucideIcons.eye,
+    label: '${shown ? 'Hide' : 'Show'} the ${several ? 'passwords' : 'password'}',
+    size: 19,
+    color: context.colors.inkSoft,
+    onTap: onTap,
+  );
+}
+
 /// A text field with its name above it and its problem under it.
 class AppField extends StatefulWidget {
   const AppField({
     required this.controller,
     super.key,
     this.label,
+    this.optional = false,
     this.name,
     this.hint,
     this.icon,
@@ -26,6 +71,7 @@ class AppField extends StatefulWidget {
     this.attempt = 0,
     this.note,
     this.secret = false,
+    this.shown,
     this.enabled = true,
     this.lines = 1,
     this.keyboard,
@@ -36,13 +82,16 @@ class AppField extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.end,
-    this.tabular = false,
+    this.style = AppType.input,
   }) : assert(label != null || name != null, 'A field needs a name for screen readers');
 
   final TextEditingController controller;
 
   /// The name shown above the field.
   final String? label;
+
+  /// Whether it may stay empty, which its [label] says.
+  final bool optional;
 
   /// The name for screen readers when none is shown, as in a search bar.
   final String? name;
@@ -64,6 +113,10 @@ class AppField extends StatefulWidget {
 
   /// A password: hidden, with an eye to show it.
   final bool secret;
+
+  /// Whether a [secret] text is shown, where several boxes share one eye. Such a box has none of its own: the page keeps what is
+  /// shown and gives one of the boxes a [SecretEye] as its [end].
+  final bool? shown;
   final bool enabled;
   final int lines;
   final TextInputType? keyboard;
@@ -77,8 +130,8 @@ class AppField extends StatefulWidget {
   /// A button or a unit at the end of the field.
   final Widget? end;
 
-  /// For numbers that are read digit by digit.
-  final bool tabular;
+  /// For an amount or for numbers that are read digit by digit.
+  final TextStyle style;
 
   @override
   State<AppField> createState() => _AppFieldState();
@@ -93,6 +146,9 @@ class _AppFieldState extends State<AppField> {
   /// Opens the keyboard too when the field still has the focus and only the keyboard was closed.
   void _type() => _focus.context?.findAncestorStateOfType<EditableTextState>()?.requestKeyboard();
 
+  /// A button beside the text only helps to type it, so the keyboard's "next" goes past it to the next box.
+  static Widget _beside(Widget button) => ExcludeFocusTraversal(child: button);
+
   @override
   void dispose() {
     _own?.dispose();
@@ -103,10 +159,13 @@ class _AppFieldState extends State<AppField> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final error = widget.error;
-    final style = widget.tabular ? AppType.input.tabular : AppType.input;
+    final style = widget.style;
     final several = widget.lines > 1;
     final enabled = widget.enabled;
     final quietInk = enabled ? colors.inkFaint : colors.disabledInk;
+    final end = widget.secret && widget.shown == null
+        ? SecretEye(shown: _shown, onTap: () => setState(() => _shown = !_shown))
+        : widget.end;
     return Shake(
       signal: error == null ? null : (error, widget.attempt),
       child: Column(
@@ -114,7 +173,7 @@ class _AppFieldState extends State<AppField> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (widget.label case final label?) ...[
-            ExcludeSemantics(child: Text(label, style: AppType.smallStrong)),
+            ExcludeSemantics(child: FieldLabel(label, optional: widget.optional)),
             const SizedBox(height: 7),
           ],
           GestureDetector(
@@ -129,12 +188,7 @@ class _AppFieldState extends State<AppField> {
                 duration: Motion.touch,
                 builder: (context, focused, child) => Container(
                   constraints: const BoxConstraints(minHeight: 52),
-                  padding: EdgeInsets.fromLTRB(
-                    widget.start == null ? 15 : 1,
-                    1,
-                    widget.secret || widget.end != null ? 3 : 15,
-                    1,
-                  ),
+                  padding: EdgeInsets.fromLTRB(widget.start == null ? 15 : 1, 1, end == null ? 15 : 3, 1),
                   decoration: BoxDecoration(
                     color: enabled ? colors.over : colors.disabled,
                     borderRadius: BorderRadius.circular(14),
@@ -158,7 +212,7 @@ class _AppFieldState extends State<AppField> {
               child: Row(
                 crossAxisAlignment: several ? CrossAxisAlignment.start : CrossAxisAlignment.center,
                 children: [
-                  ?widget.start,
+                  if (widget.start case final start?) _beside(start),
                   if (widget.icon case final icon?) ...[
                     Padding(
                       padding: EdgeInsets.only(top: several ? 15 : 0),
@@ -170,14 +224,17 @@ class _AppFieldState extends State<AppField> {
                     child: Material(
                       type: MaterialType.transparency,
                       child: Semantics(
-                        label: [widget.label ?? widget.name, ?error].join(', '),
+                        label: [
+                          FieldLabel.words(widget.label ?? widget.name!, optional: widget.optional),
+                          ?error,
+                        ].join(', '),
                         child: TextField(
                           controller: widget.controller,
                           focusNode: _focus,
                           enabled: enabled,
                           style: style.copyWith(color: enabled ? colors.ink : colors.disabledInk),
                           cursorWidth: 2,
-                          obscureText: widget.secret && !_shown,
+                          obscureText: widget.secret && !(widget.shown ?? _shown),
                           enableSuggestions: !widget.secret,
                           autocorrect: false,
                           maxLines: widget.lines,
@@ -201,16 +258,7 @@ class _AppFieldState extends State<AppField> {
                       ),
                     ),
                   ),
-                  if (widget.secret)
-                    AppIconButton(
-                      _shown ? LucideIcons.eyeOff : LucideIcons.eye,
-                      label: _shown ? 'Hide the password' : 'Show the password',
-                      size: 19,
-                      color: colors.inkFaint,
-                      onTap: () => setState(() => _shown = !_shown),
-                    )
-                  else
-                    ?widget.end,
+                  if (end != null) _beside(end),
                 ],
               ),
             ),
@@ -229,6 +277,7 @@ class ChoiceField extends StatelessWidget {
     required this.value,
     required this.onTap,
     super.key,
+    this.optional = false,
     this.hint = 'Choose',
     this.leading,
     this.error,
@@ -237,6 +286,7 @@ class ChoiceField extends StatelessWidget {
   });
 
   final String label;
+  final bool optional;
 
   /// Null while nothing is chosen: the [hint] stands there then.
   final String? value;
@@ -260,12 +310,12 @@ class ChoiceField extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          ExcludeSemantics(child: Text(label, style: AppType.smallStrong)),
+          ExcludeSemantics(child: FieldLabel(label, optional: optional)),
           const SizedBox(height: 7),
           Pressable(
             onTap: onTap,
             radius: corners,
-            label: [label, value ?? hint, ?error].join(', '),
+            label: [FieldLabel.words(label, optional: optional), value ?? hint, ?error].join(', '),
             child: Container(
               constraints: const BoxConstraints(minHeight: 52),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),

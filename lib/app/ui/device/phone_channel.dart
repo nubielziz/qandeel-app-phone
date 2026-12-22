@@ -20,6 +20,9 @@ abstract interface class Phone {
   /// Opens a saved file in the app for it. False when the phone has none.
   Future<bool> open(SavedFile file);
 
+  /// Keeps the picture of the open page out of Android's list of recent apps, or shows it there again.
+  Future<void> hideInRecents(bool hide);
+
   /// Opens the page of this app in the phone's settings, where a refused permission can be given.
   Future<void> openSettings();
 }
@@ -55,6 +58,9 @@ final class AndroidPhone implements Phone {
   @override
   Future<bool> open(SavedFile file) async =>
       await _channel.invokeMethod<bool>('open', {'address': file.address, 'mimeType': file.mimeType}) ?? false;
+
+  @override
+  Future<void> hideInRecents(bool hide) => _channel.invokeMethod('hideInRecents', hide);
 
   @override
   Future<void> openSettings() => _channel.invokeMethod('openSettings');

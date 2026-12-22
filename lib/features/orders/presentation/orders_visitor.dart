@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
@@ -15,7 +17,6 @@ import 'package:imei_hub/features/orders/application/tracked_order_controllers.d
 import 'package:imei_hub/features/orders/domain/tracked_order.dart';
 import 'package:imei_hub/features/orders/presentation/orders_list.dart';
 import 'package:imei_hub/features/orders/presentation/orders_rows.dart';
-import 'package:imei_hub/features/orders/presentation/orders_time.dart';
 
 /// The orders a visitor placed or opened on this phone. Each is read on its own, by the token that opens it.
 class VisitorOrders extends ConsumerWidget {
@@ -105,17 +106,10 @@ class VisitorOrders extends ConsumerWidget {
     status: order.status,
     service: order.serviceName,
     type: order.serviceType,
-    time: orderTime(order.placedAt, now: now),
-    delivery: _delivery(order.deliveryTime.trim()),
+    time: dayAndTime(order.placedAt, now: now),
+    delivery: deliverySentence(order.deliveryTime),
     onTap: () => Go.of(context).to(AppDestination.order(saved.token)),
   );
-
-  /// The time comes from staff, so it is not always a number.
-  static String? _delivery(String time) => switch (time) {
-    '' => null,
-    _ when time.startsWith(RegExp(r'\d')) => 'Delivered within $time',
-    _ => 'Delivery time: $time',
-  };
 }
 
 /// An order that could not be read. A tap reads it again, and shows that until the answer is there.

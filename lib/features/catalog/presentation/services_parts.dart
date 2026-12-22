@@ -1,7 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
-import 'package:imei_hub/app/ui/common/service_tile.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -290,26 +288,6 @@ class ImeiNote extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// A service whose price may be old, because the shop is out of reach: its cart is grey.
-class OldServiceTile extends ServiceTile {
-  const OldServiceTile(super.service, {required super.place, super.key, super.imei});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final card = super.build(context, ref) as ServiceCard;
-    return ServiceCard(
-      name: card.name,
-      price: card.price,
-      time: card.time,
-      picture: card.picture,
-      fills: card.fills,
-      heroTag: card.heroTag,
-      onTap: card.onTap,
-      available: false,
-    );
-  }
 }
 
 /// The place of the services while they are read.

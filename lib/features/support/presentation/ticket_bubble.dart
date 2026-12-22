@@ -1,13 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/common/ticket_words.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_access.dart';
 import 'package:imei_hub/features/support/presentation/ticket_files.dart';
-import 'package:imei_hub/features/support/presentation/ticket_words.dart';
 import 'package:intl/intl.dart' show Bidi;
 
 /// One message: the person's on the right in blue, the team's on the left beside the mark of the shop.
@@ -67,7 +68,7 @@ class TicketBubble extends StatelessWidget {
               textDirection: Bidi.startsWithRtl(message.body) ? TextDirection.rtl : TextDirection.ltr,
               style: AppType.body.copyWith(color: ink),
             ),
-          for (final file in message.attachments) TicketFileView((access: access, file: file), key: ValueKey(file.id)),
+          for (final file in message.attachments) TicketFileRow((access: access, file: file), key: ValueKey(file.id)),
         ],
       ),
     );
@@ -94,7 +95,7 @@ class TicketBubble extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Text(
-                      '$receipt${clockOf(message.createdAt)}',
+                      '$receipt${clockTime(message.createdAt)}',
                       semanticsLabel: '$receipt${formatDateTime(message.createdAt)}',
                       style: AppType.caption.copyWith(color: colors.inkFaint),
                     ),
@@ -127,11 +128,7 @@ class _Mark extends StatelessWidget {
     width: size,
     height: size,
     alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: context.colors.stage,
-      shape: BoxShape.circle,
-      border: Border.all(color: context.colors.stageLine),
-    ),
+    decoration: BoxDecoration(color: context.colors.logoGround, shape: BoxShape.circle),
     child: Image.asset('assets/images/logo-mark-inverse.webp', width: 22, height: 16.5, excludeFromSemantics: true),
   );
 }

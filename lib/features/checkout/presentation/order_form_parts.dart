@@ -3,21 +3,19 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
-import 'package:imei_hub/app/ui/common/pictures.dart';
-import 'package:imei_hub/app/ui/common/service_tile.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
-import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/domain/service.dart';
+import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
 import 'package:imei_hub/features/orders/application/order_form_state.dart';
 import 'package:imei_hub/features/orders/domain/order_refusal.dart';
 
@@ -145,71 +143,6 @@ class _OrderRefusal extends ConsumerWidget {
   }
 }
 
-/// The picture of a service for a plate. A logo keeps a wide margin, as in the design of the order pages.
-class ServicePicture extends StatelessWidget {
-  const ServicePicture(this.art, {required this.width, super.key});
-
-  static const _logoShare = 0.76;
-
-  final ServiceArt art;
-  final double width;
-
-  @override
-  Widget build(BuildContext context) => art.fills
-      ? art.picture(width: width)
-      : FractionallySizedBox(
-          widthFactor: _logoShare,
-          heightFactor: _logoShare,
-          child: art.picture(width: width),
-        );
-}
-
-/// What is ordered: the picture, the name and the category of the service.
-class ServiceHead extends StatelessWidget {
-  const ServiceHead({required this.name, required this.category, required this.art, super.key});
-
-  ServiceHead.of(Service service, {super.key})
-    : name = service.title,
-      category = service.category.name,
-      art = service.art;
-
-  static const pictureSize = 52.0;
-
-  final String name;
-  final String category;
-  final ServiceArt art;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Plate(
-        size: pictureSize,
-        line: true,
-        fills: art.fills,
-        child: ServicePicture(art, width: pictureSize),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              name,
-              maxLines: context.largeText ? null : 3,
-              overflow: context.largeText ? null : TextOverflow.ellipsis,
-              style: AppType.bodyStrong.copyWith(height: 20 / 15),
-            ),
-            if (category.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(category, style: AppType.small.copyWith(color: context.colors.inkFaint)),
-            ],
-          ],
-        ),
-      ),
-    ],
-  );
-}
-
 /// Rows of names and values, at least 48 high, with a line between them.
 class OrderRows extends StatelessWidget {
   const OrderRows(this.rows, {super.key});
@@ -247,7 +180,7 @@ class OrderFormBones extends StatelessWidget {
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Bone(width: 92), Bone(width: 52)]),
     );
     return OrderStepFrame(
-      button: const AppButton('Continue to payment', onTap: null),
+      button: const AppButton('Continue to payment', after: LucideIcons.arrowRight, onTap: null),
       children: [
         if (known case final known?) ...[
           Surface(padding: const EdgeInsets.all(14), child: ServiceHead.of(known)),
@@ -258,27 +191,7 @@ class OrderFormBones extends StatelessWidget {
           child: Column(
             children: [
               if (known == null) ...[
-                const Surface(
-                  padding: EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Bone(width: ServiceHead.pictureSize, height: ServiceHead.pictureSize, radius: 15),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Bone(),
-                            SizedBox(height: 11),
-                            Bone(width: 180),
-                            SizedBox(height: 11),
-                            Bone(width: 110),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                const Surface(padding: EdgeInsets.all(14), child: ServiceHeadBones()),
                 const SizedBox(height: 12),
               ],
               const Surface(

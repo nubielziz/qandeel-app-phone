@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
-/// The few moments the phone answers with a touch: something was completed, refused or found.
+/// The few moments the phone answers with a touch: something was completed or refused.
 abstract final class Haptics {
   static Duration? _lastRefusal;
 
@@ -16,6 +16,4 @@ abstract final class Haptics {
     _lastRefusal = now;
     unawaited(HapticFeedback.errorNotification());
   }
-
-  static void found() => unawaited(HapticFeedback.lightImpact());
 }

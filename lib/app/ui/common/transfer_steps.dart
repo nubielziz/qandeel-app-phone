@@ -5,10 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
-import 'package:imei_hub/app/ui/common/logos.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/device/file_choice.dart';
-import 'package:imei_hub/app/ui/device/phone_channel.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
@@ -21,7 +19,6 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
-import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
@@ -35,14 +32,8 @@ import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/features/files/application/files_controllers.dart';
 import 'package:imei_hub/features/files/domain/file_size.dart';
-import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart';
-import 'package:material_ui/material_ui.dart' show SelectionArea, Theme;
-
-/// The method with this [id] from the account's list, for its picture and its kind; null until the list is read, and for a
-/// method that is no longer offered.
-PaymentMethod? knownMethod(WidgetRef ref, int? id) =>
-    id == null ? null : ref.watch(paymentMethodsProvider).value?.where((method) => method.id == id).firstOrNull;
+import 'package:material_ui/material_ui.dart' show SelectionArea;
 
 /// "InstaPay, manual transfer", as much of it as is known and as the name does not say itself.
 String methodLine(String name, MethodKind kind) => switch (kind) {
@@ -82,53 +73,18 @@ class PaymentHead extends ConsumerWidget {
   final String line;
   final StateBadge badge;
 
-  /// The method in the account's list, which knows its picture. For one that is no longer offered [code] and [type] choose it;
-  /// an invoice that names no method has a sheet of paper.
+  /// What [UsedMethodPicture] needs to show the method.
   final int? methodId;
   final String? code;
   final MethodType type;
 
-  /// The logos that bring their own ground or margin; the others get the margin of the plate.
-  static const _whole = {'instapay', 'daftar_cash', 'nowpayments'};
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final methods = ref.watch(paymentMethodsProvider);
-    final method = knownMethod(ref, methodId);
-    final preset = method?.preset ?? code;
-    final hasLogo = paymentLogo(preset) != null;
-    final picture = switch (method) {
-      final method? => PaymentPicture.of(method),
-      null when methodId == null => Center(
-        child: AppIcon(LucideIcons.fileText, size: 26, color: AppColors.light.inkFaint),
-      ),
-      // An icon that turns into a logo a moment later would look like a mistake: the plate waits empty.
-      null when !hasLogo && !methods.hasValue && !methods.hasError => const SizedBox.expand(),
-      null => PaymentPicture(
-        logoPath: null,
-        preset: preset,
-        kind: switch (type) {
-          MethodType.bank => PaymentIconKind.bank,
-          MethodType.usdt => PaymentIconKind.crypto,
-          MethodType.wise => PaymentIconKind.transfer,
-          MethodType.card || MethodType.unknown => PaymentIconKind.card,
-        },
-      ),
-    };
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(
         children: [
-          Plate(
-            size: 56,
-            line: true,
-            fills: method?.logoPath == null && _whole.contains(preset),
-            // The plate is light in both themes, and so are the colours of an icon on it.
-            child: Theme(
-              data: Theme.of(context).copyWith(extensions: const [AppColors.light]),
-              child: picture,
-            ),
-          ),
+          UsedMethodPicture(methodId, size: 56, code: code, type: type),
           const SizedBox(width: 14),
           Expanded(
             // The state goes under a long amount or a large text instead of squeezing it.
@@ -173,8 +129,6 @@ class TransferStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    // The number is black on a light page and blue on a dark one, and follows the theme while it changes.
-    final night = colors.stageEdge.a / AppColors.dark.stageEdge.a;
     return Surface(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -188,17 +142,11 @@ class TransferStep extends StatelessWidget {
                   width: 26,
                   height: 26,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color.lerp(AppColors.light.ink, AppColors.dark.accentSoft, night),
-                  ),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: colors.step),
                   child: Text(
                     '$number',
                     textScaler: TextScaler.noScaling,
-                    style: AppType.smallStrong.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: Color.lerp(AppColors.onPrimary, AppColors.dark.accentInk, night),
-                    ),
+                    style: AppType.smallStrong.copyWith(fontWeight: FontWeight.w700, color: colors.onStep),
                   ),
                 ),
               ),
@@ -329,23 +277,9 @@ class ReceiptStep extends StatelessWidget {
       children: [
         ReceiptBox(key: box, slot: slot, error: fileError, attempt: attempt, enabled: enabled, onChanged: onChanged),
         const SizedBox(height: 16),
-        ExcludeSemantics(
-          child: Text.rich(
-            TextSpan(
-              text: 'Reference ',
-              children: [
-                TextSpan(
-                  text: '(optional)',
-                  style: AppType.smallMedium.copyWith(color: context.colors.inkFaint),
-                ),
-              ],
-            ),
-            style: AppType.smallStrong,
-          ),
-        ),
-        const SizedBox(height: 7),
         AppField(
-          name: 'Reference, optional',
+          label: 'Reference',
+          optional: true,
           controller: reference,
           focus: focus,
           hint: 'As shown on the receipt',
@@ -385,7 +319,7 @@ class ReceiptBox extends ConsumerStatefulWidget {
 }
 
 class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
-  /// The chosen file: its name is shown while it goes up, and a failed upload can be tried again.
+  /// The chosen file while it goes up, for its name and for another try. After that the app lets go of it.
   UploadFile? _file;
   bool _choosing = false;
 
@@ -394,21 +328,11 @@ class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
   Future<void> _take(Future<UploadFile?> Function(FileChoice choice) choose) async {
     if (_choosing) return;
     _choosing = true;
-    final notices = NoticeHost.of(context);
-    final phone = ref.read(phoneProvider);
     try {
-      final file = await choose(ref.read(fileChoiceProvider));
+      final file = await takeFrom(context, ref, choose);
       if (file == null || !mounted) return;
       widget.onChanged();
       _send(file);
-    } on ChoiceFailure catch (failure) {
-      switch (failure.problem) {
-        case ChoiceProblem.cameraRefused:
-          notices.problem('IMEI-HUB may not use the camera.', action: (label: 'Settings', onTap: phone.openSettings));
-        case ChoiceProblem.unreadable:
-          notices.problem('This file could not be read. Choose another one.');
-      }
-      Haptics.refusal();
     } finally {
       _choosing = false;
     }
@@ -427,6 +351,9 @@ class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    ref.listen(fileUploadProvider(widget.slot), (_, upload) {
+      if (upload is! UploadRunning && upload is! UploadFailed) _file = null;
+    });
     final upload = ref.watch(fileUploadProvider(widget.slot));
     final name = _file?.name ?? 'Your file';
     final error = switch (upload) {
@@ -435,7 +362,7 @@ class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
     };
     final onRemove = widget.enabled ? _remove : null;
     return Shake(
-      signal: error == null ? null : (error, widget.attempt, _file),
+      signal: error == null ? null : (error, widget.attempt, upload),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -857,11 +784,17 @@ class OnlinePaymentBar extends ConsumerStatefulWidget {
 }
 
 class _OnlinePaymentBarState extends ConsumerState<OnlinePaymentBar> {
+  bool _opening = false;
   bool _checking = false;
 
   Future<void> _open() async {
+    // A second tap before the browser is there would open the page twice.
+    if (_opening) return;
+    _opening = true;
     final notices = NoticeHost.of(context);
-    if (await ref.read(externalLauncherProvider).openInBrowserTab(widget.page)) {
+    final opened = await ref.read(externalLauncherProvider).openInBrowserTab(widget.page);
+    _opening = false;
+    if (opened) {
       if (mounted) widget.onOpened();
     } else {
       notices.problem('The payment page could not be opened. Try again.');

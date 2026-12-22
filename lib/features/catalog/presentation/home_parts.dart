@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/app/ui/common/logos.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
@@ -562,8 +561,6 @@ class _CategoryMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final (:category, :name, :label) = entry;
-    // The mark is the category's own, not of the name staff gave the row.
-    final logo = logoInTitle(category.name);
     return Pressable(
       onTap: () => Go.of(context).to(AppDestination.services(categories: [category.slug])),
       label: label == null ? name : '$name, ${label.text}',
@@ -581,17 +578,8 @@ class _CategoryMark extends StatelessWidget {
                   height: _circle,
                   padding: const EdgeInsets.all(15),
                   decoration: BoxDecoration(color: colors.plate, shape: BoxShape.circle, boxShadow: colors.cardShadow),
-                  child: logo == null
-                      ? Center(
-                          child: AppIcon(
-                            iconOfType(category.type),
-                            size: 28,
-                            stroke: 1.8,
-                            // The plate is light in both themes.
-                            color: AppColors.light.accentInk,
-                          ),
-                        )
-                      : Image.asset(logo, fit: BoxFit.contain, excludeFromSemantics: true, gaplessPlayback: true),
+                  // The category's own mark, not one of the name staff gave the row.
+                  child: artOfCategory(category).mark,
                 ),
                 if (label != null)
                   Positioned(

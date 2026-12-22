@@ -82,10 +82,7 @@ class SupportPage extends ConsumerWidget {
       child: signedIn
           ? PullToRefresh(
               onRefresh: () => refreshOrTell(context, ref.read(ticketListProvider.notifier).refresh),
-              child: LoadsMore(
-                onMore: () => unawaited(ref.read(ticketListProvider.notifier).loadMore()),
-                child: content,
-              ),
+              child: LoadsMore(onMore: ref.read(ticketListProvider.notifier).loadMore, child: content),
             )
           : content,
     );

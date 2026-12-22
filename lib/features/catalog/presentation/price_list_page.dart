@@ -10,13 +10,11 @@ import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
-import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
-import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
@@ -25,7 +23,6 @@ import 'package:imei_hub/app/ui/parts/search_box.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/application/merchant_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_category.dart';
@@ -172,34 +169,28 @@ class _PriceListState extends ConsumerState<_PriceList> {
     });
   }
 
-  Future<void> _export() async {
-    final notices = NoticeHost.of(context);
-    final file = await ref.read(priceExportProvider.notifier).export(_query);
-    if (!mounted) return;
-    if (file != null) return saveFile(context, ref, file);
-    if (ref.read(priceExportProvider).failure case final failure?) {
-      notices.problem(failureText(failure));
-      Haptics.refusal();
-    }
-  }
+  Future<void> _export() => downloadAndSave(
+    context,
+    ref,
+    download: () => ref.read(priceExportProvider.notifier).export(_query),
+    failure: () => ref.read(priceExportProvider).failure,
+  );
 
   @override
   Widget build(BuildContext context) {
     final query = _query;
     final list = ref.watch(merchantPriceListProvider(query));
     final controller = ref.read(merchantPriceListProvider(query).notifier);
-    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return AppPage(
       bar: TopBar(
         'Price list',
         actions: [AppIconButton(LucideIcons.arrowUpDown, label: 'Sort', onTap: () => unawaited(_chooseSort()))],
       ),
-      // With the keyboard open the rows need the room.
-      bottom: typing ? null : _bottom(context),
+      bottom: Consumer(builder: (context, ref, _) => _bottom(context, ref)),
       child: PullToRefresh(
         onRefresh: () => refreshOrTell(context, controller.refresh),
         child: LoadsMore(
-          onMore: () => unawaited(controller.loadMore()),
+          onMore: controller.loadMore,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -222,7 +213,7 @@ class _PriceListState extends ConsumerState<_PriceList> {
                     child: Loaded(
                       list,
                       waiting: const Breathing(label: 'Loading the prices', child: _Bones()),
-                      onRetry: () => unawaited(refreshOrTell(context, controller.refresh)),
+                      onRetry: () => refreshOrTell(context, controller.refresh),
                       builder: (_) => _nothing(),
                     ),
                   ),
@@ -231,7 +222,7 @@ class _PriceListState extends ConsumerState<_PriceList> {
                 padding: const EdgeInsets.fromLTRB(AppPage.side, 0, AppPage.side, 16),
                 sliver: SliverToBoxAdapter(
                   child: switch (list.value) {
-                    final list? => ListEnd(list, onMore: () => unawaited(controller.loadMore())),
+                    final list? => ListEnd(list, onMore: controller.loadMore),
                     null => const SizedBox.shrink(),
                   },
                 ),
@@ -243,27 +234,32 @@ class _PriceListState extends ConsumerState<_PriceList> {
     );
   }
 
-  Widget _bottom(BuildContext context) => BottomBar(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_search.trim().isNotEmpty) ...[
-          Text(
-            'The file holds the chosen type and category, not only what the search finds.',
-            style: AppType.small.copyWith(color: context.colors.inkSoft),
+  /// Has a context of its own: the page itself would build all its rows again with every frame of the keyboard.
+  Widget _bottom(BuildContext context, WidgetRef ref) {
+    // With the keyboard open the rows need the room.
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return const SizedBox.shrink();
+    return BottomBar(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_search.trim().isNotEmpty) ...[
+            Text(
+              'The file holds the chosen type and category, not only what the search finds.',
+              style: AppType.small.copyWith(color: context.colors.inkSoft),
+            ),
+            const SizedBox(height: 10),
+          ],
+          AppButton(
+            'Export CSV',
+            icon: LucideIcons.fileDown,
+            busy: ref.watch(priceExportProvider).isRunning,
+            onTap: () => unawaited(_export()),
           ),
-          const SizedBox(height: 10),
         ],
-        AppButton(
-          'Export CSV',
-          icon: LucideIcons.fileDown,
-          busy: ref.watch(priceExportProvider).isRunning,
-          onTap: () => unawaited(_export()),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _fields(BuildContext context) {
     final type = _type;

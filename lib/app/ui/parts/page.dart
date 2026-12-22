@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -32,13 +33,12 @@ class AppPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = overDark ?? Theme.of(context).brightness == Brightness.dark;
     final ground = color ?? context.colors.page;
     return AnnotatedRegion(
-      value: systemBars(context, overDark: dark, ground: ground),
+      value: systemBars(context, overDark: overDark, ground: ground),
       child: Scaffold(
         backgroundColor: ground,
-        bottomNavigationBar: bottom == null ? null : _beside(bottom!),
+        bottomNavigationBar: bottom == null ? null : NoticeFloor(child: _beside(bottom!)),
         body: DefaultTextStyle.merge(
           style: AppType.body.copyWith(color: overDark ?? false ? AppColors.onStage : context.colors.ink),
           child: _beside(
@@ -70,6 +70,8 @@ class TopBar extends StatelessWidget {
   const TopBar(this.title, {super.key, this.actions = const [], this.color, this.close = false, this.onBack});
 
   final String title;
+
+  /// Each is as wide as an [AppIconButton].
   final List<Widget> actions;
 
   /// The colour of the title and the arrow, on a stage or a picture.
@@ -79,11 +81,14 @@ class TopBar extends StatelessWidget {
   final bool close;
   final VoidCallback? onBack;
 
+  static const _edge = 4.0;
+  static const _gap = 4.0;
+
   @override
   Widget build(BuildContext context) {
     final ink = color ?? context.colors.ink;
     return Padding(
-      padding: EdgeInsets.fromLTRB(4, MediaQuery.paddingOf(context).top, 4, 0),
+      padding: EdgeInsets.fromLTRB(_edge, MediaQuery.paddingOf(context).top, _edge, 0),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         child: Row(
@@ -95,7 +100,7 @@ class TopBar extends StatelessWidget {
               color: ink,
               onTap: onBack ?? () => Navigator.maybePop(context),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: _gap),
             Expanded(
               child: Semantics(
                 header: true,
@@ -104,6 +109,7 @@ class TopBar extends StatelessWidget {
                   title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                  textScaler: _scaler(context),
                   style: AppType.heading.copyWith(color: ink),
                 ),
               ),
@@ -113,6 +119,22 @@ class TopBar extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// The person's text size, or as much of it as leaves the longest word of the title whole between the buttons.
+  TextScaler _scaler(BuildContext context) {
+    const style = AppType.heading;
+    final chosen = MediaQuery.textScalerOf(context);
+    final width = MediaQuery.sizeOf(context).width - 2 * _edge - _gap - 48 * (1 + actions.length);
+    final words = TextPainter(
+      text: TextSpan(text: title, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: chosen,
+    )..layout();
+    final longest = words.minIntrinsicWidth;
+    words.dispose();
+    if (longest <= width) return chosen;
+    return TextScaler.linear(math.max(1, chosen.scale(style.fontSize!) / style.fontSize! * width / longest));
   }
 }
 
@@ -125,20 +147,24 @@ class TabHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(AppPage.side, MediaQuery.paddingOf(context).top, 4, 0),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              namesRoute: true,
-              child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.tabTitle),
+    padding: EdgeInsets.fromLTRB(AppPage.side, MediaQuery.paddingOf(context).top + 8, 8, 0),
+    // The bell is higher than the line of the title and hangs a little into the page, which begins where the title ends.
+    child: Transform.translate(
+      offset: const Offset(0, 2),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                namesRoute: true,
+                child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.tabTitle),
+              ),
             ),
-          ),
-          ?end,
-        ],
+            ?end,
+          ],
+        ),
       ),
     ),
   );
@@ -203,16 +229,20 @@ class BottomBar extends StatelessWidget {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     // The larger of both: a keyboard on its way up is lower than the system bar at first.
     final below = MediaQuery.viewPaddingOf(context).bottom;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.over,
-        border: Border(top: BorderSide(color: colors.navigationLine)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, math.max(keyboard + 14, 10 + below)),
-        child: DefaultTextStyle.merge(
-          style: AppType.body.copyWith(color: colors.ink),
-          child: child,
+    return AnnotatedRegion(
+      // The page over it can be dark in both themes.
+      value: systemBars(context, ground: colors.over),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.over,
+          border: Border(top: BorderSide(color: colors.navigationLine)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, math.max(keyboard + 14, 10 + below)),
+          child: DefaultTextStyle.merge(
+            style: AppType.body.copyWith(color: colors.ink),
+            child: child,
+          ),
         ),
       ),
     );

@@ -136,6 +136,18 @@ void main() {
       expect(screen.tester.widget<CheckoutFormPage>(find.byType(CheckoutFormPage)).slug, slug);
     });
 
+    testScreen('leads to other services when the one that was bought is gone', clock: () => now, (screen) async {
+      // The first answer is the one that counts: the list is read once.
+      screen.api.reply('GET', serviceList, const <Object?>[], headers: {'x-total-count': '0'});
+      await _back(screen, {...griffinCheckout, 'status': 'expired'});
+      await screen.show(const PaymentWaitPage(token));
+      expect(find.text('Browse services'), findsNothing);
+      await late(screen);
+      expect(find.text('Start again'), findsNothing);
+      await screen.tap(find.text('Browse services'));
+      expect(screen.routes.replaced, const [AppDestination.services()]);
+    });
+
     testScreen('says why a check failed and goes on', (screen) async {
       await _back(screen, griffinCheckout);
       screen.api.on('GET', session, (_) => FakeReply.unreachable());
@@ -147,6 +159,22 @@ void main() {
       // Once the phone is online again the checkout is there too, not only its payment.
       screen.api.reply('GET', session, griffinCheckout);
       await screen.pass(20000);
+      expect(find.textContaining(r'$43.30'), findsOneWidget);
+      expect(find.text('Back to payment'), findsOneWidget);
+    });
+
+    testScreen('gets the amount too when the checkout could not be read and every check of the payment could', (
+      screen,
+    ) async {
+      await _back(screen, griffinCheckout);
+      // The check of the payment reads first and gets its answer; the read after it is that of the checkout.
+      screen.api
+        ..problem('GET', session, 500, 'INTERNAL_ERROR')
+        ..reply('GET', session, griffinCheckout);
+      await screen.show(const PaymentWaitPage(token));
+      expect(find.textContaining(r'$43.30'), findsNothing);
+      expect(find.text('Confirming your payment'), findsOneWidget);
+      await screen.pass(6000);
       expect(find.textContaining(r'$43.30'), findsOneWidget);
       expect(find.text('Back to payment'), findsOneWidget);
     });

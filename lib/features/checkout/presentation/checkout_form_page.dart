@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
@@ -25,12 +24,12 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/validation/order_field.dart';
-import 'package:imei_hub/core/validation/quantity_rule.dart';
 import 'package:imei_hub/features/catalog/domain/service.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_controller.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_state.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_page.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_parts.dart';
+import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -135,6 +134,7 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
               problem: form?.problem,
               button: AppButton(
                 'Continue to payment',
+                after: LucideIcons.arrowRight,
                 busy: form != null && (form.sending || state is FormOpened),
                 onTap: form == null ? null : () => unawaited(_submit()),
               ),
@@ -143,7 +143,7 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
           ? MiddleOfPage(child: message)
           : Column(
               children: [
-                const _Steps(),
+                const StepBar(),
                 Expanded(
                   child: LoadingSwap(
                     ready: form != null,
@@ -203,36 +203,7 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
   };
 }
 
-/// Two bars: this page is the first of two steps.
-class _Steps extends StatelessWidget {
-  const _Steps();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Semantics(
-      label: 'Step 1 of 2',
-      image: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppPage.side, 4, AppPage.side, 4),
-        child: Row(
-          spacing: 6,
-          children: [
-            for (final color in [colors.primary, colors.lineStrong])
-              Expanded(
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-const _contentPadding = EdgeInsets.fromLTRB(AppPage.side, 10, AppPage.side, 20);
+const _contentPadding = EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 20);
 
 class _ServiceCard extends StatelessWidget {
   const _ServiceCard(this.service);
@@ -240,10 +211,7 @@ class _ServiceCard extends StatelessWidget {
   final Service service;
 
   @override
-  Widget build(BuildContext context) => Surface(
-    padding: const EdgeInsets.all(14),
-    child: ServiceHead(art: service.art, name: service.title, note: service.category.name),
-  );
+  Widget build(BuildContext context) => Surface(padding: const EdgeInsets.all(14), child: ServiceHead.of(service));
 }
 
 class _FormContent extends ConsumerWidget {
@@ -258,7 +226,17 @@ class _FormContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final service = form.service;
     final asked = [
-      if (form.asksQuantity) boxes.box('quantity', _quantity(context)),
+      if (form.asksQuantity)
+        boxes.box(
+          'quantity',
+          QuantityBox(
+            rule: service.quantity,
+            value: form.quantity,
+            error: form.errors['quantity'],
+            attempt: attempt,
+            onChanged: actions.setQuantity,
+          ),
+        ),
       for (final field in service.fields)
         boxes.box(
           'inputs.${field.key}',
@@ -326,38 +304,6 @@ class _FormContent extends ConsumerWidget {
     );
   }
 
-  Widget _quantity(BuildContext context) {
-    final rule = form.service.quantity;
-    final error = form.errors['quantity'];
-    if (rule.mode case PackQuantity(:final options)) {
-      final chosen = int.tryParse(form.quantity);
-      return ChoiceField(
-        label: 'Quantity',
-        hint: 'Choose a quantity',
-        value: chosen == null ? null : formatNumber(chosen),
-        error: error,
-        attempt: attempt,
-        onTap: () async {
-          FocusManager.instance.primaryFocus?.unfocus();
-          final next = await showChoiceSheet(
-            context,
-            title: 'Quantity',
-            choices: [for (final option in options) (value: option, label: formatNumber(option))],
-            chosen: chosen,
-          );
-          if (next != null) actions.setQuantity('$next');
-        },
-      );
-    }
-    return _QuantityBox(
-      value: form.quantity,
-      rule: rule,
-      error: error,
-      attempt: attempt,
-      onChanged: actions.setQuantity,
-    );
-  }
-
   Widget _region(BuildContext context) => ChoiceField(
     label: 'Region',
     hint: 'Choose your region',
@@ -405,15 +351,6 @@ class _BoxCard extends StatelessWidget {
   );
 }
 
-/// Shows [text] in [box] when it is not what was typed there, for example after a sign-out.
-void _mirror(TextEditingController box, String text) {
-  if (box.text == text) return;
-  box.value = TextEditingValue(
-    text: text,
-    selection: TextSelection.collapsed(offset: text.length),
-  );
-}
-
 class _EmailBox extends StatefulWidget {
   const _EmailBox({
     required this.value,
@@ -439,7 +376,7 @@ class _EmailBoxState extends State<_EmailBox> {
   @override
   void didUpdateWidget(_EmailBox old) {
     super.didUpdateWidget(old);
-    _mirror(_text, widget.value);
+    mirrorText(_text, widget.value);
   }
 
   @override
@@ -460,73 +397,6 @@ class _EmailBoxState extends State<_EmailBox> {
     autofill: const [AutofillHints.email],
     onChanged: widget.onChanged,
   );
-}
-
-/// A quantity that is typed, or changed by one with the buttons beside it.
-class _QuantityBox extends StatefulWidget {
-  const _QuantityBox({
-    required this.value,
-    required this.rule,
-    required this.error,
-    required this.attempt,
-    required this.onChanged,
-  });
-
-  final String value;
-  final QuantityRule rule;
-  final String? error;
-  final int attempt;
-  final ValueChanged<String> onChanged;
-
-  @override
-  State<_QuantityBox> createState() => _QuantityBoxState();
-}
-
-class _QuantityBoxState extends State<_QuantityBox> {
-  late final _text = TextEditingController(text: widget.value);
-
-  @override
-  void didUpdateWidget(_QuantityBox old) {
-    super.didUpdateWidget(old);
-    _mirror(_text, widget.value);
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final rule = widget.rule;
-    // A number outside the rule goes back into it with the first tap.
-    final now = rule.parse(widget.value);
-    VoidCallback? step(int by) {
-      final next = now == null ? rule.defaultQuantity : now + by;
-      return rule.allows(next) ? () => widget.onChanged('$next') : null;
-    }
-
-    return AppField(
-      label: 'Quantity',
-      controller: _text,
-      note: rule.ruleText,
-      error: widget.error,
-      attempt: widget.attempt,
-      keyboard: TextInputType.number,
-      action: TextInputAction.next,
-      formatters: [LengthLimitingTextInputFormatter(6)],
-      tabular: true,
-      onChanged: widget.onChanged,
-      end: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIconButton(LucideIcons.minus, label: 'One less', onTap: step(-1)),
-          AppIconButton(LucideIcons.plus, label: 'One more', onTap: step(1)),
-        ],
-      ),
-    );
-  }
 }
 
 /// The time and the price of the order. The amounts are estimates until the checkout is open.

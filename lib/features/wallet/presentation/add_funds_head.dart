@@ -11,7 +11,6 @@ import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/features/wallet/presentation/add_funds_amount.dart';
@@ -59,70 +58,66 @@ class AddFundsHead extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final short = isShort(context);
     final quick = waiting ? const <Money?>[null, null, null, null] : draft.quickAmounts;
     final amount = draft.amount;
-    return AnnotatedRegion(
-      value: systemBars(context, overDark: true, ground: colors.page),
-      child: Stage(
-        radius: Stage.headCorners,
-        // What has no room is cut off below; the stage itself always ends in its round corners.
-        child: OverflowBox(
-          alignment: Alignment.topCenter,
-          maxHeight: double.infinity,
-          fit: OverflowBoxFit.deferToChild,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const TopBar('Add funds', close: true, color: AppColors.onStage),
-              Padding(
-                padding: EdgeInsets.fromLTRB(AppPage.side, _above(context), AppPage.side, short ? 16 : 20),
-                child: Column(
-                  children: [
-                    Shake(
-                      signal: error == null ? null : attempt,
-                      child: TypedAmount(draft, style: _style(context)),
-                    ),
-                    const SizedBox(height: 6),
-                    _Limits(waiting ? null : draft),
-                    Opening(
-                      child: error == null
-                          ? null
-                          : Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  error!,
-                                  textAlign: TextAlign.center,
-                                  style: AppType.smallStrong.copyWith(color: AppColors.dark.danger),
-                                ),
+    return Stage(
+      radius: Stage.headCorners,
+      // What has no room is cut off below; the stage itself always ends in its round corners.
+      child: OverflowBox(
+        alignment: Alignment.topCenter,
+        maxHeight: double.infinity,
+        fit: OverflowBoxFit.deferToChild,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const TopBar('Add funds', close: true, color: AppColors.onStage),
+            Padding(
+              padding: EdgeInsets.fromLTRB(AppPage.side, _above(context), AppPage.side, short ? 16 : 20),
+              child: Column(
+                children: [
+                  Shake(
+                    signal: error == null ? null : attempt,
+                    child: TypedAmount(draft, style: _style(context)),
+                  ),
+                  const SizedBox(height: 6),
+                  _Limits(waiting ? null : draft),
+                  Opening(
+                    child: error == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                error!,
+                                textAlign: TextAlign.center,
+                                style: AppType.smallStrong.copyWith(color: AppColors.stageWarning),
                               ),
                             ),
-                    ),
-                    if (quick.isNotEmpty) ...[
-                      SizedBox(height: short ? 12 : 16),
-                      Row(
-                        children: [
-                          for (final (index, offered) in quick.indexed) ...[
-                            if (index > 0) const SizedBox(width: 8),
-                            Expanded(
-                              child: _QuickAmount(
-                                offered,
-                                chosen: offered != null && offered == amount,
-                                onTap: offered == null ? null : () => onQuick(offered),
-                              ),
+                          ),
+                  ),
+                  if (quick.isNotEmpty) ...[
+                    SizedBox(height: short ? 12 : 16),
+                    Row(
+                      children: [
+                        for (final (index, offered) in quick.indexed) ...[
+                          if (index > 0) const SizedBox(width: 8),
+                          Expanded(
+                            child: _QuickAmount(
+                              offered,
+                              chosen: offered != null && offered == amount,
+                              onTap: offered == null ? null : () => onQuick(offered),
                             ),
-                          ],
+                          ),
                         ],
-                      ),
-                    ],
+                      ],
+                    ),
                   ],
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -154,7 +149,9 @@ class _Limits extends ConsumerWidget {
             ? 'In US dollars'
             : words,
         textAlign: TextAlign.center,
-        style: AppType.smallMedium.tabular.copyWith(color: Color.lerp(colors.stageInkSoft, AppColors.dark.danger, out)),
+        style: AppType.smallMedium.tabular.copyWith(
+          color: Color.lerp(colors.stageInkSoft, AppColors.stageWarning, out),
+        ),
       ),
     );
   }

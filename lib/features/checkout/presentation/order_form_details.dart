@@ -1,23 +1,21 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
-import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/validation/quantity_rule.dart';
 import 'package:imei_hub/features/catalog/domain/merchant_service.dart';
 import 'package:imei_hub/features/checkout/presentation/order_form_file.dart';
 import 'package:imei_hub/features/checkout/presentation/order_form_parts.dart';
+import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
 import 'package:imei_hub/features/files/application/files_controllers.dart';
 import 'package:imei_hub/features/orders/application/order_form_controller.dart';
 import 'package:imei_hub/features/orders/application/order_form_state.dart';
@@ -55,9 +53,9 @@ class OrderDetailsStep extends ConsumerWidget {
       if (choosesQuantity)
         KeyedSubtree(
           key: boxes.placeOf(quantityBox),
-          child: _QuantityBox(
+          child: QuantityBox(
             rule: draft.rule,
-            typed: draft.quantityText,
+            value: draft.quantityText,
             focus: boxes.focusOf(quantityBox),
             error: messages[quantityBox],
             attempt: attempt,
@@ -91,7 +89,7 @@ class OrderDetailsStep extends ConsumerWidget {
     ];
     return OrderStepFrame(
       form: form,
-      button: AppButton('Continue to payment', onTap: onContinue),
+      button: AppButton('Continue to payment', after: LucideIcons.arrowRight, onTap: onContinue),
       children: [
         Surface(padding: const EdgeInsets.all(14), child: head),
         const SizedBox(height: 12),
@@ -148,86 +146,6 @@ class OrderDetailsStep extends ConsumerWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-/// How many units: a number to type, or one of the packs.
-class _QuantityBox extends StatefulWidget {
-  const _QuantityBox({
-    required this.rule,
-    required this.typed,
-    required this.focus,
-    required this.error,
-    required this.attempt,
-    required this.onChanged,
-  });
-
-  final QuantityRule rule;
-  final String typed;
-  final FocusNode focus;
-  final String? error;
-  final int attempt;
-  final ValueChanged<String> onChanged;
-
-  @override
-  State<_QuantityBox> createState() => _QuantityBoxState();
-}
-
-class _QuantityBoxState extends State<_QuantityBox> {
-  late final TextEditingController _text = TextEditingController(text: widget.typed);
-
-  @override
-  void didUpdateWidget(_QuantityBox old) {
-    super.didUpdateWidget(old);
-    if (widget.typed != _text.text) _text.text = widget.typed;
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  Future<void> _choose(List<int> packs) async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    final chosen = await showChoiceSheet(
-      context,
-      title: 'Quantity',
-      choices: [for (final pack in packs) (value: pack, label: formatNumber(pack))],
-      chosen: widget.rule.parse(widget.typed),
-    );
-    if (chosen != null && mounted) widget.onChanged('$chosen');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final _QuantityBox(:rule, :typed, :error, :attempt) = widget;
-    if (rule.mode case PackQuantity(:final options)) {
-      return ChoiceField(
-        label: 'Quantity',
-        value: switch (rule.parse(typed)) {
-          final quantity? => formatNumber(quantity),
-          null => null,
-        },
-        error: error,
-        attempt: attempt,
-        onTap: () => unawaited(_choose(options)),
-      );
-    }
-    return AppField(
-      label: 'Quantity',
-      controller: _text,
-      focus: widget.focus,
-      error: error,
-      attempt: attempt,
-      note: rule.ruleText,
-      keyboard: TextInputType.number,
-      action: TextInputAction.next,
-      // The largest quantity the shop takes has six digits.
-      formatters: [LengthLimitingTextInputFormatter(6)],
-      tabular: true,
-      onChanged: widget.onChanged,
     );
   }
 }

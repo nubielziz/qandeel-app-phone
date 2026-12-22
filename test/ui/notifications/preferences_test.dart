@@ -360,6 +360,20 @@ void main() {
     expect(find.text('Save'), findsNothing);
   });
 
+  testScreen('the keyboard stays open until the amount is saved', (screen) async {
+    await _prepare(screen);
+    await screen.show(_page());
+    final answer = Completer<FakeReply>();
+    screen.api.on('PUT', preferences, (_) => answer.future);
+    await screen.type(_field, '50');
+    await screen.tester.testTextInput.receiveAction(TextInputAction.done);
+    await screen.pass();
+    expect((savesOf(screen).length, _hasFocus(screen)), (1, true));
+    answer.complete(FakeReply(200, preferencesJson(threshold: '50.0000')));
+    await screen.settle();
+    expect(_hasFocus(screen), isFalse);
+  });
+
   testScreen('an amount the API refuses says why under the field', (screen) async {
     await _prepare(screen);
     await screen.show(_page());

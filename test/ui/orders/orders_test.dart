@@ -14,7 +14,6 @@ import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/orders/presentation/orders_list.dart';
 import 'package:imei_hub/features/orders/presentation/orders_rows.dart';
-import 'package:imei_hub/features/orders/presentation/orders_time.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 import '../../support/contract.dart';
@@ -45,7 +44,16 @@ void main() {
     screenPictures(
       'orders_list_customer',
       prepare: (screen) => screen.enterCustomer([
-        customerRow(4023, 'processing', service: unlock, token: _tokens[0], at: '2026-11-09T17:20:00.000Z'),
+        customerRow(
+          4023,
+          'processing',
+          service: unlock,
+          price: '13.7500',
+          tax: '2.7500',
+          currency: 'GBP',
+          token: _tokens[0],
+          at: '2026-11-09T17:20:00.000Z',
+        ),
         customerRow(4022, 'completed', price: '13.7500', tax: '2.7500', currency: 'GBP', token: _tokens[1]),
         customerRow(4021, 'rejected', service: frp, price: '20.5500', at: '2026-11-08T18:20:00.000Z'),
       ]),
@@ -87,17 +95,6 @@ void main() {
         await screen.tap(find.text('Highest total'));
       },
     );
-  });
-
-  test('a time is short, in UTC, and names its day', () {
-    String text(String moment) => orderTime(DateTime.parse(moment), now: testNow);
-    expect(text('2026-11-09T08:30:00Z'), 'Today, 08:30');
-    expect(text('2026-11-09T01:30:00+03:00'), 'Yesterday, 22:30');
-    expect(text('2026-11-08T00:00:00Z'), 'Yesterday, 00:00');
-    expect(text('2026-11-07T23:59:00Z'), '7 Nov, 23:59');
-    expect(text('2025-12-20T11:48:00Z'), '20 Dec 2025, 11:48');
-    // The phone's clock is behind the shop's.
-    expect(text('2026-11-10T00:01:00Z'), 'Today, 00:01');
   });
 
   group('a merchant', () {
@@ -219,6 +216,38 @@ void main() {
       expect(find.text('Apply filters'), findsNothing);
     });
 
+    for (final (outcome, answer, told) in [
+      ('gets the file', FakeReply(200, 'id,status', {'content-type': 'text/csv'}), 'File saved'),
+      (
+        'is told why there is none',
+        problemReply(422, 'VALIDATION'),
+        'There are too many orders for one file. Narrow the filters and try again.',
+      ),
+    ]) {
+      testScreen('who closes the sheet while the file is made $outcome', (screen) async {
+        await screen.enterMerchant(boardRows);
+        final file = Completer<FakeReply>();
+        screen.api.on('GET', _export, (_) => file.future);
+        await screen.show(ordersTab());
+        await screen.tap(_button('Filters'));
+        await screen.tap(find.text('Export CSV'));
+        await screen.tester.tapAt(const Offset(200, 60));
+        await screen.settle();
+        expect(find.text('Apply filters'), findsNothing);
+
+        await screen.tap(_button('Filters'));
+        expect(find.bySemanticsLabel(RegExp('^Export CSV, ')), findsOne);
+        await screen.tester.tapAt(const Offset(200, 60));
+        await screen.settle();
+
+        file.complete(answer);
+        await screen.pass();
+        expect(find.text(told), findsOne);
+        expect(screen.phone.saved, hasLength(answer.status == 200 ? 1 : 0));
+        expect(screen.api.sent('GET', _export), hasLength(1));
+      });
+    }
+
     testScreen('keeps the choice open that was opened while the file is made', (screen) async {
       // Without a notice over the buttons.
       screen.phone.savesFiles = false;
@@ -258,6 +287,7 @@ void main() {
       await screen.tap(_button('Filters'));
       await screen.tap(find.text('Export CSV'));
       expect(find.text('There are too many orders for one file. Narrow the filters and try again.'), findsOne);
+      expect(find.text('Apply filters'), findsOne);
       expect(screen.phone.saved, isEmpty);
     });
 
@@ -311,6 +341,17 @@ void main() {
       await screen.pass(2000);
       expect(screen.tester.getTopLeft(row), place);
       expect(find.byType(RunningOrderRow, skipOffstage: false), findsNWidgets(26));
+    });
+
+    testScreen('sees an order with a status of a newer API as one that still runs', (screen) async {
+      await screen.enterMerchant([merchantRow(2, 'on_hold'), merchantRow(1, 'completed')]);
+      await screen.show(ordersTab());
+      final row = _row(RunningOrderRow, 'In progress');
+      expect(row, findsOne);
+      expect(
+        screen.tester.widget<OrderOrbit>(find.descendant(of: row, matching: find.byType(OrderOrbit))).stage,
+        OrbitStage.pending,
+      );
     });
 
     testScreen('sees the ring close before a finished order moves down', (screen) async {
@@ -394,6 +435,16 @@ void main() {
       expect(screen.routes.visited, isEmpty);
       await screen.tap(find.textContaining('SF-4022'));
       expect(screen.routes.visited, [AppDestination.order(_tokens[0])]);
+    });
+
+    testScreen('sees what a running order cost, which its page does not say', (screen) async {
+      await screen.enterCustomer([
+        customerRow(4023, 'processing', token: _tokens[0], price: '13.7500', tax: '2.7500', currency: 'GBP'),
+        customerRow(4022, 'pending', service: frp, price: '20.5500', token: _tokens[1]),
+      ]);
+      await screen.show(ordersTab());
+      expect(find.text(r'$13.75 · Plus VAT $2.75 · Paid in GBP'), findsOne);
+      expect(find.text(r'$20.55'), findsOne);
     });
 
     testScreen('sees the orders of one state', (screen) async {

@@ -5,6 +5,7 @@ import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -145,7 +146,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     final read = _read;
     if (read == null || read.list != shown) return null;
     final today = formatDate(read.time) == formatDate(ref.read(clockProvider)());
-    return 'Prices from ${today ? formatTime(read.time) : formatDateTime(read.time)}';
+    return 'Prices from ${today ? clockTimeUtc(read.time) : formatDateTime(read.time)}';
   }
 
   /// The list for an IMEI takes only categories of its own kind; a search counts what it found in all of them.
@@ -224,7 +225,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     return PullToRefresh(
       onRefresh: () => _refresh(shown),
       child: LoadsMore(
-        onMore: () => unawaited(controller.loadMore()),
+        onMore: controller.loadMore,
         child: CustomScrollView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -234,7 +235,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
               sliver: SliverList.list(
                 children: [
                   if (offline)
-                    OfflineBanner(note: _ageOf(shown), onRetry: () => unawaited(_refresh(shown)))
+                    OfflineBanner(note: _ageOf(shown), onRetry: () => _refresh(shown))
                   else
                     ServicesSearchBox(
                       text: query.search,
@@ -291,7 +292,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
               padding: EdgeInsets.fromLTRB(AppPage.side, 0, AppPage.side, end),
               sliver: SliverToBoxAdapter(
                 child: switch (list.value) {
-                  final list? => ListEnd(list, onMore: () => unawaited(controller.loadMore())),
+                  final list? => ListEnd(list, onMore: controller.loadMore),
                   null => const SizedBox.shrink(),
                 },
               ),
@@ -369,9 +370,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
                 Arrival(
                   key: ValueKey(service.id),
                   index: first + place,
-                  child: offline
-                      ? OldServiceTile(service, place: _place, imei: imei)
-                      : ServiceTile(service, place: _place, imei: imei),
+                  child: ServiceTile(service, place: _place, imei: imei, outOfReach: offline),
                 ),
             ]),
           ),

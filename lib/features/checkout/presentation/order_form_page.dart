@@ -18,7 +18,6 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
-import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/validation/order_field.dart';
 import 'package:imei_hub/features/catalog/domain/merchant_service.dart';
@@ -26,6 +25,7 @@ import 'package:imei_hub/features/catalog/domain/service.dart';
 import 'package:imei_hub/features/checkout/presentation/order_form_details.dart';
 import 'package:imei_hub/features/checkout/presentation/order_form_parts.dart';
 import 'package:imei_hub/features/checkout/presentation/order_form_review.dart';
+import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
 import 'package:imei_hub/features/files/application/files_controllers.dart';
 import 'package:imei_hub/features/files/domain/file_rules.dart';
 import 'package:imei_hub/features/orders/application/order_form_controller.dart';
@@ -159,7 +159,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             TopBar(review ? 'Review and pay' : 'Service details'),
-            if (form is OrderFormLoading || form is OrderFormOpen) _StepBar(review: review),
+            if (form is OrderFormLoading || form is OrderFormOpen) StepBar(review: review),
           ],
         ),
         child: LoadingSwap(
@@ -168,9 +168,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
           child: switch (form) {
             OrderFormLoading() => const SizedBox.expand(),
             final OrderFormOpen form => _steps(form, review: review),
-            OrderFormFailed(:final failure) => _Message(
-              FailureMessage(failure, onRetry: () => unawaited(_form.reload())),
-            ),
+            OrderFormFailed(:final failure) => _Message(FailureMessage(failure, onRetry: _form.reload)),
             OrderFormUnavailable() => _Message(
               ref.watch(accountScopeOrNullProvider) == null ? const _SignedOut() : const _Unavailable(),
             ),
@@ -182,7 +180,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
 
   Widget _steps(OrderFormOpen form, {required bool review}) {
     final service = form.draft.detail.service;
-    final head = ServiceHead(name: service.name, category: service.category.name, art: _artOf(service));
+    final head = ServiceHead(name: service.name, note: service.category.name, art: _artOf(service));
     final total = moneyText(ref, form.draft.total);
     return _SlidingSteps(
       review: review,
@@ -201,40 +199,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
         slot: _slot,
         total: total,
         payButton: _payButton,
-        onPay: form.reloadFailure == null ? () => unawaited(_pay(total)) : () => unawaited(_form.reload()),
-      ),
-    );
-  }
-}
-
-/// How far the order is: two bars under the title.
-class _StepBar extends StatelessWidget {
-  const _StepBar({required this.review});
-
-  final bool review;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    Widget bar(Color color) => Expanded(
-      child: Container(
-        height: 4,
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
-      ),
-    );
-    return Semantics(
-      container: true,
-      liveRegion: true,
-      label: review ? 'Step 2 of 2' : 'Step 1 of 2',
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppPage.side, 4, AppPage.side, 0),
-        child: Between(
-          on: review,
-          builder: (context, reached, _) => Row(
-            spacing: 6,
-            children: [bar(colors.primary), bar(Color.lerp(colors.lineStrong, colors.primary, reached)!)],
-          ),
-        ),
+        onPay: form.reloadFailure == null ? () => _pay(total) : _form.reload,
       ),
     );
   }

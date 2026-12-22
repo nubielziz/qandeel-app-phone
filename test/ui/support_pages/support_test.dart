@@ -61,13 +61,13 @@ void main() {
   );
 
   group('the tickets of an account', () {
-    testScreen('say who wrote last and open their conversation', (screen) async {
+    testScreen('say who wrote last and when, and open their conversation', (screen) async {
       await merchant(screen);
       await screen.show(const SupportPage());
-      expect(find.text('New reply, ticket T-1318'), findsOneWidget);
-      expect(find.text('You wrote, ticket T-1305'), findsOneWidget);
-      expect(find.text('Support replied, ticket T-1291'), findsOneWidget);
-      expect(find.text('No messages yet, ticket T-1290'), findsOneWidget);
+      expect(find.text('New reply, ticket T-1318 · Today'), findsOneWidget);
+      expect(find.text('You wrote, ticket T-1305 · Yesterday'), findsOneWidget);
+      expect(find.text('Support replied, ticket T-1291 · Oct\u00a020,\u00a02026'), findsOneWidget);
+      expect(find.text('No messages yet, ticket T-1290 · Feb\u00a03,\u00a02025'), findsOneWidget);
       await screen.tap(find.text('Payment not in wallet'));
       expect(screen.routes.visited, [const AppDestination.ticket(1318)]);
     });

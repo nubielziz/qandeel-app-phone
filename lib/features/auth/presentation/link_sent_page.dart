@@ -14,7 +14,6 @@ import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/features/auth/presentation/link_paste.dart';
 import 'package:material_ui/material_ui.dart';
@@ -160,58 +159,54 @@ class _Head extends StatelessWidget {
     // A phone with little room gives it to the words.
     final scale = MediaQuery.sizeOf(context).height < 700 ? 0.66 : 1.0;
     final barEnd = MediaQuery.paddingOf(context).top + 56;
-    return AnnotatedRegion(
-      // The status bar has light signs only as long as the stage is under it.
-      value: systemBars(context, overDark: true, ground: colors.stage),
-      child: LayoutBuilder(
-        builder: (context, room) => Stage(
-          radius: Stage.headCorners,
-          ringLight: RingLight(
-            centre: Offset(room.maxWidth / 2, barEnd + (_ring / 2 - _over) * scale),
-            radius: 170 * scale,
-            strength: 0.15,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const TopBar('', color: AppColors.onStage),
-              SizedBox(
-                height: (_ring - _over - _under) * scale,
-                child: OverflowBox(
-                  maxHeight: _ring * scale,
-                  alignment: const Alignment(0, 2 * _over / (_over + _under) - 1),
-                  child: _MailRing(scale: scale),
-                ),
+    return LayoutBuilder(
+      builder: (context, room) => Stage(
+        radius: Stage.headCorners,
+        ringLight: RingLight(
+          centre: Offset(room.maxWidth / 2, barEnd + (_ring / 2 - _over) * scale),
+          radius: 170 * scale,
+          strength: 0.15,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const TopBar('', color: AppColors.onStage),
+            SizedBox(
+              height: (_ring - _over - _under) * scale,
+              child: OverflowBox(
+                maxHeight: _ring * scale,
+                alignment: const Alignment(0, 2 * _over / (_over + _under) - 1),
+                child: _MailRing(scale: scale),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
-                child: Column(
-                  children: [
-                    Semantics(
-                      header: true,
-                      namesRoute: true,
-                      child: const Text('Check your email', textAlign: TextAlign.center, style: AppType.stageTitle),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
+              child: Column(
+                children: [
+                  Semantics(
+                    header: true,
+                    namesRoute: true,
+                    child: const Text('Check your email', textAlign: TextAlign.center, style: AppType.stageTitle),
+                  ),
+                  const SizedBox(height: 8),
+                  Text.rich(
+                    TextSpan(
+                      text: kind._before,
+                      children: [
+                        TextSpan(
+                          text: email,
+                          style: const TextStyle(color: AppColors.onStage, fontWeight: FontWeight.w600),
+                        ),
+                        TextSpan(text: kind._after),
+                      ],
                     ),
-                    const SizedBox(height: 8),
-                    Text.rich(
-                      TextSpan(
-                        text: kind._before,
-                        children: [
-                          TextSpan(
-                            text: email,
-                            style: const TextStyle(color: AppColors.onStage, fontWeight: FontWeight.w600),
-                          ),
-                          TextSpan(text: kind._after),
-                        ],
-                      ),
-                      textAlign: TextAlign.center,
-                      style: AppType.body.copyWith(color: colors.stageInkSoft),
-                    ),
-                  ],
-                ),
+                    textAlign: TextAlign.center,
+                    style: AppType.body.copyWith(color: colors.stageInkSoft),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

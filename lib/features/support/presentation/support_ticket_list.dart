@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/ticket_words.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -15,6 +17,7 @@ import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
@@ -22,14 +25,6 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/support/application/ticket_list_controllers.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_access.dart';
-
-/// The word of each state a ticket can be in, and its colour.
-const _states = {
-  TicketStatus.newTicket: ('New', Tone.accent),
-  TicketStatus.open: ('In progress', Tone.warning),
-  TicketStatus.pending: ('Awaiting reply', Tone.quiet),
-  TicketStatus.resolved: ('Resolved', Tone.success),
-};
 
 /// The tickets of the signed-in account, newest activity first.
 class AccountTickets extends ConsumerWidget {
@@ -41,7 +36,9 @@ class AccountTickets extends ConsumerWidget {
       context,
       title: 'Show tickets',
       choices: [
-        for (final status in [null, ..._states.keys]) (value: (status,), label: _filterName(status)),
+        (value: (null,), label: _filterName(null)),
+        for (final status in TicketStatus.values)
+          if (status != TicketStatus.unknown) (value: (status,), label: _filterName(status)),
       ],
       chosen: (shown,),
     );
@@ -49,10 +46,11 @@ class AccountTickets extends ConsumerWidget {
     if (chosen case (final status,)) ref.read(ticketStatusFilterProvider.notifier).show({?status});
   }
 
-  void _readAgain(BuildContext context, WidgetRef ref) =>
-      unawaited(refreshOrTell(context, ref.read(ticketListProvider.notifier).refresh));
+  Future<void> _readAgain(BuildContext context, WidgetRef ref) =>
+      refreshOrTell(context, ref.read(ticketListProvider.notifier).refresh);
 
-  static String _filterName(TicketStatus? shown) => _states[shown]?.$1 ?? 'All tickets';
+  static String _filterName(TicketStatus? shown) =>
+      (shown == null ? null : ticketStatusWords(shown)?.$1) ?? 'All tickets';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -98,7 +96,7 @@ class AccountTickets extends ConsumerWidget {
                   ],
                 ),
               ),
-              ListEnd(tickets, onMore: () => unawaited(ref.read(ticketListProvider.notifier).loadMore())),
+              ListEnd(tickets, onMore: ref.read(ticketListProvider.notifier).loadMore),
             ],
           ),
         },
@@ -203,28 +201,27 @@ class SupportSection extends StatelessWidget {
   );
 }
 
-/// A ticket of the account: its subject, who wrote last, and where it stands.
-class _TicketRow extends StatelessWidget {
+/// A ticket of the account: its subject, who wrote last and on which day, and where it stands.
+class _TicketRow extends ConsumerWidget {
   const _TicketRow(this.ticket);
 
   final TicketRow ticket;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final last = switch (ticket.lastMessageFrom) {
       _ when ticket.hasUnread => 'New reply',
       MessageSender.you => 'You wrote',
       MessageSender.support => 'Support replied',
       MessageSender.unknown || null => 'No messages yet',
     };
+    // A line never parts the day.
+    final day = dayWord(ticket.activityAt, now: ref.watch(clockProvider)()).replaceAll(' ', '\u00a0');
     return _Row(
       title: ticket.subject,
-      note: '$last, ticket ${ticket.number}',
+      note: '$last, ticket ${ticket.number} · $day',
       isNews: ticket.hasUnread,
-      badge: switch (_states[ticket.status]) {
-        (final word, final tone) => StateBadge(word, tone: tone),
-        null => null,
-      },
+      badge: ticketBadge(ticket.status),
       onTap: () => Go.of(context).to(switch (ticket.access) {
         TicketByToken(:final token) => AppDestination.guestTicket(token),
         TicketById(:final id) => AppDestination.ticket(id),

@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -12,16 +13,6 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 
-/// The word for where an order stands.
-String orderStatusText(OrderStatus status) => switch (status) {
-  OrderStatus.pending => 'Pending',
-  OrderStatus.processing => 'Processing',
-  OrderStatus.completed => 'Completed',
-  OrderStatus.rejected => 'Rejected',
-  // A status this version of the app does not know yet is still on its way.
-  OrderStatus.unknown => 'In progress',
-};
-
 /// One order as the list shows it, whether it is a merchant's, a customer's or one a visitor keeps on this phone.
 @immutable
 final class OrderEntry {
@@ -33,6 +24,7 @@ final class OrderEntry {
     this.type = ServiceType.unknown,
     this.number,
     this.delivery,
+    this.paid,
     this.extra,
     this.price,
     this.onTap,
@@ -50,6 +42,9 @@ final class OrderEntry {
 
   /// How long a running order takes, where that is known; else its [time] stands there.
   final String? delivery;
+
+  /// What a running order cost, where its own page does not say it.
+  final String? paid;
 
   /// One more fact under a finished order, such as its tax or how a verification stands.
   final String? extra;
@@ -99,12 +94,7 @@ class RunningOrderRow extends StatelessWidget {
             children: [
               OrderOrbit(
                 size: 84,
-                stage: switch (order.status) {
-                  OrderStatus.pending => OrbitStage.pending,
-                  OrderStatus.processing || OrderStatus.unknown => OrbitStage.processing,
-                  OrderStatus.completed => OrbitStage.completed,
-                  OrderStatus.rejected => OrbitStage.rejected,
-                },
+                stage: orderStage(order.status),
                 fills: order._art.fills,
                 onOver: onOver,
                 child: order._art.picture(width: 84),
@@ -145,6 +135,7 @@ class RunningOrderRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(order.delivery ?? order.time, style: AppType.caption.copyWith(color: soft)),
+                      if (order.paid case final paid?) Text(paid, style: AppType.caption.tabular.copyWith(color: soft)),
                     ],
                   ),
                 ),
@@ -262,7 +253,7 @@ class _MarkedPlate extends StatelessWidget {
             height: 22,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: done ? AppColors.markDone : AppColors.markRefused,
+              color: done ? AppColors.done : AppColors.markRefused,
               shape: BoxShape.circle,
               boxShadow: [BoxShadow(color: context.colors.surface, spreadRadius: 3)],
             ),

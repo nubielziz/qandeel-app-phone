@@ -129,20 +129,22 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormSt
   }
 
   Widget _orderField(AsyncValue<List<TicketOrder>> orders, List<TicketOrder> offered) {
-    const label = 'Related order (optional)';
+    const label = 'Related order';
     const notLoaded = 'Your orders could not be loaded.';
     final id = _orderOf(offered);
     if (orders.hasError && offered.isEmpty) {
       return ChoiceField(
         label: label,
+        optional: true,
         value: null,
         hint: 'Load your orders again',
         note: notLoaded,
-        onTap: () => unawaited(refreshOrTell(context, ref.read(ticketOrdersProvider.notifier).refresh)),
+        onTap: () => refreshOrTell(context, ref.read(ticketOrdersProvider.notifier).refresh),
       );
     }
     return ChoiceField(
       label: label,
+      optional: true,
       value: offered.where((order) => order.id == id).firstOrNull?.label,
       hint: orders.isLoading ? 'Loading your orders' : 'No related order',
       note: orders.hasError ? notLoaded : null,

@@ -8,7 +8,10 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 enum StepPhase {
   done('Done'),
   now('Current step'),
-  next('Not yet');
+  next('Not yet'),
+
+  /// The way ended here without a result.
+  refused('Refused');
 
   const StepPhase(this.spoken);
 
@@ -16,17 +19,19 @@ enum StepPhase {
   final String spoken;
 }
 
-/// One line of the way an order goes, with its time or amount.
+/// One line of the way an order goes, with its time or amount. Where there is no room beside the title, [end] stands under it. A
+/// [note] says more in a line of its own.
 @immutable
 final class OrderStep {
-  const OrderStep(this.title, {required this.state, this.end});
+  const OrderStep(this.title, {required this.state, this.end, this.note});
 
   final String title;
   final String? end;
+  final String? note;
   final StepPhase state;
 }
 
-/// The way an order goes, from top to bottom. On the dark stage the step that runs now is gold.
+/// The way an order goes, from top to bottom. On the dark stage the step that runs now is gold and a refusal red.
 class StepList extends StatelessWidget {
   const StepList(this.steps, {super.key, this.onStage = false});
 
@@ -52,12 +57,23 @@ class _StepRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final size = onStage ? 24.0 : 22.0;
-    final (doneGround, doneInk) = onStage
-        ? (const Color(0x29ffffff), AppColors.onStage)
-        : (colors.successSoft, colors.success);
-    final (nowGround, nowInk) = onStage ? (AppColors.gold, AppColors.onGold) : (colors.primary, AppColors.onPrimary);
     final rest = onStage ? const Color(0x4dffffff) : colors.lineStrong;
     final soft = onStage ? colors.stageInkSoft : colors.inkFaint;
+    final (ground, icon) = switch (step.state) {
+      StepPhase.done => (
+        onStage ? const Color(0x29ffffff) : colors.successSoft,
+        AppIcon(LucideIcons.check, size: size - 9, stroke: 3, color: onStage ? AppColors.onStage : colors.success),
+      ),
+      StepPhase.now => (
+        onStage ? AppColors.gold : colors.primary,
+        AppIcon(LucideIcons.zap, size: size - 10, stroke: 2.4, color: onStage ? AppColors.onGold : AppColors.onPrimary),
+      ),
+      StepPhase.refused => (
+        onStage ? AppColors.markRefused : colors.dangerSoft,
+        AppIcon(LucideIcons.x, size: size - 9, stroke: 3, color: onStage ? AppColors.onStage : colors.danger),
+      ),
+      StepPhase.next => (rest, null),
+    };
     return Semantics(
       container: true,
       value: step.state.spoken,
@@ -75,19 +91,10 @@ class _StepRow extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: (step.state == StepPhase.now ? nowGround : doneGround).withValues(
-                        alpha: (step.state == StepPhase.now ? nowGround : doneGround).a * reached,
-                      ),
+                      color: ground.withValues(alpha: ground.a * reached),
                       border: Border.all(color: rest.withValues(alpha: rest.a * (1 - reached)), width: 2),
                     ),
-                    child: step.state == StepPhase.next
-                        ? null
-                        : AppIcon(
-                            step.state == StepPhase.now ? LucideIcons.zap : LucideIcons.check,
-                            size: size - (step.state == StepPhase.now ? 10 : 9),
-                            stroke: step.state == StepPhase.now ? 2.4 : 3,
-                            color: step.state == StepPhase.now ? nowInk : doneInk,
-                          ),
+                    child: icon,
                   ),
                 ),
                 if (!last)
@@ -99,28 +106,30 @@ class _StepRow extends StatelessWidget {
             SizedBox(width: onStage ? 14 : 12),
             Expanded(
               child: Padding(
-                padding: EdgeInsets.only(bottom: last ? 2 : (onStage ? 18 : 16)),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                // The first line stands at the middle of the circle.
+                padding: EdgeInsets.only(top: onStage ? 1 : 0, bottom: last ? 2 : (onStage ? 19 : 16)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Text(
-                        step.title,
-                        style: AppType.bodyStrong.copyWith(color: step.state == StepPhase.next ? soft : null),
-                      ),
-                    ),
-                    if (step.end case final end?) ...[
-                      const SizedBox(width: 12),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1.5),
-                        child: Text(
-                          end,
-                          style: AppType.small.tabular.copyWith(
-                            color: onStage && step.state == StepPhase.now ? AppColors.gold : soft,
-                          ),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      children: [
+                        Text(
+                          step.title,
+                          style: AppType.bodyStrong.copyWith(color: step.state == StepPhase.next ? soft : null),
                         ),
-                      ),
-                    ],
+                        if (step.end case final end?)
+                          Text(
+                            end,
+                            style: AppType.small.tabular.copyWith(
+                              color: onStage && step.state == StepPhase.now ? AppColors.gold : soft,
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (step.note case final note?) Text(note, style: AppType.small.copyWith(color: soft)),
                   ],
                 ),
               ),

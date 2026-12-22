@@ -18,6 +18,7 @@ abstract final class AppType {
   static const heading = _Inter(20, 26, FontWeight.w700, -0.02, [FontVariation('opsz', 20)]);
   static const subheading = _Inter(17, 23, FontWeight.w600, -0.01, [FontVariation('opsz', 17)]);
   static const price = _Inter(17, 22, FontWeight.w800, -0.02, [FontVariation('opsz', 17)]);
+  static const buttonLarge = _Inter(17, 23, FontWeight.w700, -0.01, [FontVariation('opsz', 17)]);
   static const button = _Inter(16, 22, FontWeight.w700, -0.01, [FontVariation('opsz', 16)]);
   static const buttonSmall = _Inter(15, 22, FontWeight.w700, -0.01, [FontVariation('opsz', 15)]);
   static const input = _Inter(16, 22, FontWeight.w500, 0, [FontVariation('opsz', 16)]);

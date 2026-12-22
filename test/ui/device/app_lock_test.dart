@@ -227,6 +227,25 @@ void main() {
       await screen.pass();
       expect(locked, findsOneWidget);
     });
+
+    lockScreen('the recent apps show no page of a locked account', (screen) async {
+      await prepare(screen, settings: null);
+      await start(screen);
+      expect(screen.phone.hiddenInRecents, isFalse);
+      final settings = screen.container.read(phoneSettingsProvider.notifier)
+        ..change((settings) => settings.copyWith(unlock: true));
+      await screen.pass();
+      expect(screen.phone.hiddenInRecents, isTrue);
+      settings.change((settings) => settings.copyWith(unlock: false));
+      await screen.pass();
+      expect(screen.phone.hiddenInRecents, isFalse);
+    });
+
+    lockScreen('nor before the settings of the phone are read', (screen) async {
+      await prepare(screen);
+      await screen.tester.pumpWidget(_app(screen));
+      expect(screen.phone.hiddenInRecents, isTrue);
+    });
   });
 
   group('the question of the phone', () {

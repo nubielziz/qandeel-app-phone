@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -19,7 +20,6 @@ import 'package:imei_hub/features/orders/application/order_list_controllers.dart
 import 'package:imei_hub/features/orders/domain/order_dashboard.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
-import 'package:intl/intl.dart';
 
 const _title = 'Account';
 const _side = AppPage.side;
@@ -74,7 +74,7 @@ class AccountHead extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         _Mark(merchant ? 'Merchant' : 'Retail'),
-                        _Mark('Since ${_monthOf(account.createdAt)}'),
+                        _Mark('Since ${monthAndYear(account.createdAt)}'),
                       ],
                     ),
                   ],
@@ -90,6 +90,8 @@ class AccountHead extends StatelessWidget {
             icon: LucideIcons.pencil,
             kind: ButtonKind.stageQuiet,
             small: true,
+            corners: 14,
+            style: AppType.bodyStrong,
             onTap: () => Go.of(context).to(const AppDestination.settings()),
           ),
         ),
@@ -100,9 +102,6 @@ class AccountHead extends StatelessWidget {
       ],
     );
   }
-
-  /// "March 2025": the day says nothing here.
-  static String _monthOf(DateTime moment) => DateFormat('MMMM y', 'en_US').format(moment.toUtc());
 }
 
 /// A small word on the dark head.
@@ -115,7 +114,7 @@ class _Mark extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 24),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(12)),
+    decoration: BoxDecoration(color: AppColors.stageMark, borderRadius: BorderRadius.circular(12)),
     child: Text(label, style: AppType.captionStrong),
   );
 }
@@ -175,7 +174,7 @@ class _Numbers extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (index, cell) in cells.skip(start).take(inRow).indexed) ...[
-                  if (index > 0) const SizedBox(width: 1, child: ColoredBox(color: AppColors.stageQuiet)),
+                  if (index > 0) const SizedBox(width: 1, child: ColoredBox(color: AppColors.stageMark)),
                   Expanded(child: cell),
                 ],
               ],
@@ -214,7 +213,7 @@ class _Number extends StatelessWidget {
             SizedBox(
               height: context.lineOf(AppType.total),
               child: count == null
-                  ? const Center(child: _StageBone(width: 34, height: 16))
+                  ? const Center(child: Bone(width: 34, height: 16, onStage: true))
                   : FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
@@ -321,14 +320,14 @@ class WaitingHead extends StatelessWidget {
           label: 'Loading your account',
           child: Row(
             children: [
-              _StageBone(width: 66, height: 66),
+              Bone(width: 66, height: 66, onStage: true),
               SizedBox(width: 14),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _StageBone(width: 168, height: 18),
+                  Bone(width: 168, height: 18, onStage: true),
                   SizedBox(height: 10),
-                  _StageBone(width: 124, height: 12),
+                  Bone(width: 124, height: 12, onStage: true),
                 ],
               ),
             ],
@@ -336,21 +335,6 @@ class WaitingHead extends StatelessWidget {
         ),
       ),
     ],
-  );
-}
-
-/// The grey shape of the skeletons, on the dark head.
-class _StageBone extends StatelessWidget {
-  const _StageBone({required this.width, required this.height});
-
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(height / 2)),
   );
 }
 

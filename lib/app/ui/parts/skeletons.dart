@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/motion/loop.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/cards.dart';
+import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -39,24 +40,33 @@ class Breathing extends StatelessWidget {
 
 /// One grey shape: a line of text, a picture or a button that is still to come.
 class Bone extends StatelessWidget {
-  const Bone({super.key, this.width, this.height = 11, this.radius});
+  const Bone({super.key, this.width, this.height = 11, this.radius, this.onStage = false});
 
   /// Null for the whole width.
   final double? width;
   final double height;
   final double? radius;
 
+  /// Whether it lies on the dark stage.
+  final bool onStage;
+
   @override
   Widget build(BuildContext context) => Container(
     width: width ?? double.infinity,
     height: height,
-    decoration: BoxDecoration(color: context.colors.bone, borderRadius: BorderRadius.circular(radius ?? height / 2)),
+    decoration: BoxDecoration(
+      color: onStage ? AppColors.stageQuiet : context.colors.bone,
+      borderRadius: BorderRadius.circular(radius ?? height / 2),
+    ),
   );
 }
 
 /// The shape of a [ServiceCard], with the same height.
 class ServiceCardBones extends StatelessWidget {
-  const ServiceCardBones({super.key});
+  const ServiceCardBones({super.key, this.tall = false});
+
+  /// As the card's.
+  final bool tall;
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +76,10 @@ class ServiceCardBones extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(height: ServiceCard.pictureHeight, color: context.colors.boneWide),
+          Container(
+            height: ServiceCard.pictureHeightOf(tall: tall),
+            color: context.colors.boneWide,
+          ),
           Padding(
             padding: const EdgeInsets.all(12),
             child: Column(
@@ -112,9 +125,12 @@ class ServiceCardBones extends StatelessWidget {
 
 /// The shape of a group of rows with an icon, a title and a note.
 class RowBones extends StatelessWidget {
-  const RowBones({super.key, this.count = 4});
+  const RowBones({super.key, this.count = 4, this.switches = false});
 
   final int count;
+
+  /// Whether a [SwitchRow] comes in place of each, which is higher than a [LinkRow].
+  final bool switches;
 
   @override
   Widget build(BuildContext context) => Surface(
@@ -122,23 +138,23 @@ class RowBones extends StatelessWidget {
       children: [
         for (var i = 0; i < count; i++)
           Container(
-            height: LinkRow.heightWithNote(context) + (i == 0 ? 0 : 1),
+            height: switches ? SwitchRow.heightWithNote(context) : LinkRow.heightWithNote(context),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               border: i == 0 ? null : Border(top: BorderSide(color: context.colors.line)),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Bone(width: 36, height: 36),
-                SizedBox(width: 12),
-                Expanded(
+                const Bone(width: 36, height: 36),
+                const SizedBox(width: 12),
+                const Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [Bone(width: 118), SizedBox(height: 9), Bone(width: 172, height: 10)],
                   ),
                 ),
-                Bone(width: 52, height: 12),
+                Bone(width: 52, height: switches ? 32 : 12),
               ],
             ),
           ),

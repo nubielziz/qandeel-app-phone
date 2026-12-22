@@ -7,11 +7,13 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/take_back.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
+import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/app/ui/theme/app_theme.dart';
 
 /// Reads the list below it again when it is pulled down. The pull moves the ball along the ring; letting go sends it into orbit.
 class PullToRefresh extends StatefulWidget {
-  const PullToRefresh({required this.onRefresh, required this.child, super.key, this.top = 0, this.color});
+  const PullToRefresh({required this.onRefresh, required this.child, super.key, this.top = 0, this.onStage = false});
 
   final Future<void> Function() onRefresh;
 
@@ -21,8 +23,9 @@ class PullToRefresh extends StatefulWidget {
   /// Where the ring comes from under: the height of a bar that lies over the list.
   final double top;
 
-  /// Other than gold, where the gold would be hard to see.
-  final Color? color;
+  /// Whether the list begins with a [Stage] at the upper edge of the phone. The stage then goes on in the gap that a pull opens
+  /// above it, and stays behind the signs of the status bar when it was scrolled away.
+  final bool onStage;
 
   @override
   State<PullToRefresh> createState() => _PullToRefreshState();
@@ -35,12 +38,16 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   static const _armed = 76.0;
   static const _open = 64.0;
 
+  /// The way of the list after which the status bar has its dark ground.
+  static const _covered = 56.0;
+
   /// The finger moves further than the list: the pull feels elastic.
   static const _resistance = 0.5;
 
   late final AnimationController _pull = AnimationController.unbounded(vsync: this, value: 0)..addListener(_draw);
   late final AnimationController _around = AnimationController(vsync: this, duration: Motion.orbit)..addListener(_draw);
   final _value = ValueNotifier(const OrbitValue(0));
+  final _scrolled = ValueNotifier<double>(0);
 
   bool _held = false;
   bool _busy = false;
@@ -88,8 +95,21 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
 
   void _shrink(double by) => _pull.value = math.max(0, _pull.value - by * _resistance);
 
-  bool _onScroll(ScrollNotification note) {
-    if (note.depth != 0 || note.metrics.axis != Axis.vertical || _busy) return false;
+  bool _onNote(Notification note) {
+    switch (note) {
+      // The list itself moves with the pull; Android's stretch stays for its lower end.
+      case OverscrollIndicatorNotification(leading: true):
+        note.disallowIndicator();
+      case ScrollMetricsNotification(depth: 0, :final metrics) when metrics.axis == Axis.vertical:
+        _scrolled.value = metrics.pixels;
+      case ScrollNotification(depth: 0, :final metrics) when metrics.axis == Axis.vertical:
+        _scrolled.value = metrics.pixels;
+        if (!_busy) _follow(note);
+    }
+    return false;
+  }
+
+  void _follow(ScrollNotification note) {
     switch (note) {
       case OverscrollNotification(:final overscroll, dragDetails: _?) when overscroll < 0:
         _held = true;
@@ -110,7 +130,6 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
         _letGo();
       default:
     }
-    return false;
   }
 
   void _letGo() {
@@ -156,51 +175,74 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
     _pull.dispose();
     _around.dispose();
     _value.dispose();
+    _scrolled.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Semantics(
     customSemanticsActions: {const CustomSemanticsAction(label: 'Refresh'): () => unawaited(_refresh())},
-    child: NotificationListener<OverscrollIndicatorNotification>(
-      // The list itself moves with the pull; Android's stretch stays for its lower end.
-      onNotification: (note) {
-        if (note.leading) note.disallowIndicator();
-        return false;
-      },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: _onScroll,
-        child: Stack(
-          children: [
-            Positioned(
-              top: widget.top,
-              left: 0,
-              right: 0,
+    child: NotificationListener<Notification>(
+      onNotification: _onNote,
+      child: Stack(
+        children: [
+          if (widget.onStage)
+            AnimatedBuilder(
+              animation: _pull,
+              // One pixel under the list, so that no line shows between the two.
+              builder: (context, _) =>
+                  SizedBox(height: _pull.value <= 0 ? 0 : _pull.value + 1, child: const StageAbove()),
+            ),
+          AnimatedBuilder(
+            animation: _pull,
+            builder: (context, child) => Transform.translate(offset: Offset(0, math.max(0, _pull.value)), child: child),
+            child: widget.child,
+          ),
+          Positioned(
+            top: widget.top - _ring / 2,
+            left: 0,
+            right: 0,
+            height: _ring,
+            child: IgnorePointer(
               child: AnimatedBuilder(
                 animation: _pull,
                 builder: (context, child) => Opacity(
                   opacity: (_pull.value / (_armed * 0.5)).clamp(0, 1),
-                  child: Transform.translate(offset: Offset(0, _pull.value / 2 - _ring / 2), child: child),
+                  child: Transform.translate(
+                    offset: Offset(0, _pull.value / 2),
+                    // It lies over the list and is never larger than the gap.
+                    child: Transform.scale(scale: (_pull.value / _ring).clamp(0, 1), child: child),
+                  ),
                 ),
                 child: Center(
                   child: Orbit(
                     size: const Size.square(_ring),
                     value: _value,
-                    track: context.colors.control,
-                    color: widget.color ?? AppColors.gold,
+                    track: widget.onStage ? AppColors.stageTrack : context.colors.control,
                     waits: false,
                   ),
                 ),
               ),
             ),
-            AnimatedBuilder(
-              animation: _pull,
-              builder: (context, child) =>
-                  Transform.translate(offset: Offset(0, math.max(0, _pull.value)), child: child),
-              child: widget.child,
+          ),
+          if (widget.onStage)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: MediaQuery.paddingOf(context).top,
+              child: IgnorePointer(
+                child: AnnotatedRegion(
+                  value: systemBars(context, overDark: true, ground: context.colors.page),
+                  child: ValueListenableBuilder(
+                    valueListenable: _scrolled,
+                    builder: (context, way, _) =>
+                        ColoredBox(color: context.colors.stage.withValues(alpha: (way / _covered).clamp(0, 1))),
+                  ),
+                ),
+              ),
             ),
-          ],
-        ),
+        ],
       ),
     ),
   );

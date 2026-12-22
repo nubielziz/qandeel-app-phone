@@ -63,8 +63,8 @@ void main() {
     },
     page: () => const ProfilePage(),
     after: (screen) async {
-      await screen.type(_box('Tax ID (optional)'), '1002003004005006007008009001002003004005');
-      await screen.type(_box('Company (optional)'), 'Zain Mobile Hub Trading and Repair');
+      await screen.type(_box('Tax ID'), '1002003004005006007008009001002003004005');
+      await screen.type(_box('Company'), 'Zain Mobile Hub Trading and Repair');
       await screen.tap(_button('Save changes'));
     },
   );
@@ -105,7 +105,7 @@ void main() {
       expect(_button('Discard'), findsNothing);
 
       await screen.type(_box('Full name'), ' Zain Phones ');
-      await screen.type(_box('Address (optional)'), 'Main Street 12\nAmman');
+      await screen.type(_box('Address'), 'Main Street 12\nAmman');
       expect(find.text('Review your changes before saving.'), findsOneWidget);
       await screen.tap(_button('Save changes'));
       expect(screen.tester.widget<AppButton>(_button('Save changes')).busy, isTrue);
@@ -131,7 +131,7 @@ void main() {
       await signInMerchant(screen);
       await screen.show(const ProfilePage());
       await screen.type(_box('Full name'), ' ');
-      await screen.type(_box('Tax ID (optional)'), '1' * 41);
+      await screen.type(_box('Tax ID'), '1' * 41);
       await screen.tap(_button('Save changes'));
       expect(screen.api.sent('PATCH', merchantRoute), isEmpty);
       expect(find.text('This field is required.'), findsOneWidget);
@@ -150,11 +150,11 @@ void main() {
         ..problem('PATCH', merchantRoute, 503, 'UNAVAILABLE')
         ..reply('PATCH', merchantRoute, saved(AccountFamily.client, {'taxId': '7'}));
       await screen.show(const ProfilePage());
-      await screen.type(_box('Tax ID (optional)'), '7');
+      await screen.type(_box('Tax ID'), '7');
       await screen.tap(_button('Save changes'));
       expect(find.text('This is temporarily unavailable. Try again in a moment.'), findsOneWidget);
       expect(find.text('Reference: req-1'), findsOneWidget);
-      expect(_typed(screen.tester, 'Tax ID (optional)'), '7');
+      expect(_typed(screen.tester, 'Tax ID'), '7');
 
       await screen.tap(_button('Save changes'));
       expect(find.text('This is temporarily unavailable. Try again in a moment.'), findsNothing);
@@ -169,7 +169,7 @@ void main() {
       final account = screen.container.read(accountProvider)!;
       session.profileChanged(account.copyWith(company: 'Zain Group'));
       await screen.pass();
-      expect(_typed(screen.tester, 'Company (optional)'), 'Zain Group');
+      expect(_typed(screen.tester, 'Company'), 'Zain Group');
 
       await screen.type(_box('Full name'), 'Zain');
       session.profileChanged(account.copyWith(name: 'Zain Phones', taxId: '7'));
@@ -177,17 +177,17 @@ void main() {
       expect(_typed(screen.tester, 'Full name'), 'Zain');
       await screen.tap(_button('Save changes'));
       expect(screen.api.sent('PATCH', merchantRoute).single.body, {'name': 'Zain'});
-      expect(_typed(screen.tester, 'Tax ID (optional)'), '7');
+      expect(_typed(screen.tester, 'Tax ID'), '7');
     });
 
     testScreen('takes the changes back', (screen) async {
       await signInMerchant(screen);
       await screen.show(const ProfilePage());
-      await screen.type(_box('Company (optional)'), '');
-      await screen.type(_box('Phone number (optional)'), '7 1111 1111');
+      await screen.type(_box('Company'), '');
+      await screen.type(_box('Phone number'), '7 1111 1111');
       await screen.tap(_button('Discard'));
-      expect(_typed(screen.tester, 'Company (optional)'), 'Zain Mobile Hub Trading');
-      expect(_typed(screen.tester, 'Phone number (optional)'), '7 9000 0000');
+      expect(_typed(screen.tester, 'Company'), 'Zain Mobile Hub Trading');
+      expect(_typed(screen.tester, 'Phone number'), '7 9000 0000');
       expect(find.text('No changes to save.'), findsOneWidget);
     });
 
@@ -195,13 +195,13 @@ void main() {
       await signInMerchant(screen);
       screen.api.reply('PATCH', merchantRoute, saved(AccountFamily.client, {'country': 'DE'}));
       await screen.show(const ProfilePage());
-      await screen.tap(_box('Company (optional)'));
+      await screen.tap(_box('Company'));
       await screen.tester.testTextInput.receiveAction(TextInputAction.next);
       await screen.pass();
-      expect(_hasFocus(screen.tester, 'Phone number (optional)'), isTrue);
+      expect(_hasFocus(screen.tester, 'Phone number'), isTrue);
       await screen.tester.testTextInput.receiveAction(TextInputAction.next);
       await screen.pass();
-      expect(_hasFocus(screen.tester, 'Tax ID (optional)'), isTrue);
+      expect(_hasFocus(screen.tester, 'Tax ID'), isTrue);
 
       await screen.tap(find.text('Jordan'));
       await screen.type(find.byType(EditableText).last, 'Germany');
@@ -398,7 +398,7 @@ void main() {
     screen.tester.view.viewInsets = const FakeViewPadding(bottom: 280);
     await screen.type(_box('Full name'), 'Zain');
     await screen.pass();
-    for (final label in ['Address (optional)', 'Full name', 'Tax ID (optional)']) {
+    for (final label in ['Address', 'Full name', 'Tax ID']) {
       await screen.tester.ensureVisible(_box(label));
       await screen.tester.tap(_box(label), warnIfMissed: false);
       await screen.pass();
@@ -411,11 +411,11 @@ void main() {
   testScreen('the sentence of a wrong box is in sight, over the keyboard too', size: smallPhone, (screen) async {
     await signInMerchant(screen);
     await screen.show(const ProfilePage());
-    await screen.type(_box('Tax ID (optional)'), '1' * 41);
+    await screen.type(_box('Tax ID'), '1' * 41);
     await screen.tap(_button('Save changes'));
     screen.tester.view.viewInsets = const FakeViewPadding(bottom: 280);
     await screen.pass();
-    expect(_hasFocus(screen.tester, 'Tax ID (optional)'), isTrue);
+    expect(_hasFocus(screen.tester, 'Tax ID'), isTrue);
     expect(
       screen.tester.getRect(find.text('This value is too long.')).bottom,
       lessThan(screen.tester.getRect(find.byType(ProfileSaveBar)).top),

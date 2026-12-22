@@ -1,12 +1,10 @@
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
-import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -16,7 +14,6 @@ import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/money/money.dart';
@@ -25,11 +22,6 @@ import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/wallet.dart';
 import 'package:imei_hub/features/wallet/domain/wallet_rules.dart';
-import 'package:imei_hub/features/wallet/presentation/wallet_rows.dart';
-
-/// Whether "Hide my balance" covers every amount that tells the balance; also until the setting is read.
-bool hidesBalance(WidgetRef ref) =>
-    (ref.watch(phoneSettingsProvider)?.hideBalance ?? true) && !ref.watch(balanceShownProvider);
 
 /// The dark head of the wallet: the title, the balance and what can be done with it.
 class WalletHead extends ConsumerWidget {
@@ -40,39 +32,35 @@ class WalletHead extends ConsumerWidget {
   static const _inside = EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, 0);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => AnnotatedRegion<SystemUiOverlayStyle>(
-    // Light signs of the status bar, as long as the head lies under them.
-    value: systemBars(context, overDark: true, ground: context.colors.page),
-    child: Stage(
-      radius: Stage.headCorners,
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _TitleRow(),
-          Loaded(
-            ref.watch(walletProvider),
-            waiting: Padding(padding: _inside, child: _Bones(family)),
-            onRetry: () => ref.invalidate(walletProvider),
-            failure: (failure) => FailureMessage(failure, card: false, onRetry: () => ref.invalidate(walletProvider)),
-            builder: (wallet) => switch (wallet) {
-              final MerchantWallet wallet => Padding(padding: _inside, child: _Merchant(wallet)),
-              final RetailWallet wallet => switch (walletCapabilities(wallet)) {
-                WalletCapabilities(show: false) => const StageMessage(
-                  icon: LucideIcons.wallet,
-                  title: 'The store balance is paused',
-                  text: 'Adding funds and paying with your store balance are not available at the moment.',
-                  card: false,
-                ),
-                final allows => Padding(
-                  padding: _inside,
-                  child: _Customer(wallet, canAddFunds: allows.canAddFunds),
-                ),
-              },
+  Widget build(BuildContext context, WidgetRef ref) => Stage(
+    radius: Stage.headCorners,
+    padding: const EdgeInsets.only(bottom: 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _TitleRow(),
+        Loaded(
+          ref.watch(walletProvider),
+          waiting: Padding(padding: _inside, child: _Bones(family)),
+          onRetry: () => ref.invalidate(walletProvider),
+          failure: (failure) => FailureMessage(failure, card: false, onRetry: () => ref.invalidate(walletProvider)),
+          builder: (wallet) => switch (wallet) {
+            final MerchantWallet wallet => Padding(padding: _inside, child: _Merchant(wallet)),
+            final RetailWallet wallet => switch (walletCapabilities(wallet)) {
+              WalletCapabilities(show: false) => const StageMessage(
+                icon: LucideIcons.wallet,
+                title: 'The store balance is paused',
+                text: 'Adding funds and paying with your store balance are not available at the moment.',
+                card: false,
+              ),
+              final allows => Padding(
+                padding: _inside,
+                child: _Customer(wallet, canAddFunds: allows.canAddFunds),
+              ),
             },
-          ),
-        ],
-      ),
+          },
+        ),
+      ],
     ),
   );
 }
@@ -304,7 +292,7 @@ class _Figure extends ConsumerWidget {
         fit: BoxFit.scaleDown,
         child: hidesBalance(ref)
             ? const Text('••••', semanticsLabel: 'Hidden', style: AppType.bodyStrong)
-            : Text(walletAmount(ref, amount), style: AppType.bodyStrong.tabular),
+            : Text(moneyText(ref, amount), style: AppType.bodyStrong.tabular),
       ),
     ),
   );
@@ -387,7 +375,7 @@ class _Bones extends StatelessWidget {
       height: context.lineOf(style),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: _StageBone(width: width, height: height),
+        child: Bone(width: width, height: height, onStage: true),
       ),
     );
     return Breathing(
@@ -400,7 +388,7 @@ class _Bones extends StatelessWidget {
           line(AppType.amountSmall, 210, 34),
           if (family.isMerchant) ...[
             const SizedBox(height: 16),
-            const _StageBone(height: 10),
+            const Bone(height: 10, onStage: true),
             const SizedBox(height: 12),
             _Figures([
               for (var place = 0; place < 3; place++)
@@ -408,26 +396,12 @@ class _Bones extends StatelessWidget {
             ]),
           ],
           const SizedBox(height: 18),
-          _Buttons([for (var place = 0; place < (family.isMerchant ? 2 : 1); place++) const _StageBone(height: 50)]),
+          _Buttons([
+            for (var place = 0; place < (family.isMerchant ? 2 : 1); place++)
+              const Bone(height: 50, radius: 16, onStage: true),
+          ]),
         ],
       ),
     );
   }
-}
-
-class _StageBone extends StatelessWidget {
-  const _StageBone({required this.height, this.width});
-
-  final double? width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(
-      color: AppColors.stageQuiet,
-      borderRadius: BorderRadius.circular(math.min(height / 2, 16)),
-    ),
-  );
 }

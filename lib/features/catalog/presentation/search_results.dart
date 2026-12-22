@@ -212,39 +212,21 @@ class _Grid extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(height: ServiceRow.gap),
         itemBuilder: (context, row) => ServiceRow([
           for (var i = row * columns; i < (row + 1) * columns && i < services.length; i++)
-            Arrival(key: ValueKey(services[i].id), index: i, child: _tile(i)),
+            Arrival(
+              key: ValueKey(services[i].id),
+              index: i,
+              child: ServiceTile(
+                services[i],
+                place: 'search',
+                imei: imei,
+                badge: best && i == 0 ? 'Best match' : null,
+                tall: true,
+              ),
+            ),
         ]),
       ),
     );
   }
-
-  Widget _tile(int index) {
-    final tile = ServiceTile(services[index], place: 'search', imei: imei);
-    if (index > 0 || !best) return tile;
-    return MergeSemantics(
-      child: Stack(
-        children: [
-          tile,
-          const Positioned(left: 8, top: 8, child: IgnorePointer(child: _BestMatch())),
-        ],
-      ),
-    );
-  }
-}
-
-class _BestMatch extends StatelessWidget {
-  const _BestMatch();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 24),
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(color: context.colors.primary, borderRadius: BorderRadius.circular(12)),
-    child: Text(
-      'Best match',
-      style: AppType.captionStrong.copyWith(color: AppColors.onPrimary, fontWeight: FontWeight.w700),
-    ),
-  );
 }
 
 /// The shop sells no service that takes an IMEI at the moment.
@@ -273,7 +255,7 @@ class _Waiting extends StatelessWidget {
         spacing: ServiceRow.gap,
         children: [
           for (var row = 0; row < 3; row++)
-            ServiceRow([for (var i = 0; i < ServiceRow.columnsOf(context); i++) const ServiceCardBones()]),
+            ServiceRow([for (var i = 0; i < ServiceRow.columnsOf(context); i++) const ServiceCardBones(tall: true)]),
         ],
       ),
     ),

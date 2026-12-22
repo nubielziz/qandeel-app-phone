@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/device/owner_check.dart';
+import 'package:imei_hub/app/ui/device/phone_channel.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -11,7 +12,6 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
@@ -76,6 +76,12 @@ final class AppLock extends Notifier<LockState> {
 
 final appLockProvider = NotifierProvider<AppLock, LockState>(AppLock.new);
 
+/// Whether pages of an account that asks for the fingerprint are open. Android keeps a picture of the last one in its list of recent
+/// apps, where nobody would be asked.
+final _hidesProvider = Provider<bool>(
+  (ref) => ref.watch(sessionControllerProvider) is SignedIn && (ref.watch(phoneSettingsProvider)?.unlock ?? true),
+);
+
 /// Covers every page while the app is locked, and asks for the fingerprint by itself. It belongs into the builder of the app, over
 /// the navigator and the notices.
 class AppLockGate extends ConsumerStatefulWidget {
@@ -90,6 +96,14 @@ class AppLockGate extends ConsumerStatefulWidget {
 class _AppLockGateState extends ConsumerState<AppLockGate> {
   /// Whether the pages have something to go back to, as they told last.
   bool _canGoBack = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(_hidesProvider, fireImmediately: true, (_, hide) {
+      unawaited(ref.read(phoneProvider).hideInRecents(hide));
+    });
+  }
 
   bool get _covered => ref.read(appLockProvider) != LockState.open;
 
@@ -232,72 +246,69 @@ class _LockPageState extends ConsumerState<LockPage> {
     final colors = context.colors;
     final view = MediaQuery.viewPaddingOf(context);
     final edge = EdgeInsets.fromLTRB(28, view.top + 24, 28, view.bottom + 24);
-    return AnnotatedRegion(
-      value: systemBars(context, overDark: true, ground: colors.stage),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Semantics(
-          scopesRoute: true,
-          namesRoute: true,
-          explicitChildNodes: true,
-          label: 'Locked',
-          child: Stage(
-            radius: BorderRadius.zero,
-            child: !widget.asks
-                ? const SizedBox.expand()
-                : LayoutBuilder(
-                    builder: (context, room) => SingleChildScrollView(
-                      padding: edge,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: room.maxHeight - edge.vertical),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Center(
-                              child: Container(
-                                width: 92,
-                                height: 92,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: AppColors.stageQuiet,
-                                  borderRadius: BorderRadius.circular(27),
-                                ),
-                                child: const AppIcon(
-                                  LucideIcons.fingerprintPattern,
-                                  size: 42,
-                                  stroke: 1.8,
-                                  color: AppColors.onStage,
-                                ),
+    return Material(
+      type: MaterialType.transparency,
+      child: Semantics(
+        scopesRoute: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: 'Locked',
+        child: Stage(
+          radius: BorderRadius.zero,
+          child: !widget.asks
+              ? const SizedBox.expand()
+              : LayoutBuilder(
+                  builder: (context, room) => SingleChildScrollView(
+                    padding: edge,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: room.maxHeight - edge.vertical),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 92,
+                              height: 92,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: AppColors.stageQuiet,
+                                borderRadius: BorderRadius.circular(27),
+                              ),
+                              child: const AppIcon(
+                                LucideIcons.fingerprintPattern,
+                                size: 42,
+                                stroke: 1.8,
+                                color: AppColors.onStage,
                               ),
                             ),
-                            const SizedBox(height: 22),
-                            const Text('IMEI-HUB is locked', textAlign: TextAlign.center, style: AppType.stageTitle),
-                            const SizedBox(height: 8),
-                            Semantics(
-                              liveRegion: _problem != null,
-                              child: Text(
-                                _problem ?? 'Use your fingerprint or screen lock to open it.',
-                                textAlign: TextAlign.center,
-                                style: AppType.body.copyWith(color: colors.stageInkSoft),
-                              ),
+                          ),
+                          const SizedBox(height: 22),
+                          const Text('IMEI-HUB is locked', textAlign: TextAlign.center, style: AppType.stageTitle),
+                          const SizedBox(height: 8),
+                          Semantics(
+                            liveRegion: _problem != null,
+                            child: Text(
+                              _problem ?? 'Use your fingerprint or screen lock to open it.',
+                              textAlign: TextAlign.center,
+                              style: AppType.body.copyWith(color: colors.stageInkSoft),
                             ),
-                            const SizedBox(height: 26),
-                            AppButton('Unlock', kind: ButtonKind.stage, busy: _busy, onTap: _ask),
-                            const SizedBox(height: 4),
-                            AppButton(
-                              'Sign out',
-                              kind: ButtonKind.text,
-                              color: AppColors.onStage,
-                              busy: _leaving,
-                              onTap: _signOut,
-                            ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: 26),
+                          AppButton('Unlock', kind: ButtonKind.stage, busy: _busy, onTap: _ask),
+                          const SizedBox(height: 4),
+                          AppButton(
+                            'Sign out',
+                            kind: ButtonKind.text,
+                            color: AppColors.onStage,
+                            busy: _leaving,
+                            onTap: _signOut,
+                          ),
+                        ],
                       ),
                     ),
                   ),
-          ),
+                ),
         ),
       ),
     );

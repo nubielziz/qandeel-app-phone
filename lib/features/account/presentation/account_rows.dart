@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
-import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -36,19 +35,8 @@ class AccountSection extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(2, 22, 2, 9),
-        child: Semantics(
-          header: true,
-          child: Text(title, style: AppType.smallStrong.copyWith(color: context.colors.inkFaint)),
-        ),
-      ),
-      child,
-    ],
-  );
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SectionTitle(title, quiet: true), child]);
 }
 
 /// A row that opens another page of the app.
@@ -129,10 +117,7 @@ class MoneyRows extends ConsumerWidget {
   /// Nothing while the person hides the balance on this phone.
   static String? _balance(WidgetRef ref) {
     final wallet = ref.watch(walletProvider).value;
-    final settings = ref.watch(phoneSettingsProvider);
-    if (wallet == null || settings == null) return null;
-    if (settings.hideBalance && !ref.watch(balanceShownProvider)) return null;
-    return moneyText(ref, wallet.available);
+    return wallet == null || hidesBalance(ref) ? null : moneyText(ref, wallet.available);
   }
 
   static StateBadge? _unpaid(WidgetRef ref) {
@@ -290,7 +275,7 @@ class HelpRows extends ConsumerWidget {
     LegalDocumentType.terms: (LucideIcons.fileText, 'Terms of service'),
     LegalDocumentType.privacy: (LucideIcons.shield, 'Privacy policy'),
     LegalDocumentType.refund: (LucideIcons.rotateCcw, 'Refund policy'),
-    LegalDocumentType.cookies: (LucideIcons.info, 'Cookie policy'),
+    LegalDocumentType.cookies: (LucideIcons.cookie, 'Cookie policy'),
   };
 }
 

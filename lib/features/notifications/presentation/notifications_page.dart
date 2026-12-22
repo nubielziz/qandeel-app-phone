@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
@@ -118,12 +119,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
               }),
               choices: [
                 const Choice(NotificationView.all, 'All'),
-                Choice(
-                  NotificationView.unread,
-                  // The API stops counting at a hundred, and that is no number to show.
-                  unread > 99 ? 'Unread ${unreadBadge(unread)}' : 'Unread',
-                  count: unread > 99 ? null : unread,
-                ),
+                Choice(NotificationView.unread, 'Unread', count: unread == 0 ? null : unreadBadge(unread)),
               ],
             ),
           ),
@@ -310,9 +306,11 @@ class _InboxState extends ConsumerState<_Inbox> {
         if (item.id <= (_newest ?? item.id)) item,
     ];
     final now = ref.read(clockProvider)();
+    String? titleOf(int index) => index == items.length
+        ? null
+        : newDayWord(items[index].createdAt, before: index == 0 ? null : items[index - 1].createdAt, now: now);
     return LoadsMore(
-      // After a failure the person asks again at the end of the list, not every move of the finger.
-      onMore: list.loadMoreFailure == null ? _list.loadMore : () {},
+      onMore: _list.loadMore,
       child: Arrivals(
         count: items.length,
         child: NotificationListener<ScrollMetricsNotification>(
@@ -334,22 +332,21 @@ class _InboxState extends ConsumerState<_Inbox> {
             itemBuilder: (context, index) {
               if (index == items.length) return ListEnd(list, onMore: _list.loadMore);
               final item = items[index];
-              final day = dayTitle(item.createdAt, above: index == 0 ? null : items[index - 1].createdAt, now: now);
+              final day = titleOf(index);
               return Column(
                 key: ValueKey(item.id),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (day != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(AppPage.side + 2, 0, AppPage.side + 2, 3),
-                      child: SectionTitle(day, quiet: true),
-                    ),
+                  if (day != null) Padding(padding: _sides, child: SectionTitle(day, quiet: true)),
                   NewRow(
                     isNew: _arrived.remove(item.id),
                     child: Arrival(
                       index: index,
                       child: Padding(
-                        padding: _sides.add(const EdgeInsets.symmetric(vertical: _gap)),
+                        // The title of a day brings its own room.
+                        padding: _sides.add(
+                          EdgeInsets.only(top: day == null ? _gap : 0, bottom: titleOf(index + 1) == null ? _gap : 0),
+                        ),
                         child: NotificationRow(item, onTap: _tapOf(item), onPrice: (line) => _priceTapOf(item, line)),
                       ),
                     ),
