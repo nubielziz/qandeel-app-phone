@@ -273,6 +273,8 @@ void main() {
     screen.api
       ..on('POST', _receiptPath, (_) => FakeReply.unreachable())
       ..reply('POST', _receiptPath, payment(status: 'pending', receipt: 9001))
+      // Nobody knows whether it arrived, so the invoice is read again: it did not.
+      ..reply('GET', _path, invoiceDetail())
       ..reply('GET', _path, invoiceDetail(payments: [payment(status: 'pending', receipt: 9001)], instructions: null));
     await screen.tap(find.text('Send receipt'));
     await screen.settle();
@@ -281,6 +283,19 @@ void main() {
     await screen.tap(find.text('Send receipt'));
     await screen.settle();
     expect(find.text('We are checking your receipt'), findsOneWidget);
+  });
+
+  testScreen('a receipt whose answer was lost shows as sent when the invoice has it', (screen) async {
+    await _open(screen, invoiceDetail());
+    await _addReceipt(screen);
+    screen.api
+      ..on('POST', _receiptPath, (_) => FakeReply.unreachable())
+      ..reply('GET', _path, invoiceDetail(payments: [payment(status: 'pending', receipt: 9001)], instructions: null));
+    await screen.tap(find.text('Send receipt'));
+    await screen.settle();
+    expect(find.text('We are checking your receipt'), findsOneWidget);
+    expect(find.text('Send receipt'), findsNothing);
+    expect(screen.api.sent('POST', _receiptPath), hasLength(1));
   });
 
   testScreen('a receipt that staff reject later leaves an empty form for another one', (screen) async {

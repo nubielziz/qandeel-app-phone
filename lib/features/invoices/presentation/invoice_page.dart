@@ -95,12 +95,11 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
     }
   }
 
-  /// The payment page hides the app: whoever comes back may have paid. Nothing is asked while the app is away.
+  /// The payment page hides the app: whoever comes back may have paid. Nothing is asked while the app is away, and the invoice
+  /// reads itself again at the return.
   void _onActivity(bool active) {
     if (!active) return _nextLook?.cancel();
-    if (_paymentPage == null) return;
-    unawaited(_invoice.refresh());
-    _follow();
+    if (_paymentPage != null) _follow();
   }
 
   Future<void> _check() async {

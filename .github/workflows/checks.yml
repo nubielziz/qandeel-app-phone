@@ -41,7 +41,15 @@ jobs:
           flutter pub get
           dart run build_runner build
       - name: ${{ matrix.name }}
-        run: ${{ matrix.run }}
+        run: |
+          set -o pipefail
+          { ${{ matrix.run }}
+          } 2>&1 | tee "$RUNNER_TEMP/output"
+      - name: The end of the output, as a note on the commit
+        if: failure()
+        run: |
+          printf '::error title=${{ matrix.name }}::%s\n' \
+            "$(tail -n 80 "$RUNNER_TEMP/output" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - uses: actions/upload-artifact@v7
         if: failure() && matrix.name == 'screens'
         with:

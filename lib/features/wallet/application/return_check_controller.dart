@@ -68,6 +68,11 @@ final class ReturnCheckController extends Notifier<ReturnCheck> with BuildLife<R
     return rest.isNegative ? Duration.zero : rest;
   }
 
+  /// Starts the two minutes again after they ran out: the payment page is opened once more, or the person asks again.
+  void checkAgain() {
+    if (state is CheckTimedOut) _resume();
+  }
+
   void _resume() {
     if (state.isOver) return;
     final rest = _rest;

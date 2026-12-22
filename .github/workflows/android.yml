@@ -1,5 +1,6 @@
-# Builds the Android app from the pinned Flutter. The machine signs it with a throwaway key: a copy for people is signed
-# again with the owner's key, which never comes here (docs/RELEASE.md).
+# Builds the Android app from the pinned Flutter and leaves it in a draft release, which only people with write access to this
+# repository can see. The machine signs it with a throwaway key: a copy for people is signed again with the owner's key, which
+# never comes here (docs/RELEASE.md).
 name: Android
 
 on:
@@ -40,3 +41,25 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
+
+  hand-over:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: build-${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: apk
+      - name: Replace the draft of this branch
+        run: |
+          for id in $(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.draft and .tag_name == env.TAG) | .id'); do
+            gh api -X DELETE "repos/$GH_REPO/releases/$id"
+          done
+          gh release create "$TAG" app-release.apk --draft --target "$GITHUB_SHA" --title "Build of $GITHUB_REF_NAME" \
+            --notes "Commit $GITHUB_SHA, signed with a throwaway key. Sign it again before anybody gets it (docs/RELEASE.md)."

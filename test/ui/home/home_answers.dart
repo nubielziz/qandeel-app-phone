@@ -290,7 +290,14 @@ Future<void> signInCustomer(
       ];
   screen.api
     ..reply('GET', '/store/v1/me/wallet', {..._exampleOf('/store/v1/me/wallet'), ...wallet})
-    ..reply('GET', '/store/v1/me/orders', latest, headers: {'x-total-count': '${latest.length}'})
+    ..on('GET', '/store/v1/me/orders', (request) {
+      final asked = request.query['status'];
+      final found = [
+        for (final order in latest)
+          if (asked == null || asked.contains(order['status'])) order,
+      ];
+      return FakeReply(200, found, {'x-total-count': '${found.length}'});
+    })
     ..reply('GET', '/store/v1/me/notifications/unread-count', {'unread': 0});
   await screen.signIn(AccountFamily.store);
 }

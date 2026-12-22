@@ -69,6 +69,39 @@ void main() {
     expect(reads(app), 4);
   });
 
+  _test('"check again" starts the two minutes again once they ran out, and not before', (app, time) {
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    pass(time, 3);
+    void again() => app.container.read(returnCheckProvider(42).notifier).checkAgain();
+    again();
+    time.elapse(Duration.zero);
+    expect(reads(app), 1, reason: 'the check still runs');
+    pass(time, 130);
+    expect(state(app), isA<CheckTimedOut>());
+    final before = reads(app);
+    again();
+    time.elapse(Duration.zero);
+    expect(state(app), isA<AwaitingPayment>());
+    expect(reads(app), before + 1);
+    pass(time, 5);
+    expect(reads(app), before + 2);
+    pass(time, 120);
+    expect(state(app), isA<CheckTimedOut>());
+  });
+
+  _test('"check again" keeps to a Retry-After', (app, time) {
+    app.api.problem('GET', topUpRoute, 429, 'RATE_LIMITED', headers: {'retry-after': '600'});
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    expect(state(app), isA<CheckTimedOut>());
+    app.container.read(returnCheckProvider(42).notifier).checkAgain();
+    pass(time, 599);
+    expect(reads(app), 1);
+    pass(time, 1);
+    expect(reads(app), 2);
+  });
+
   _test('never asks sooner than Retry-After', (app, time) {
     app.api.problem('GET', topUpRoute, 429, 'RATE_LIMITED', headers: {'retry-after': '30'});
     start(app, time);
