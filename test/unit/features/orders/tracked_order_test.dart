@@ -177,7 +177,11 @@ void main() {
     });
   });
 
-  for (final (name, behind) in [('list', retailOrdersProvider), ('newest orders', latestRetailOrdersProvider)]) {
+  for (final (name, behind) in [
+    ('list', retailOrdersProvider),
+    ('newest orders', latestRetailOrdersProvider),
+    ('orders in progress', retailOrdersInProgressProvider),
+  ]) {
     run(
       'tells a customer\'s $name and wallet of a status they do not show, with no live stream',
       family: AccountFamily.store,

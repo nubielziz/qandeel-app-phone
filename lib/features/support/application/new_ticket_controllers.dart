@@ -63,7 +63,7 @@ final class TicketOrderChoicesController extends RefreshableNotifier<List<OrderC
       final page = await orders.merchantOrders(all, start: 0, limit: _recentOrders, cancellation: cancellation);
       return [for (final order in page.items) (id: order.id, service: order.serviceName, createdAt: order.createdAt)];
     }
-    final page = await orders.retailOrders(null, start: 0, limit: _recentOrders, cancellation: cancellation);
+    final page = await orders.retailOrders(const {}, start: 0, limit: _recentOrders, cancellation: cancellation);
     return [for (final order in page.items) (id: order.id, service: order.serviceName, createdAt: order.createdAt)];
   }
 }

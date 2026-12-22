@@ -137,6 +137,21 @@ void main() {
     expect(await app.container.read(sessionCookiesProvider).csrfToken(), 'csrf-2');
   });
 
+  test('an account answer that arrives after the sign-out brings no token of that session back', () async {
+    await app.signIn(AccountFamily.store);
+    final slow = Completer<FakeReply>();
+    app.api
+      ..on('GET', '/store/v1/me', (_) => slow.future)
+      ..on('POST', '/client/auth/logout', (_) => FakeReply(204, null));
+    final reading = controller().reloadAccount();
+    await pumpEventQueue();
+    await controller().signOut();
+    slow.complete(FakeReply(200, contractRoute('GET', '/store/v1/me').example, const {'x-csrf-token': 'csrf-1'}));
+    await reading;
+    expect(await app.container.read(sessionCookiesProvider).csrfToken(), isNull);
+    expect(state(), isA<SignedOut>().having((s) => s.endedBy, 'endedBy', isNull));
+  });
+
   test('ends when any private route answers that the session is over', () async {
     await app.signIn(AccountFamily.store);
     app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));

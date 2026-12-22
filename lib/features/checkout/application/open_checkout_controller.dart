@@ -313,7 +313,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
       );
     }
     if (_refusesConsents(failure)) {
-      return say('Please accept the required terms before paying.');
+      return say('Accept the required terms before paying.');
     }
     if (api?.fields.where((error) => error.field.startsWith('consents.')).firstOrNull case final refused?) {
       return say(fieldText(refused), CheckoutWayOut.support);
@@ -325,7 +325,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
       ),
       ApiCodes.invalidTransition => say('This checkout was already paid or has expired. We are reloading it.'),
       ApiCodes.accountSuspended => say(
-        'We cannot take a payment for this order. Please contact support.',
+        'We cannot take a payment for this order. Contact support.',
         CheckoutWayOut.support,
       ),
       ApiCodes.gatewayError => say(
@@ -333,10 +333,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
         'Try again in a moment or choose another payment method.',
       ),
       ApiCodes.maintenance => say(
-        withMaintenanceEnd(
-          'Payments are temporarily unavailable because of maintenance. Please try again soon.',
-          failure,
-        ),
+        withMaintenanceEnd('Payments are temporarily unavailable because of maintenance. Try again soon.', failure),
       ),
       _ => say(failureText(failure)),
     };

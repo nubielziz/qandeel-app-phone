@@ -118,7 +118,9 @@ abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
     _isRereadWaiting = true;
     await _inTurn((running) {
       _isRereadWaiting = false;
-      return _readRows(max(pageSize, state.value?.nextStart ?? 0), running);
+      final shown = state.value;
+      // Rows that arrived by themselves do not move the next page, but they are on screen too.
+      return _readRows(max(pageSize, max(shown?.nextStart ?? 0, shown?.items.length ?? 0)), running);
     });
   }
 

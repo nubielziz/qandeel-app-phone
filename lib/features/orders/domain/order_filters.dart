@@ -27,7 +27,8 @@ abstract class MerchantOrderFilter with _$MerchantOrderFilter {
   const MerchantOrderFilter._();
 
   const factory MerchantOrderFilter({
-    OrderStatus? status,
+    /// Any of these; all of them when it is empty.
+    @Default(<OrderStatus>{}) Set<OrderStatus> statuses,
     ServiceType? type,
     @Default('') String search,
 
@@ -45,7 +46,7 @@ abstract class MerchantOrderFilter with _$MerchantOrderFilter {
       sort: [(sort._field, sort._direction)],
       search: cutText(search.trim(), _maxSearch),
       filters: {
-        'status': status?.wire,
+        'status': statuses.map((status) => status.wire),
         'type': type?.wire,
         'createdAt_gte': _isCalendarDay(from) ? '${from}T00:00:00.000Z' : null,
         'createdAt_lte': _isCalendarDay(to) ? '${to}T23:59:59.999Z' : null,
@@ -59,9 +60,9 @@ abstract class MerchantOrderFilter with _$MerchantOrderFilter {
     ..remove('_end');
 }
 
-/// The query of one page of a retail account's orders; the API lists the newest first.
-Query retailOrdersQuery(OrderStatus? status, {required int start, required int limit}) =>
-    listQuery(start: start, limit: limit, filters: {'status': status?.wire});
+/// The query of one page of a retail account's orders of any of these [statuses], or of all; the API lists the newest first.
+Query retailOrdersQuery(Set<OrderStatus> statuses, {required int start, required int limit}) =>
+    listQuery(start: start, limit: limit, filters: {'status': statuses.map((status) => status.wire)});
 
 bool _isCalendarDay(String day) {
   final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(day);

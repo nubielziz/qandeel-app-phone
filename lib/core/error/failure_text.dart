@@ -1,15 +1,15 @@
 import 'package:imei_hub/core/error/failure.dart';
 
-const _generalSentence = 'Something went wrong. Please try again.';
+const _generalSentence = 'Something went wrong. Try again.';
 const _generalFieldSentence = 'Check this field.';
 
 /// One sentence per code of a whole refusal: the API's codes and the app's own failures.
 const _codeSentences = {
-  'UNAUTHORIZED': 'Please sign in to continue.',
+  'UNAUTHORIZED': 'Sign in to continue.',
   'WRONG_CREDENTIALS': 'The email or password is incorrect.',
   'SIGN_UP_TOO_OLD': 'Ask for a new sign-in link, open it and finish within an hour.',
   'INSUFFICIENT_FUNDS': 'Your balance is too low for this order. Add funds and try again.',
-  'ACCOUNT_SUSPENDED': 'This account cannot be used right now. Please contact support.',
+  'ACCOUNT_SUSPENDED': 'This account cannot be used right now. Contact support.',
   'RANK_NOT_ALLOWED': 'This part is not available for your account.',
   'CSRF_FAILED': 'Your session could not be confirmed. Try again.',
   'IP_NOT_ALLOWED': 'Access from your network is not allowed.',
@@ -21,7 +21,7 @@ const _codeSentences = {
   'DUPLICATE_ORDER': 'You already have an open order for this service and input.',
   'IDEMPOTENCY_IN_PROGRESS': 'Your request is still being processed. Wait a moment.',
   'IDEMPOTENCY_KEY_REUSED': 'This request changed while it was being sent. Try again.',
-  'WALLET_FROZEN': 'Your store balance is on hold, so it cannot be used for this right now. Please contact support.',
+  'WALLET_FROZEN': 'Your store balance is on hold, so it cannot be used for this right now. Contact support.',
   'WALLET_DISABLED': 'The store balance cannot be used right now.',
   'INVALID_TRANSITION': 'This action is not possible in the current state.',
   'ORDER_NOT_COMPLETED': 'This is only possible once the order is completed.',
@@ -36,10 +36,10 @@ const _codeSentences = {
   'INVALID_IMEI': 'Enter a valid 15-digit IMEI.',
   'VALIDATION_FAILED': 'Some fields need your attention.',
   'WEAK_PASSWORD': 'Choose a stronger password.',
-  'RATE_LIMITED': 'Too many attempts. Please wait and try again.',
+  'RATE_LIMITED': 'Too many attempts. Wait a moment and try again.',
   'GATEWAY_ERROR': 'The payment provider did not respond. Try again in a moment.',
   'UNAVAILABLE': 'This is temporarily unavailable. Try again in a moment.',
-  'MAINTENANCE': 'We are doing scheduled maintenance. Please try again soon.',
+  'MAINTENANCE': 'We are doing scheduled maintenance. Try again soon.',
   'BAD_REQUEST': 'The request could not be read. Try again.',
   'DATABASE_UNAVAILABLE': 'Our service is temporarily unavailable. Try again in a moment.',
   'INTERNAL_ERROR': 'Something went wrong on our side. Try again in a moment.',
@@ -48,7 +48,7 @@ const _codeSentences = {
   'STORAGE_ERROR': 'The secure storage of this device cannot be opened. Unlock the device and try again.',
   'CANCELLED': 'The request was cancelled.',
   'TICKET_RESOLVED': 'This ticket is closed. Open a new ticket if you still need help.',
-  'TICKET_LIMIT': 'You have sent several tickets in the last hour. Please wait before sending another.',
+  'TICKET_LIMIT': 'You have sent several tickets in the last hour. Wait before sending another.',
   'EXPORT_TOO_LARGE': 'There are too many orders for one file. Narrow the filters and try again.',
   'PASSWORD_NOT_SET': 'You have no password yet. Create one with the link we email you.',
   'TWOFA_UNAVAILABLE': 'Two-step verification needs a confirmed email address and a password.',
@@ -86,7 +86,7 @@ const _fieldSentences = {
   'not_orderable': 'This service cannot be bought online.',
   'not_offered': 'This payment method is not available for this order.',
   'out_of_range': 'The amount is outside what this payment method accepts.',
-  'no_document': 'This document is not published yet. Please contact support.',
+  'no_document': 'This document is not published yet. Contact support.',
   'not_applicable': 'This service does not take this value.',
   'invalid': 'This value is not valid.',
   'duplicate': 'This value appears twice.',
@@ -109,7 +109,7 @@ const _fieldSentences = {
   'immutable': 'This value cannot be changed.',
   'unsupported': 'This is not supported.',
   'unavailable': 'This is not available right now.',
-  'blocked': 'This value is blocked. Please contact support.',
+  'blocked': 'This value is blocked. Contact support.',
   'not_a_number': 'Enter a number.',
   'invalid_number': 'Enter a valid number.',
   'invalid_quantity': 'Choose an allowed quantity.',
@@ -162,13 +162,11 @@ const _lineSentences = {
 final _lineOfMessage = RegExp(r'^Line (\d+)\b');
 
 /// The one sentence a person reads for a failed call.
-String failureText(Failure failure) {
-  final sentence = _codeSentences[failure.code] ?? _generalSentence;
-  if (failure case ApiFailure(code: ApiCodes.rateLimited, :final retryAfter?) when retryAfter > Duration.zero) {
-    return '$sentence ${_retryText(retryAfter)}';
-  }
-  return sentence;
-}
+String failureText(Failure failure) => switch (failure) {
+  ApiFailure(code: ApiCodes.rateLimited, :final retryAfter?) when retryAfter > Duration.zero =>
+    'Too many attempts. ${_retryText(retryAfter)}',
+  _ => _codeSentences[failure.code] ?? _generalSentence,
+};
 
 /// The sentence under a field the API (or a rule of the app) refused.
 String fieldText(FieldFailure failure) {

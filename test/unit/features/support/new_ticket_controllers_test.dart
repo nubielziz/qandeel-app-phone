@@ -201,7 +201,7 @@ void main() {
       await controller.send(_form);
       expect(
         failureText(stateOf().failure!),
-        'You have sent several tickets in the last hour. Please wait before sending another.',
+        'You have sent several tickets in the last hour. Wait before sending another.',
       );
       await controller.send(_form.copyWith(order: _orderToken));
       final refused = stateOf().failure! as ApiFailure;

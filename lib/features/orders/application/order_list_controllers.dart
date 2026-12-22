@@ -64,19 +64,23 @@ final orderExportProvider = NotifierProvider.autoDispose<OrderExportController, 
   OrderExportController.new,
 );
 
-/// The status the retail list shows; null for all of them.
-final class RetailOrderStatusController extends Notifier<OrderStatus?> {
+/// The statuses the retail list shows; empty for all of them.
+final class RetailOrderStatusesController extends Notifier<Set<OrderStatus>> {
   @override
-  OrderStatus? build() {
+  Set<OrderStatus> build() {
     ref.watch(accountScopeOrNullProvider);
-    return null;
+    return const {};
   }
 
-  void choose(OrderStatus? status) => state = status;
+  void choose(Set<OrderStatus> statuses) {
+    // The same choice once more does not start the list again.
+    if (statuses.length == state.length && state.containsAll(statuses)) return;
+    state = Set.unmodifiable(statuses);
+  }
 }
 
-final retailOrderStatusProvider = NotifierProvider.autoDispose<RetailOrderStatusController, OrderStatus?>(
-  RetailOrderStatusController.new,
+final retailOrderStatusesProvider = NotifierProvider.autoDispose<RetailOrderStatusesController, Set<OrderStatus>>(
+  RetailOrderStatusesController.new,
 );
 
 /// The orders of a retail account, newest first.
@@ -87,10 +91,10 @@ final class RetailOrdersController extends PagedNotifier<RetailOrder> {
   @override
   ReadPage<RetailOrder> source() {
     final repository = watchOrdersOf(ref, AccountFamily.store);
-    final status = ref.watch(retailOrderStatusProvider);
+    final statuses = ref.watch(retailOrderStatusesProvider);
     ref.refreshOnLive({'order'}, () => unawaited(reread()));
     return (start, limit, cancellation) =>
-        repository.retailOrders(status, start: start, limit: limit, cancellation: cancellation);
+        repository.retailOrders(statuses, start: start, limit: limit, cancellation: cancellation);
   }
 
   @override
@@ -122,13 +126,29 @@ final class LatestRetailOrdersController extends RefreshableNotifier<Page<Retail
   Read<Page<RetailOrder>> source() {
     final repository = watchOrdersOf(ref, AccountFamily.store);
     ref.refreshOnLive({'order'}, () => unawaited(refresh()));
-    return (cancellation) => repository.retailOrders(null, start: 0, limit: 5, cancellation: cancellation);
+    return (cancellation) => repository.retailOrders(const {}, start: 0, limit: 5, cancellation: cancellation);
   }
 }
 
 final latestRetailOrdersProvider =
     NotifierProvider.autoDispose<LatestRetailOrdersController, AsyncValue<Page<RetailOrder>>>(
       LatestRetailOrdersController.new,
+    );
+
+/// The newest orders of a retail account that are on their way, at most 20 of them, with how many there are.
+final class RetailOrdersInProgressController extends RefreshableNotifier<Page<RetailOrder>> {
+  @override
+  Read<Page<RetailOrder>> source() {
+    final repository = watchOrdersOf(ref, AccountFamily.store);
+    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
+    return (cancellation) =>
+        repository.retailOrders(OrderStatus.inProgress, start: 0, limit: 20, cancellation: cancellation);
+  }
+}
+
+final retailOrdersInProgressProvider =
+    NotifierProvider.autoDispose<RetailOrdersInProgressController, AsyncValue<Page<RetailOrder>>>(
+      RetailOrdersInProgressController.new,
     );
 
 /// How many orders of the signed-in account are pending or processing.

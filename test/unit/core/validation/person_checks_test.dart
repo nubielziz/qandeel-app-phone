@@ -73,6 +73,13 @@ void main() {
       expect(checkPassword('abcdeabcde'), isNull);
     });
 
+    test('says each rule on its own', () {
+      expect(passwordRules(''), (hasLength: false, hasVariety: false));
+      expect(passwordRules('abcde'), (hasLength: false, hasVariety: true));
+      expect(passwordRules('ababababab'), (hasLength: true, hasVariety: false));
+      expect(passwordRules('abcdeabcde'), (hasLength: true, hasVariety: true));
+    });
+
     test('is not trimmed: spaces count', () {
       expect(checkPassword('         a'), variety);
       expect(checkPassword('ab cd ef gh'), isNull);

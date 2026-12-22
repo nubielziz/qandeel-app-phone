@@ -90,7 +90,7 @@ void main() {
           ...config,
           'currencies': [
             for (final currency in (config['currencies'] as List).cast<Map<String, dynamic>>())
-              {...currency, 'rate': '${currency['rate']}1'},
+              {...currency, 'fxRate': '${currency['fxRate']}1'},
           ],
         })
         ..example('GET', _sections)

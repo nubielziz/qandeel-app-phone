@@ -116,6 +116,22 @@ void main() {
       expect(shown(), DateTime.utc(2026, 12, 3, 10));
     });
 
+    test('during the first read brings an answer that stays when that read fails after all', () async {
+      final first = Completer<Object?>();
+      await start(first.future);
+      answer = good;
+      await away(Duration.zero);
+      expect(shown(), DateTime.utc(2026, 12, 1, 10));
+
+      first.completeError(const NetworkFailure());
+      await pumpEventQueue();
+      expect(app.container.read(_datesProvider), AsyncData(DateTime.utc(2026, 12, 1, 10)));
+      expect(await app.container.read(_datesProvider.future), DateTime.utc(2026, 12, 1, 10));
+      answer = {'at': '2026-12-02T10:00:00.000Z'};
+      expect(await app.container.read(_datesProvider.notifier).refresh(), isNull);
+      expect(shown(), DateTime.utc(2026, 12, 2, 10));
+    });
+
     test('reads again what could not be read before', () async {
       await start(wrong.values.first);
       expect(app.container.read(_datesProvider).hasError, isTrue);

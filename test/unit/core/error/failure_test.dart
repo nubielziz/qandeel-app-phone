@@ -25,4 +25,21 @@ void main() {
       expect(failure.isOutcomeUnknown, isFalse, reason: '$failure');
     }
   });
+
+  test('says whether the API decided what became of a write', () {
+    for (final (status, code, isVerdict) in const [
+      (409, ApiCodes.priceChanged, true),
+      (422, ApiCodes.validationFailed, true),
+      (401, ApiCodes.unauthorized, true),
+      (429, ApiCodes.rateLimited, false),
+      (409, ApiCodes.idempotencyInProgress, false),
+      (500, 'INTERNAL_ERROR', false),
+    ]) {
+      expect(
+        ApiFailure(status: status, code: code).isVerdict,
+        isVerdict,
+        reason: '$status $code',
+      );
+    }
+  });
 }

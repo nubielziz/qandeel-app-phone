@@ -9,12 +9,15 @@ void main() {
     expect(formatTime(moment), '5:45:12 PM UTC');
     expect(formatTime(DateTime.utc(2026, 11, 27, 0, 5, 9, 500)), '12:05:09 AM UTC');
     expect(formatTime(DateTime.utc(2026, 11, 27, 12)), '12:00:00 PM UTC');
+    expect(formatShortTime(moment), '5:45 PM UTC');
+    expect(formatMonth(moment), 'November 2026');
   });
 
   test('shows the UTC day whatever zone the value has', () {
     final local = DateTime.utc(2026, 11, 9, 23, 59).toLocal();
     expect(formatDateTime(local), 'Nov 9, 2026, 11:59 PM UTC');
     expect(formatDate(DateTime.parse('2026-11-10T01:00:00+03:00')), 'Nov 9, 2026');
+    expect(formatMonth(DateTime.parse('2026-12-01T01:00:00+03:00')), 'November 2026');
   });
 
   test('says how long ago, then the date from a week on', () {

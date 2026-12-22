@@ -37,13 +37,7 @@ final class ApiOrdersRepository implements OrdersRepository {
       },
       // Only the total counts: the one row asked for is not read.
       decodeItem: (_) {},
-      query: listQuery(
-        start: 0,
-        limit: 1,
-        filters: {
-          'status': [OrderStatus.pending.wire, OrderStatus.processing.wire],
-        },
-      ),
+      query: listQuery(start: 0, limit: 1, filters: {'status': OrderStatus.inProgress.map((status) => status.wire)}),
       cancellation: cancellation,
     );
     return page.total;
@@ -104,14 +98,14 @@ final class ApiOrdersRepository implements OrdersRepository {
 
   @override
   Future<Page<RetailOrder>> retailOrders(
-    OrderStatus? status, {
+    Set<OrderStatus> statuses, {
     required int start,
     required int limit,
     RequestCancellation? cancellation,
   }) => _api.list(
     '/store/v1/me/orders',
     decodeItem: (json) => object(RetailOrderDto.fromJson)(json).toDomain(),
-    query: retailOrdersQuery(status, start: start, limit: limit),
+    query: retailOrdersQuery(statuses, start: start, limit: limit),
     cancellation: cancellation,
   );
 

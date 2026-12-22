@@ -37,6 +37,12 @@ void main() {
 
   test('a session taken off the device serves this run of the app, and nothing brings it back', () async {
     final cookies = start();
+    // A cookie that stays on the device: with it there is a record that every later change writes again.
+    await cookies.jar.saveFromResponse(api, [
+      Cookie('__Host-gsm_store_link', 'browser')
+        ..path = '/'
+        ..secure = true,
+    ]);
     await answerSets(cookies, 'csrf-1');
     await cookies.clearStored();
     expect(await cookies.csrfToken(), 'csrf-1');

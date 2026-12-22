@@ -160,6 +160,22 @@ void main() {
       expect(app.state, isA<CheckoutOpen>());
     });
 
+    test('a live event during the first read asks for nothing more', () {
+      fakeAsync((time) {
+        final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+        final first = Completer<FakeReply>();
+        app.api.on('GET', session, (_) => first.future);
+        app.open().ignore();
+        time.elapse(const Duration(milliseconds: 10));
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 5));
+        expect(app.reads, hasLength(1));
+        first.complete(FakeReply(200, checkoutJson()));
+        time.elapse(const Duration(seconds: 1));
+        expect(app.state, isA<CheckoutOpen>());
+      });
+    });
+
     test('a merchant account is shown no way to pay', () async {
       final app = _shop();
       await app.signIn(
@@ -326,7 +342,7 @@ void main() {
     app.accept();
     app.api.reply('GET', session, checkoutJson());
     await app.pay();
-    expect(app.view.problem!.message, 'Please accept the required terms before paying.');
+    expect(app.view.problem!.message, 'Accept the required terms before paying.');
     expect(app.view.accepted, isEmpty);
     await app.pay();
     expect(app.view.unticked, _terms.toSet());
@@ -346,7 +362,7 @@ void main() {
     await app.open();
     app.accept();
     await app.pay();
-    expect(app.view.problem!.message, 'This document is not published yet. Please contact support.');
+    expect(app.view.problem!.message, 'This document is not published yet. Contact support.');
     expect(app.view.problem!.wayOut, CheckoutWayOut.support);
     expect(app.view.accepted, _terms.toSet());
     expect(app.gatewayPayments, isEmpty);
@@ -455,7 +471,7 @@ void main() {
       final offered = await refusal(422, 'VALIDATION_FAILED', errors: [(field: 'gateway', code: 'not_offered')]);
       expect(offered.message, startsWith('This payment method is not available'));
       final consent = await refusal(422, 'VALIDATION_FAILED', errors: [(field: 'consent', code: 'required')]);
-      expect(consent.message, 'Please accept the required terms before paying.');
+      expect(consent.message, 'Accept the required terms before paying.');
       expect((await refusal(502, 'GATEWAY_ERROR')).message, contains('you were not charged'));
       expect((await refusal(403, 'ACCOUNT_SUSPENDED')).wayOut, CheckoutWayOut.support);
       final maintenance = await refusal(503, 'MAINTENANCE', extensions: {'expectedEndAt': '2026-11-09T17:45:00.000Z'});

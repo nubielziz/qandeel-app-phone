@@ -164,6 +164,33 @@ void main() {
       expect(notices.whereType<LiveResync>(), hasLength(2));
     });
 
+    test('is read again as long as it is, with what arrived by itself, at most 100 at once', () async {
+      var newest = 100;
+      app.api.on('GET', storeInbox, (request) => pageOf([for (var id = newest; id > 0; id--) itemJson(id)], request));
+      await open(AccountFamily.store);
+      await deliver(streams.ready);
+      for (var page = 1; page < 4; page++) {
+        await app.container.read(notificationListProvider(NotificationView.all).notifier).loadMore();
+      }
+      while (newest < 125) {
+        streams.created(itemJson(++newest));
+      }
+      await pumpEventQueue();
+      final onScreen = [for (var id = 125; id > 20; id--) id];
+      expect(ids(), onScreen);
+
+      final before = app.api.sent('GET', storeInbox).length;
+      await deliver(() => streams.send('resync', {'topics': <String>[]}));
+      expect(ids(), onScreen);
+      expect(
+        [
+          for (final request in app.api.sent('GET', storeInbox).skip(before))
+            (request.query['_start']!.single, request.query['_end']!.single),
+        ],
+        [('0', '100'), ('100', '105')],
+      );
+    });
+
     test('keeps what arrived and what was read while it was read again, over the older answer', () async {
       answerItems(app, storeInbox, [itemJson(3), itemJson(2)]);
       await open(AccountFamily.store);

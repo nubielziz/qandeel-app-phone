@@ -48,8 +48,11 @@ final class NotificationListController extends PagedNotifier<NotificationItem> {
     ref.onDispose(events.cancel);
     return (start, limit, cancellation) async {
       var from = start;
+      // The first page is asked for while there is no list yet.
+      int nextStart() => from > 0 ? state.value?.nextStart ?? 0 : 0;
       while (true) {
         final sending = reader.sending;
+        final expected = nextStart();
         // The answer can be older than what happens while it is on its way: that is applied to it too.
         final meanwhile = <NotificationEvent>[];
         final heard = feed.events.listen(meanwhile.add);
@@ -63,9 +66,9 @@ final class NotificationListController extends PagedNotifier<NotificationItem> {
           );
           // A row above a later page was read while it was asked for. The API may have stored that before it answered, and
           // then the page starts past a row nobody has seen: it is asked for again, from where it starts now.
-          final movedTo = from > 0 && !cancellation.isCancelled ? state.value?.nextStart : null;
-          if (movedTo != null && movedTo < from) {
-            from = movedTo;
+          final moved = cancellation.isCancelled ? 0 : expected - nextStart();
+          if (moved > 0) {
+            from = max(0, from - moved);
             continue;
           }
           return _caughtUp(page, meanwhile, start: from, sending: sending);

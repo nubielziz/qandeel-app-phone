@@ -262,6 +262,18 @@ void main() {
       expect(keys().toSet(), hasLength(1));
     });
 
+    test('and so is the first one once another was sent: that one took its key', () async {
+      app.api
+        ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
+        ..problem('POST', topUpsRoute, 429, 'RATE_LIMITED');
+      await send();
+      await send(amount: '60');
+      expect(keys().toSet(), hasLength(2));
+      await send(wallet: full());
+      expect((failure() as ValidationFailure).fields.single.code, 'daily_count');
+      expect(keys(), hasLength(2));
+    });
+
     test('a refusal of the same top-up ends that', () async {
       app.api
         ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())

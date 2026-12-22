@@ -37,8 +37,9 @@ abstract interface class OrdersRepository {
 
   Future<void> verify(int id);
 
+  /// The orders with any of these [statuses], or all of them for none.
   Future<Page<RetailOrder>> retailOrders(
-    OrderStatus? status, {
+    Set<OrderStatus> statuses, {
     required int start,
     required int limit,
     RequestCancellation? cancellation,

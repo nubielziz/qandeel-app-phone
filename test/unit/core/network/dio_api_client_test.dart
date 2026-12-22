@@ -9,6 +9,7 @@ import 'package:imei_hub/core/network/api_client.dart';
 import 'package:imei_hub/core/network/dio_api_client.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:json_annotation/json_annotation.dart' show MissingRequiredKeysException;
 
 import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
@@ -99,6 +100,16 @@ void main() {
       );
       app.api.reply('GET', '/store/v1/config', 'not json');
       await expectLater(client.get('/store/v1/config', decode: (json) => json), throwsA(isA<InvalidResponseFailure>()));
+      app.api.example('GET', '/store/v1/config');
+      await expectLater(
+        client.get<Object>(
+          '/store/v1/config',
+          decode: (_) => throw MissingRequiredKeysException(['title'], {'secret': 'value'}),
+        ),
+        throwsA(
+          isA<InvalidResponseFailure>().having((f) => '$f', 'text', allOf(contains('title'), isNot(contains('value')))),
+        ),
+      );
     });
 
     test('stop when they are cancelled', () async {
@@ -203,6 +214,28 @@ void main() {
       expect(app.api.requests, hasLength(1));
       await answered(session);
       expect(sent(), 'csrf_token_store=csrf-9');
+    });
+
+    test('costs no answer when its text looks like several cookies', () async {
+      for (final odd in ['a=1; Path=/; Secure; Comment="x, y=z"', 'a=1; Path=/; Secure, b=one two']) {
+        app = TestApp();
+        client = app.container.read(apiClientProvider);
+        await answered(odd);
+        expect(app.api.requests, hasLength(1), reason: odd);
+        await answered('other=1; Path=/; Secure');
+        expect(sent(), contains('a=1'), reason: odd);
+      }
+    });
+
+    test('does not cost the session at the next start of the app', () async {
+      for (final odd in ['flag=;', 'flag=; Priority=High', 'flag= ; Path=/']) {
+        app = TestApp();
+        client = app.container.read(apiClientProvider);
+        await app.storeSession(AccountFamily.store);
+        await answered(odd);
+        final next = TestApp()..secureStore.values.addAll(app.secureStore.values);
+        expect(await next.container.read(sessionCookiesProvider).csrfToken(), 'csrf-1', reason: odd);
+      }
     });
 
     test('stops no later request when its percent code is broken', () async {

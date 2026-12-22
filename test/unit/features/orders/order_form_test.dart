@@ -863,6 +863,19 @@ void main() {
       expect(keys().toSet(), hasLength(1));
     });
 
+    formTest('stays so while the API still works on the first one', () {
+      lose(serviceAnswer(), serviceAnswer(max: 10));
+      app.api.problem('POST', _orders, 409, ApiCodes.idempotencyInProgress);
+      place();
+      time.elapse(second * 10);
+      expect(open().isSending, isFalse);
+      app.api.on('POST', _orders, _placed);
+      place();
+      expect(open().placedOrderId, 901);
+      expect(sends().last.body, sends().first.body);
+      expect(keys().toSet(), hasLength(1));
+    });
+
     formTest('is over once the API refuses the order', () {
       lose(serviceAnswer(), serviceAnswer(max: 10));
       app.api.problem('POST', _orders, 409, ApiCodes.insufficientFunds);

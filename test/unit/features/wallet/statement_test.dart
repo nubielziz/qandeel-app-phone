@@ -126,17 +126,26 @@ void main() {
     expect(app.api.sent('GET', _retail), isEmpty);
   });
 
-  test('is read again after a movement of money', () {
+  test('is read again as long as it is after a movement of money', () {
     fakeAsync((time) {
-      app.api.reply('GET', _retail, [_line(1)]);
+      var newest = 40;
+      app.api.on('GET', _retail, (request) => pageOf([for (var id = newest; id > 0; id--) _line(id)], request));
       app.signIn(AccountFamily.store).ignore();
       time.flushMicrotasks();
       app.watch(statementProvider);
       time.elapse(const Duration(seconds: 1));
-      expect(app.api.sent('GET', _retail), hasLength(1));
+      app.container.read(statementProvider.notifier).loadMore().ignore();
+      time.elapse(const Duration(seconds: 1));
+      expect(app.container.read(statementProvider).requireValue.items, hasLength(40));
+
+      newest = 41;
       app.container.read(liveBusProvider).add(const LiveNotice(category: 'payment'));
       time.elapse(const Duration(seconds: 5));
-      expect(app.api.sent('GET', _retail), hasLength(2));
+      expect(app.api.sent('GET', _retail), hasLength(3));
+      expect(
+        [for (final line in app.container.read(statementProvider).requireValue.items) line.id],
+        [for (var id = 41; id > 1; id--) id],
+      );
     });
   });
 

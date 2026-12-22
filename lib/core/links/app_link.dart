@@ -64,6 +64,9 @@ final class AppLinks {
   /// The page of a service on the website, to share.
   Uri serviceAddress(String slug) => Uri.parse('$shopOrigin/en/services/${segment(slug)}');
 
+  /// The page of an order on the website, to share: whoever has the address sees the order.
+  Uri orderAddress(String trackingToken) => Uri.parse('$shopOrigin/en/account/orders/${segment(trackingToken)}');
+
   AppDestination? _fromLink(String? link, {required int maxPath}) {
     if (link == null) return null;
     if (link.startsWith('/')) return link.length <= maxPath ? _fromSitePath(link) : null;

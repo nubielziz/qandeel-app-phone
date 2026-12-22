@@ -64,11 +64,12 @@ final class TrackedOrderController extends OpenOrderNotifier<TrackedOrder?> {
 
   @override
   OrderStatus? listedStatus() {
-    final listed = ref.read(retailOrdersProvider.exists) ? ref.read(retailOrdersProvider).value?.items : null;
-    final latest = ref.read(latestRetailOrdersProvider.exists)
-        ? ref.read(latestRetailOrdersProvider).value?.items
-        : null;
-    return [...?listed, ...?latest].where((order) => order.trackingToken == token).firstOrNull?.status;
+    final listed = [
+      if (ref.read(retailOrdersProvider.exists)) ...?ref.read(retailOrdersProvider).value?.items,
+      if (ref.read(latestRetailOrdersProvider.exists)) ...?ref.read(latestRetailOrdersProvider).value?.items,
+      if (ref.read(retailOrdersInProgressProvider.exists)) ...?ref.read(retailOrdersInProgressProvider).value?.items,
+    ];
+    return listed.where((order) => order.trackingToken == token).firstOrNull?.status;
   }
 }
 

@@ -10,6 +10,7 @@ import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_controller.dart';
+import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/payment_wait.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
@@ -147,7 +148,9 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
       if (done) {
         state = PaymentReceived(checkout);
         settlePayment(ref, checkout, checkout.trackingToken!);
-        ref.invalidate(openCheckoutProvider(token));
+        // One that already says paid stays on screen: loading it anew could only lose that.
+        final open = openCheckoutProvider(token);
+        if (ref.read(open.exists) && ref.read(open) is! CheckoutPaid) ref.invalidate(open);
         return;
       }
     } on Failure catch (failure) {
