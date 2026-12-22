@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/core/format/phone/country.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/account/presentation/become_merchant_page.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/live.dart';
@@ -141,7 +145,26 @@ Country: Jordan''');
     for (final label in ['Last name', 'Email address', 'Phone number']) {
       expect(field(label).error, isNotNull, reason: label);
     }
+
+    // A box that is being corrected is not called wrong any more.
+    await screen.type(_box('Last name'), 'H');
+    expect(field('Last name').error, isNull);
+    expect(field('Email address').error, isNotNull);
   });
+
+  testScreen(
+    'a wrong box is shown with its name',
+    (screen) async {
+      _shop(screen);
+      await screen.show(_page());
+      await screen.tap(find.text(_send));
+      await screen.settle();
+      final top = screen.tester.getBottomLeft(find.byType(TopBar)).dy;
+      expect(screen.tester.getTopLeft(find.text('First name')).dy, greaterThanOrEqualTo(top));
+    },
+    size: smallPhone,
+    text: 2,
+  );
 
   testScreen('the keyboard leads from box to box', (screen) async {
     _shop(screen);
@@ -194,6 +217,29 @@ Country: Jordan''');
     expect(screen.app.launcher.outside.last.queryParameters['text'], contains('First name: Leen'));
   });
 
+  // What the form waits for before it opens WhatsApp.
+  var offered = Future.value(countries);
+  testScreen('the answer stays on show while WhatsApp is opened again', (screen) async {
+    _shop(screen);
+    await signInCustomer(screen);
+    await screen.show(_page());
+    await screen.tap(find.text(_send));
+
+    final reading = Completer<List<Country>>();
+    offered = reading.future;
+    screen.container.invalidate(offeredCountriesProvider);
+    await screen.tap(find.text('Open WhatsApp again'));
+    expect(find.text('Send the message in WhatsApp'), findsOneWidget);
+    expect(find.text(_send), findsNothing);
+    expect(screen.app.launcher.outside, hasLength(1));
+
+    screen.app.launcher.succeeds = false;
+    reading.complete(countries);
+    await screen.pass();
+    expect(find.text('WhatsApp did not open'), findsOneWidget);
+    expect(screen.app.launcher.outside, hasLength(2));
+  }, overrides: [offeredCountriesProvider.overrideWith((_) => offered)]);
+
   testScreen('a phone without WhatsApp gets the number to copy', (screen) async {
     final copied = <Object?>[];
     screen.tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -227,15 +273,17 @@ Country: Jordan''');
     expect(find.byType(AppField), findsNothing);
   });
 
-  testScreen('the details of an account leave with it', (screen) async {
+  testScreen('the details of an account leave with it, and what was done with them', (screen) async {
     _shop(screen);
     await signInCustomer(screen);
     await screen.show(_page());
+    await screen.tap(find.text(_send));
+    expect(find.text('Send the message in WhatsApp'), findsOneWidget);
     screen.api.reply('POST', '/client/auth/logout', null);
     await screen.tester.runAsync(screen.container.read(sessionControllerProvider.notifier).signOut);
     await screen.settle();
-    expect(find.textContaining('Lina'), findsNothing);
-    expect(find.textContaining('lina@example.com'), findsNothing);
+    expect(_typed(screen, 'First name'), isEmpty);
+    expect(_typed(screen, 'Email address'), isEmpty);
     await screen.tap(find.text('Sign in'));
     expect(screen.routes.visited, [const AppDestination.signIn()]);
   });

@@ -25,47 +25,54 @@ class CustomerPreferences extends ConsumerStatefulWidget {
 }
 
 class _CustomerPreferencesState extends ConsumerState<CustomerPreferences> {
+  /// Goes on when the page is closed during a save.
+  late final ProviderContainer _app = ProviderScope.containerOf(context, listen: false);
+
   /// What was chosen last, until the shop has it.
   PreferencesForm? _wanted;
 
   /// What the account has. The marketing choice can also be changed while the settings of the shop cannot be read.
   PreferencesForm? get _saved {
-    final account = ref.read(accountProvider);
+    final account = _app.read(accountProvider);
     if (account == null) return null;
-    return ref.read(preferencesFormProvider).value ??
+    return _app.read(preferencesFormProvider).value ??
         PreferencesForm(currency: account.currency ?? '', marketingOptIn: account.marketingOptIn);
   }
 
-  /// One save at a time: a choice made meanwhile is saved after it.
-  Future<void> _want(PreferencesForm wanted) async {
+  /// Shows what [change] makes of the choices on show, and saves it. One save at a time: a choice made meanwhile is saved after
+  /// it, also when the page was closed by then.
+  Future<void> _want(PreferencesForm Function(PreferencesForm shown) change) async {
+    final shown = _wanted ?? _saved;
+    if (shown == null) return;
     final saving = _wanted != null;
-    setState(() => _wanted = wanted);
+    setState(() => _wanted = change(shown));
     if (saving) return;
     final notices = NoticeHost.of(context);
+    final owner = _app.read(accountScopeOrNullProvider);
+    final save = _app.listen(preferencesSaveProvider, (_, _) {});
     PreferencesForm next;
     do {
       next = _wanted!;
-      final saved = _saved;
-      if (saved == null) return;
-      await ref.read(preferencesSaveProvider.notifier).save(next, from: saved);
-      if (!mounted) return;
-      if (ref.read(preferencesSaveProvider).failure case final failure?) {
+      final saved = _saved!;
+      await _app.read(preferencesSaveProvider.notifier).save(next, from: saved);
+      // What was chosen for one account is never saved to the next.
+      if (_app.read(accountScopeOrNullProvider) != owner) break;
+      if (save.read().failure case final failure?) {
         notices.problem(failureText(failure));
         Haptics.refusal();
         break;
       }
       if (next.currency != saved.currency) notices.done('Prices are now shown in ${next.currency}.');
     } while (next != _wanted);
-    setState(() => _wanted = null);
+    save.close();
+    if (mounted) setState(() => _wanted = null);
   }
 
   @override
   Widget build(BuildContext context) {
     ref
       ..watch(accountProvider)
-      ..watch(preferencesFormProvider)
-      // Keeps the result until it was read here.
-      ..watch(preferencesSaveProvider);
+      ..watch(preferencesFormProvider);
     final shown = _wanted ?? _saved;
     if (shown == null) return const SizedBox.shrink();
     final config = ref.watch(shopConfigProvider).value;
@@ -77,14 +84,14 @@ class _CustomerPreferencesState extends ConsumerState<CustomerPreferences> {
             _CurrencyRow(
               config: config,
               shown: config.currency(shown.currency),
-              onChosen: (code) => _want(shown.copyWith(currency: code)),
+              onChosen: (code) => _want((shown) => shown.copyWith(currency: code)),
             ),
           SwitchRow(
             icon: LucideIcons.megaphone,
             title: 'Marketing emails',
             note: 'Offers and news from IMEI-HUB',
             on: shown.marketingOptIn,
-            onChanged: (on) => _want(shown.copyWith(marketingOptIn: on)),
+            onChanged: (on) => _want((shown) => shown.copyWith(marketingOptIn: on)),
           ),
         ],
       ),
@@ -92,9 +99,9 @@ class _CustomerPreferencesState extends ConsumerState<CustomerPreferences> {
   }
 }
 
-/// The currency a visitor or a merchant sees the public prices in, kept on this phone. A shop with one currency offers no choice.
-class PhonePreferences extends ConsumerWidget {
-  const PhonePreferences({super.key});
+/// The currency a visitor sees the prices in, kept on this phone. A shop with one currency offers no choice.
+class VisitorPreferences extends ConsumerWidget {
+  const VisitorPreferences({super.key});
 
   Future<void> _choose(BuildContext context, WidgetRef ref, String code) async {
     final notices = NoticeHost.of(context);
@@ -134,7 +141,8 @@ class _CurrencyRow extends StatelessWidget {
       choices: [for (final currency in config.currencies) (value: currency.code, label: _name(currency))],
       chosen: shown.code,
     );
-    if (code != null && code != shown.code) onChosen(code);
+    // The account of this row can have gone while the sheet was open.
+    if (code != null && code != shown.code && context.mounted) onChosen(code);
   }
 
   @override

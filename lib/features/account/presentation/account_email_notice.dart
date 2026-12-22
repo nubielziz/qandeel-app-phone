@@ -24,22 +24,24 @@ class AccountEmailNotice extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final offered = ref.watch(verificationResendOfferedProvider);
-    if (offered) {
-      ref
-        // The link opens the website, so the person comes back from there with a confirmed address.
-        ..listen(appActiveProvider, (_, active) {
-          if (active) unawaited(ref.read(sessionControllerProvider.notifier).reloadAccount());
-        })
-        ..listen(resendVerificationProvider, (_, state) {
-          if (state case ActionDone(value: VerificationMail.alreadyVerified)) {
-            NoticeHost.of(context).done('Your email address is confirmed.');
-          }
-        });
-    }
-    return Opening(child: offered ? const _Card() : null);
+    if (!ref.watch(verificationResendOfferedProvider)) return const Opening(child: null);
+    ref
+      // The link opens the website, so the person comes back from there with a confirmed address.
+      ..listen(appActiveProvider, (_, active) {
+        if (active) unawaited(ref.read(sessionControllerProvider.notifier).reloadAccount());
+      })
+      ..listen(resendVerificationProvider, (_, state) {
+        if (_isConfirmed(state)) NoticeHost.of(context).done('Your email address is confirmed.');
+      });
+    return Opening(child: _isConfirmed(ref.watch(resendVerificationProvider)) ? null : const _Card());
   }
 }
+
+/// The API can know it before the account was read again.
+bool _isConfirmed(ActionState<VerificationMail> state) => switch (state) {
+  ActionDone(value: VerificationMail.alreadyVerified) => true,
+  _ => false,
+};
 
 class _Card extends ConsumerWidget {
   const _Card();
@@ -53,9 +55,9 @@ class _Card extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final email = ref.watch(accountProvider.select((account) => account?.email ?? ''));
     final sending = ref.watch(resendVerificationProvider);
-    final answer = switch (sending) {
-      ActionDone(:final value) => value,
-      _ => null,
+    final sent = switch (sending) {
+      ActionDone(value: VerificationMail.sent) => true,
+      _ => false,
     };
     return Padding(
       // The room that opens would cut the outline of the card.
@@ -79,12 +81,13 @@ class _Card extends ConsumerWidget {
                         child: const Text('Confirm your email address', style: AppType.bodyStrong),
                       ),
                       Semantics(
-                        liveRegion: answer != null,
-                        child: Text(switch (answer) {
-                          null => 'Open the link in the email we sent to $email.',
-                          VerificationMail.sent => 'A new email is on its way to $email. Open the link in it.',
-                          VerificationMail.alreadyVerified => 'Your email address is confirmed.',
-                        }, style: AppType.small.copyWith(color: context.colors.inkFaint)),
+                        liveRegion: sent,
+                        child: Text(
+                          sent
+                              ? 'A new email is on its way to $email. Open the link in it.'
+                              : 'Open the link in the email we sent to $email.',
+                          style: AppType.small.copyWith(color: context.colors.inkFaint),
+                        ),
                       ),
                     ],
                   ),
@@ -92,24 +95,22 @@ class _Card extends ConsumerWidget {
               ],
             ),
             Refusal.of(sending.failure, padding: const EdgeInsets.only(top: 14)),
-            if (answer != VerificationMail.alreadyVerified) ...[
-              const SizedBox(height: 14),
-              if (answer == VerificationMail.sent)
-                AppButton(
-                  'Open the email app',
-                  kind: ButtonKind.outline,
-                  small: true,
-                  onTap: () => _openMail(context, ref),
-                )
-              else
-                AppButton(
-                  'Send the email again',
-                  kind: ButtonKind.outline,
-                  small: true,
-                  busy: sending.isRunning,
-                  onTap: ref.read(resendVerificationProvider.notifier).submit,
-                ),
-            ],
+            const SizedBox(height: 14),
+            if (sent)
+              AppButton(
+                'Open the email app',
+                kind: ButtonKind.outline,
+                small: true,
+                onTap: () => _openMail(context, ref),
+              )
+            else
+              AppButton(
+                'Send the email again',
+                kind: ButtonKind.outline,
+                small: true,
+                busy: sending.isRunning,
+                onTap: ref.read(resendVerificationProvider.notifier).submit,
+              ),
           ],
         ),
       ),

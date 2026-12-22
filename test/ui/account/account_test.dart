@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
+import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/app/ui/theme/theme_choice.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
@@ -30,7 +31,7 @@ void main() {
   screenPictures(
     'account_merchant',
     page: _page,
-    height: 1410,
+    height: 1416,
     prepare: (screen) async {
       shopAnswers(screen.api);
       await signInMerchant(screen);
@@ -45,12 +46,12 @@ void main() {
       await signInCustomer(screen);
     },
   );
-  screenPictures('account_guest', page: _page, prepare: (screen) async => shopAnswers(screen.api));
+  screenPictures('account_guest', page: _page, height: 956, prepare: (screen) async => shopAnswers(screen.api));
   // Nothing went well: the numbers failed, the address is not confirmed and its email cannot be sent yet.
   screenPictures(
     'account_trouble',
     page: _page,
-    height: 1760,
+    height: 1690,
     prepare: (screen) async {
       shopAnswers(screen.api);
       await signInMerchant(screen, account: const {'emailVerifiedAt': null}, numbers: false);
@@ -126,6 +127,8 @@ void main() {
       expect(screen.routes.visited.last, destination, reason: row);
     }
     expect(find.text('Become a merchant'), findsNothing);
+    // It would change only public prices, and a merchant sees none.
+    expect(find.text('Currency'), findsNothing);
     // The blog has its place in the help centre and on the website, and a document that is not in force has none.
     expect(find.text('How to find your IMEI'), findsNothing);
     expect(find.text('Privacy policy'), findsNothing);
@@ -185,7 +188,7 @@ void main() {
   });
 
   testScreen('a row says nothing where there is nothing to say', (screen) async {
-    shopAnswers(screen.api, currencies: const ['USD']);
+    shopAnswers(screen.api);
     await signInMerchant(
       screen,
       counts: const {'pending': 0, 'processing': 0, 'completed': 0, 'rejected': 0},
@@ -197,10 +200,18 @@ void main() {
     );
     await screen.show(_page());
 
-    for (final words in ['running', 'unpaid', 'rejected', 'New reply', 'Telegram', 'Currency']) {
+    for (final words in ['running', 'unpaid', 'rejected', 'New reply', 'Telegram']) {
       expect(find.textContaining(words), findsNothing, reason: words);
     }
     expect(find.text('0'), findsNWidgets(4));
+  });
+
+  testScreen('an account without a name shows its email address in place of it', (screen) async {
+    shopAnswers(screen.api);
+    await signInMerchant(screen, account: const {'name': ''});
+    await screen.show(_page());
+    final title = screen.tester.widget<Text>(find.text('ops@zainmobilehub.example'));
+    expect(title.style?.fontSize, AppType.serviceTitle.fontSize);
   });
 
   testScreen('a store balance the shop does not offer has no row', (screen) async {
@@ -263,6 +274,13 @@ void main() {
       expect(screen.container.read(currencyProvider).value?.code, 'GBP');
     });
 
+    testScreen('is no choice in a shop with one', (screen) async {
+      shopAnswers(screen.api, currencies: const ['USD']);
+      await screen.show(_page());
+      expect(find.text('Preferences'), findsNothing);
+      expect(find.text('Appearance'), findsOneWidget);
+    });
+
     testScreen('a customer gets it in the account too', (screen) async {
       shopAnswers(screen.api);
       await signInCustomer(screen);
@@ -286,6 +304,36 @@ void main() {
       await screen.settle();
       expect(find.text(failureText(const NetworkFailure())), findsOneWidget);
       expect(find.text('USD, US dollar'), findsOneWidget);
+    });
+
+    testScreen('a choice made for an account that is gone changes nothing', (screen) async {
+      shopAnswers(screen.api);
+      await signInCustomer(screen);
+      await screen.show(_page());
+      await screen.tap(find.text('Currency'));
+      screen.api.reply('POST', '/client/auth/logout', null);
+      await screen.tester.runAsync(screen.container.read(sessionControllerProvider.notifier).signOut);
+      await screen.pass();
+      await screen.tap(find.text('GBP, British pound'));
+      await screen.settle();
+      expect(find.text('Prices are now shown in GBP.'), findsNothing);
+      expect(find.text('USD, US dollar'), findsOneWidget);
+    });
+
+    testScreen('does not bring back another choice that was refused meanwhile', (screen) async {
+      shopAnswers(screen.api);
+      await signInCustomer(screen);
+      final answer = Completer<FakeReply>();
+      screen.api.on('PATCH', '/store/v1/me', (_) => answer.future);
+      await screen.show(_page());
+      await screen.tap(find.text('Marketing emails'));
+      await screen.tap(find.text('Currency'));
+      answer.complete(FakeReply.unreachable());
+      await screen.pass();
+      _savesProfile(screen);
+      await screen.tap(find.text('GBP, British pound'));
+      await screen.settle();
+      expect(screen.api.sent('PATCH', '/store/v1/me').last.body, {'currency': 'GBP'});
     });
   });
 
@@ -317,6 +365,34 @@ void main() {
       ],
     );
     expect(shown(), isTrue);
+  });
+
+  testScreen('the last choice is saved although the page was closed', (screen) async {
+    shopAnswers(screen.api);
+    await signInCustomer(screen);
+    final answers = <Completer<void>>[];
+    _savesProfile(screen, waitFor: () => (answers..add(Completer())).last.future);
+    await screen.show(const SizedBox());
+    final pages = screen.tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(pages.push(MaterialPageRoute<void>(builder: (_) => _page())));
+    await screen.settle();
+    await screen.tap(find.text('Marketing emails'));
+    await screen.tap(find.text('Marketing emails'));
+    pages.pop();
+    await screen.settle();
+    expect(find.byType(AccountPage), findsNothing);
+
+    answers.single.complete();
+    await screen.pass();
+    answers.last.complete();
+    await screen.pass();
+    expect(
+      [for (final request in screen.api.sent('PATCH', '/store/v1/me')) request.body],
+      [
+        {'marketingOptIn': false},
+        {'marketingOptIn': true},
+      ],
+    );
   });
 
   testScreen('the look of the app is chosen for this phone', (screen) async {
@@ -357,6 +433,17 @@ void main() {
       expect(find.text('Confirm your email address'), findsNothing);
     });
 
+    testScreen('is left alone also when the account cannot be read again', (screen) async {
+      await show(screen);
+      screen.api
+        ..problem('POST', _resend, 409, 'CONFLICT')
+        ..on('GET', '/client/auth/me', (_) => FakeReply.unreachable());
+      await screen.tap(find.text('Send the email again'));
+      await screen.settle();
+      expect(find.text('Your email address is confirmed.'), findsOneWidget);
+      expect(find.text('Confirm your email address'), findsNothing);
+    });
+
     testScreen('is looked at again when the person comes back to the app', (screen) async {
       await show(screen);
       screen.api.reply('GET', '/client/auth/me', {
@@ -381,11 +468,22 @@ void main() {
     await screen.show(_page());
     expect(find.text('Your account could not be read'), findsOneWidget);
     expect(find.text('Sign in'), findsNothing);
+    // It can be the account of a merchant.
+    expect(find.text('Become a merchant'), findsNothing);
     expect(find.text('Support'), findsOneWidget);
 
     customerAnswers(screen.api);
     await screen.tap(find.text('Try again'));
     await screen.settle();
+    expect(find.text('Lina Saleh'), findsOneWidget);
+  });
+
+  testScreen('pulling the page down tries an account again that could not be read', (screen) async {
+    shopAnswers(screen.api);
+    await _loseSession(screen);
+    await screen.show(_page());
+    customerAnswers(screen.api);
+    await _pull(screen);
     expect(find.text('Lina Saleh'), findsOneWidget);
   });
 

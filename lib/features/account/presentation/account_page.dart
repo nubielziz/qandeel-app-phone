@@ -59,7 +59,8 @@ class AccountPage extends ConsumerWidget {
                       if (!merchant) const BecomeMerchantCard(),
                       const SettingRows(),
                     ],
-                    if (account == null || merchant) const PhonePreferences() else const CustomerPreferences(),
+                    // A merchant sees own prices only: another currency would change none of them.
+                    if (account == null) const VisitorPreferences() else if (!merchant) const CustomerPreferences(),
                     const AppearanceChoice(),
                     const HelpRows(),
                     if (account != null) const AccountSignOut(),
@@ -76,11 +77,14 @@ class AccountPage extends ConsumerWidget {
   /// Reads again what this page shows. The first failure is told; what was read before stays.
   static Future<Failure?> _refresh(WidgetRef ref) async {
     final account = ref.read(accountProvider);
+    final session = ref.read(sessionControllerProvider.notifier);
     final failures = await [
       ref.read(shopConfigProvider.notifier).refresh(),
       ref.read(sitePagesProvider.notifier).refresh(),
+      // The head says itself why the account still cannot be read.
+      if (ref.read(sessionControllerProvider) is SessionUnreachable) session.restore().then((_) => null),
       if (account != null) ...[
-        ref.read(sessionControllerProvider.notifier).reloadAccount().then((_) => null),
+        session.reloadAccount().then((_) => null),
         ref.read(walletProvider.notifier).refresh(),
         ref.read(telegramProvider.notifier).refresh(),
         if (account.family.isMerchant) ...[

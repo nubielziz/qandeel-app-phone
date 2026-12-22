@@ -73,6 +73,8 @@ class _Application extends ConsumerStatefulWidget {
 }
 
 class _ApplicationState extends ConsumerState<_Application> {
+  static const _boxes = {'firstName', 'lastName', 'email', 'country', 'phone'};
+
   late final List<String> _names = (widget.account?.name.trim() ?? '').split(RegExp(r'\s+'));
   late final _firstName = TextEditingController(text: _names.first);
   late final _lastName = TextEditingController(text: _names.skip(1).join(' '));
@@ -81,26 +83,36 @@ class _ApplicationState extends ConsumerState<_Application> {
     phone: widget.account?.phone ?? '',
     country: widget.account?.country.toUpperCase() ?? '',
   );
-  final _firstNameFocus = FocusNode();
-  final _lastNameFocus = FocusNode();
-  final _emailFocus = FocusNode();
-  final _phoneFocus = FocusNode();
-  final _country = GlobalKey();
+
+  /// The country is chosen in a sheet, so it has no focus.
+  final _focus = {
+    for (final box in _boxes.difference({'country'})) box: FocusNode(),
+  };
+  final _places = {for (final box in _boxes) box: GlobalKey()};
   int _attempt = 0;
+
+  /// What is wrong with a box, until it is changed.
+  final Map<String, String> _wrong = {};
+
+  /// Whether WhatsApp opened at the last try. The answer stays on show while it is opened again.
+  bool? _opened;
 
   @override
   void dispose() {
     for (final text in [_firstName, _lastName, _email]) {
       text.dispose();
     }
-    for (final focus in [_firstNameFocus, _lastNameFocus, _emailFocus, _phoneFocus]) {
+    for (final focus in _focus.values) {
       focus.dispose();
     }
     super.dispose();
   }
 
   void _submit() {
-    setState(() => _attempt++);
+    setState(() {
+      _attempt++;
+      _wrong.clear();
+    });
     unawaited(
       ref
           .read(merchantApplicationProvider.notifier)
@@ -111,55 +123,53 @@ class _ApplicationState extends ConsumerState<_Application> {
     );
   }
 
-  void _answered(ActionState<bool>? _, ActionState<bool> now) {
-    if (now case ActionFailed(failure: ValidationFailure(:final fields)) when fields.isNotEmpty) {
-      _goTo(fields.first.field);
-      Haptics.refusal();
+  void _answered(ActionState<bool> state) {
+    switch (state) {
+      case ActionDone(value: final opened):
+        setState(() => _opened = opened);
+      case ActionFailed(failure: ValidationFailure(:final fields)) when fields.isNotEmpty:
+        setState(() {
+          _opened = null;
+          for (final field in fields) {
+            _wrong[field.field] ??= fieldText(field);
+          }
+        });
+        Haptics.refusal();
+        unawaited(_leadTo(fields.first.field));
+      case ActionIdle() || ActionRunning() || ActionFailed():
     }
   }
 
-  void _goTo(String field) {
-    switch (field) {
-      case 'firstName':
-        _firstNameFocus.requestFocus();
-      case 'lastName':
-        _lastNameFocus.requestFocus();
-      case 'email':
-        _emailFocus.requestFocus();
-      case 'phone':
-        _phoneFocus.requestFocus();
-      case 'country':
-        // It has no text to type, so it is only brought into view.
-        if (_country.currentContext case final context?) {
-          unawaited(
-            Scrollable.ensureVisible(
-              context,
-              alignment: 0.5,
-              duration: context.motion(Motion.change),
-              curve: Motion.changeCurve,
-            ),
-          );
-        }
-    }
+  /// Shows a box from its name down to what is wrong with it.
+  Future<void> _leadTo(String box) async {
+    _focus[box]?.requestFocus();
+    // The focus itself scrolls only as far as the caret needs.
+    await WidgetsBinding.instance.endOfFrame;
+    final place = _places[box]?.currentContext;
+    if (place == null || !place.mounted) return;
+    await Scrollable.ensureVisible(
+      place,
+      alignment: 0.05,
+      duration: place.motion(Motion.change),
+      curve: Motion.changeCurve,
+    );
+  }
+
+  void _changed(String box) {
+    if (_wrong.remove(box) != null) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(merchantApplicationProvider, _answered);
-    final state = ref.watch(merchantApplicationProvider);
-    if (state case ActionDone(value: final opened)) return _done(context, opened: opened);
-    final wrong = switch (state) {
-      ActionFailed(failure: ValidationFailure(:final fields)) => {
-        for (final field in fields.reversed) field.field: fieldText(field),
-      },
-      _ => const <String, String>{},
-    };
+    ref.listen(merchantApplicationProvider, (_, state) => _answered(state));
+    final busy = ref.watch(merchantApplicationProvider).isRunning;
+    if (_opened case final opened?) return _done(context, opened: opened, busy: busy);
     final colors = context.colors;
     final send = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppButton('Chat on WhatsApp', icon: LucideIcons.messageCircle, busy: state.isRunning, onTap: _submit),
+        AppButton('Chat on WhatsApp', icon: LucideIcons.messageCircle, busy: busy, onTap: _submit),
         const SizedBox(height: 9),
         Text(
           'These details only go into the WhatsApp message.',
@@ -193,7 +203,7 @@ class _ApplicationState extends ConsumerState<_Application> {
             ),
             const _Steps(),
             const SizedBox(height: 22),
-            ..._boxes(wrong),
+            AutofillGroup(onDisposeAction: AutofillContextAction.cancel, child: _form(context)),
             if (large) ...[const SizedBox(height: 22), send],
             if (widget.account == null) const _SignInInstead(),
           ],
@@ -202,82 +212,98 @@ class _ApplicationState extends ConsumerState<_Application> {
     );
   }
 
-  List<Widget> _boxes(Map<String, String> wrong) {
+  Widget _form(BuildContext context) {
     final offered = ref.watch(offeredCountriesProvider).value;
     final place = offered == null ? _place : _place.offeredIn(offered);
     final first = AppField(
+      key: _places['firstName'],
       label: 'First name',
       controller: _firstName,
-      focus: _firstNameFocus,
-      error: wrong['firstName'],
+      focus: _focus['firstName'],
+      error: _wrong['firstName'],
       attempt: _attempt,
       keyboard: TextInputType.name,
       action: TextInputAction.next,
       capitals: TextCapitalization.words,
       autofill: const [AutofillHints.givenName],
+      onChanged: (_) => _changed('firstName'),
     );
     final last = AppField(
+      key: _places['lastName'],
       label: 'Last name',
       controller: _lastName,
-      focus: _lastNameFocus,
-      error: wrong['lastName'],
+      focus: _focus['lastName'],
+      error: _wrong['lastName'],
       attempt: _attempt,
       keyboard: TextInputType.name,
       action: TextInputAction.next,
       capitals: TextCapitalization.words,
       autofill: const [AutofillHints.familyName],
+      onChanged: (_) => _changed('lastName'),
     );
-    return [
-      if (context.largeText) ...[
-        first,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (context.largeText) ...[
+          first,
+          const SizedBox(height: 16),
+          last,
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: first),
+              const SizedBox(width: 10),
+              Expanded(child: last),
+            ],
+          ),
         const SizedBox(height: 16),
-        last,
-      ] else
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: first),
-            const SizedBox(width: 10),
-            Expanded(child: last),
-          ],
+        AppField(
+          key: _places['email'],
+          label: 'Email address',
+          controller: _email,
+          focus: _focus['email'],
+          error: _wrong['email'],
+          attempt: _attempt,
+          keyboard: TextInputType.emailAddress,
+          action: TextInputAction.next,
+          autofill: const [AutofillHints.email],
+          onChanged: (_) => _changed('email'),
+          // The country between them is chosen, not typed.
+          onSubmitted: (_) => _focus['phone']!.requestFocus(),
         ),
-      const SizedBox(height: 16),
-      AppField(
-        label: 'Email address',
-        controller: _email,
-        focus: _emailFocus,
-        error: wrong['email'],
-        attempt: _attempt,
-        keyboard: TextInputType.emailAddress,
-        action: TextInputAction.next,
-        autofill: const [AutofillHints.email],
-        // The country between them is chosen, not typed.
-        onSubmitted: (_) => _phoneFocus.requestFocus(),
-      ),
-      const SizedBox(height: 16),
-      CountryField(
-        key: _country,
-        country: place.country,
-        offered: offered,
-        error: wrong['country'],
-        attempt: _attempt,
-        onChanged: (code) => setState(() => _place = _place.choosingCountry(code)),
-      ),
-      const SizedBox(height: 16),
-      PhoneField(
-        value: place.phone,
-        country: place.country,
-        focus: _phoneFocus,
-        error: wrong['phone'],
-        attempt: _attempt,
-        action: TextInputAction.done,
-        onChanged: (phone) => setState(() => _place = _place.copyWith(phone: phone)),
-      ),
-    ];
+        const SizedBox(height: 16),
+        CountryField(
+          key: _places['country'],
+          country: place.country,
+          offered: offered,
+          error: _wrong['country'],
+          attempt: _attempt,
+          onChanged: (code) => setState(() {
+            _place = _place.choosingCountry(code);
+            _wrong.remove('country');
+          }),
+        ),
+        const SizedBox(height: 16),
+        PhoneField(
+          key: _places['phone'],
+          value: place.phone,
+          country: place.country,
+          focus: _focus['phone'],
+          error: _wrong['phone'],
+          attempt: _attempt,
+          action: TextInputAction.done,
+          onChanged: (phone) => setState(() {
+            _place = _place.copyWith(phone: phone);
+            _wrong.remove('phone');
+          }),
+        ),
+      ],
+    );
   }
 
   /// What is left to do in WhatsApp, or the number where WhatsApp did not open. The details stay for another try.
-  Widget _done(BuildContext context, {required bool opened}) => _Message(
+  Widget _done(BuildContext context, {required bool opened, required bool busy}) => _Message(
     icon: LucideIcons.messageCircle,
     title: opened ? 'Send the message in WhatsApp' : 'WhatsApp did not open',
     text: opened
@@ -291,12 +317,12 @@ class _ApplicationState extends ConsumerState<_Application> {
           kind: ButtonKind.stage,
           onTap: () => copyText(context, ref, widget.number.display, done: 'Number copied'),
         ),
-      AppButton(opened ? 'Open WhatsApp again' : 'Try again', kind: ButtonKind.stageQuiet, onTap: _submit),
+      AppButton(opened ? 'Open WhatsApp again' : 'Try again', kind: ButtonKind.stageQuiet, busy: busy, onTap: _submit),
       Center(
         child: LinkButton(
           'Change my details',
           color: AppColors.onStage,
-          onTap: ref.read(merchantApplicationProvider.notifier).reset,
+          onTap: busy ? null : () => setState(() => _opened = null),
         ),
       ),
     ],
