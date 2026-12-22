@@ -57,8 +57,9 @@ class _LinkRequestPageState extends ConsumerState<LinkRequestPage> {
     setState(() => _boxes.follow(now.failure));
     // Who went back while it was sent is on another page already, which must stay.
     if (now case ActionDone(value: final address) when ModalRoute.of(context)?.isCurrent ?? false) {
+      // It stays under the next page, so that an address that was mistyped is put right here.
       unawaited(
-        Navigator.pushReplacement(
+        Navigator.push(
           context,
           MaterialPageRoute<void>(
             builder: (_) => LinkSentPage(kind: widget._kind, email: address),

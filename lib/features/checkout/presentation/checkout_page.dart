@@ -58,8 +58,9 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
     switch (next) {
       case CheckoutPaid(:final checkout):
         _toOrder(checkout);
-      case CheckoutOpen(payment: PaymentIdle(), paymentStarted: true):
-        _started = true;
+      case CheckoutOpen(payment: PaymentIdle(), paymentStarted: true) when !_started:
+        // Its money may be on the way: whoever paid there must not be asked to pay again.
+        _started = _status = true;
       case CheckoutOpen(payment: PaymentPage(), :final problem):
         _started = true;
         // What a refused try leaves behind is the page of an earlier one.

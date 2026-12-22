@@ -6,10 +6,12 @@ import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/calm.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/heading.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -172,17 +174,21 @@ class _PaymentStatusPageState extends ConsumerState<PaymentStatusPage> {
                       hasScrollBody: false,
                       child: Align(
                         alignment: Alignment.bottomCenter,
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppPage.side,
-                            28,
-                            AppPage.side,
-                            10 + MediaQuery.viewPaddingOf(context).bottom,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: _actions(open, wait, paid: paid),
+                        child: NoticeFloor(
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              AppPage.side,
+                              28,
+                              AppPage.side,
+                              10 + MediaQuery.viewPaddingOf(context).bottom,
+                            ),
+                            child: Calm(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: _actions(open, wait, paid: paid),
+                              ),
+                            ),
                           ),
                         ),
                       ),

@@ -25,6 +25,12 @@ void main() {
     expect(Money.parse('-0.0001', 'USD').percent(DecimalValue.parse('50')).amount, '-0.0001');
   });
 
+  test('rounds to whole cents half away from zero', () {
+    expect(Money.parse('0.9550', 'USD').toCents().amount, '0.9600');
+    expect(Money.parse('0.9549', 'USD').toCents().amount, '0.9500');
+    expect(Money.parse('-0.9550', 'USD').toCents().amount, '-0.9600');
+  });
+
   test('reads typed amounts, Arabic digits too, and refuses what is ambiguous', () {
     String? typed(String text, [int decimals = 4]) => Money.tryParseInput(text, 'USD', maxDecimals: decimals)?.amount;
     expect(typed(' 12.5 '), '12.5000');

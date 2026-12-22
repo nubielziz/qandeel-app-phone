@@ -77,6 +77,9 @@ class PrivacyRequestCard extends StatelessWidget {
               ApiFailure(code: ApiCodes.conflict) => merchantRank,
               _ => failureText(failure),
             },
+            unsure: failure != null && failure.isOutcomeUnknown
+                ? 'Your request may already have reached us. You can ask again: it stays one request.'
+                : null,
             reference: failure == null ? null : failureReference(failure),
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
           ),

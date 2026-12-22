@@ -112,8 +112,9 @@ final class FormReady extends CheckoutFormState {
   /// Tax counts once the country is known.
   bool get isTaxKnown => country.isNotEmpty;
 
-  // Estimates only: the amounts are locked by the checkout itself.
+  // Estimates only: the amounts are locked by the checkout itself, which rounds the tax once, on the whole net amount.
   Money get estimatedNet => service.service.price.net * orderedQuantity;
-  Money get estimatedTax => service.service.price.tax * orderedQuantity;
-  Money get estimatedTotal => isTaxKnown ? service.service.price.gross * orderedQuantity : estimatedNet;
+  Money get estimatedTax =>
+      orderedQuantity == 1 ? service.service.price.tax : estimatedNet.percent(service.service.price.taxRate).toCents();
+  Money get estimatedTotal => isTaxKnown ? estimatedNet + estimatedTax : estimatedNet;
 }

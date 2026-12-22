@@ -52,6 +52,33 @@ void main() {
     expect(app.container.read(accountProvider)?.currency, 'GBP');
   });
 
+  test('a customer sees prices in the currency of the account, whatever this phone showed before', () async {
+    await app.container.read(currencyProvider.notifier).choose('USD');
+    app.watch(currencyProvider);
+    await app.signIn(AccountFamily.store, account: {'currency': 'GBP'});
+    await pumpEventQueue();
+    expect(app.container.read(currencyProvider).value?.code, 'GBP');
+    expect(app.jsonStore.values['preference.currency'], '"GBP"');
+    expect(app.api.sent('PATCH', '/store/v1/me'), isEmpty);
+  });
+
+  test('the currency of the account shows also where the prices are read after the sign-in', () async {
+    await app.jsonStore.write('preference.currency', 'USD');
+    await app.signIn(AccountFamily.store, account: {'currency': 'GBP'});
+    expect((await app.container.read(currencyProvider.future)).code, 'GBP');
+    expect(app.jsonStore.values['preference.currency'], '"GBP"');
+  });
+
+  test('a currency the shop does not offer, and the account of a merchant, change no prices', () async {
+    await app.signIn(AccountFamily.store, account: {'currency': 'JPY'});
+    app.watch(currencyProvider);
+    expect((await app.container.read(currencyProvider.future)).code, 'USD');
+    await app.signIn(AccountFamily.client);
+    await pumpEventQueue();
+    expect(app.container.read(currencyProvider).value?.code, 'USD');
+    expect(app.jsonStore.values['preference.currency'], isNull);
+  });
+
   test('takes over the currency the API gave the account, without sending it', () async {
     final currency = app.container.read(currencyProvider.notifier);
     expect((await currency.follow('GBP')).code, 'GBP');

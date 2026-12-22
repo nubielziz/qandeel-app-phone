@@ -58,6 +58,9 @@ abstract class NotificationItem with _$NotificationItem {
 
   bool get isUnread => readAt == null;
 
+  /// Whether [body] names the balance of the account, which a person may have chosen to hide.
+  bool get namesBalance => event == 'wallet.low_balance';
+
   /// The services of a price notice that have no line of their own.
   int get moreServices => max(0, (pricesTotal ?? 0) - prices.length);
 }

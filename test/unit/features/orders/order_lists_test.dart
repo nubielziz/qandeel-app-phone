@@ -196,6 +196,29 @@ void main() {
     });
   }
 
+  test('the orders a merchant has in progress are asked for as such, and follow order events', () {
+    fakeAsync((time) {
+      app.api.on('GET', '/client/orders', (_) => _page([3, 2], 7));
+      app.signIn(AccountFamily.client).ignore();
+      time.elapse(Duration.zero);
+      app.watch(merchantOrdersInProgressProvider);
+      time.elapse(Duration.zero);
+      final sent = app.api.sent('GET', '/client/orders').single;
+      expect(sent.query['status'], ['pending', 'processing']);
+      expect(sent.query['_end'], ['20']);
+      final orders = app.container.read(merchantOrdersInProgressProvider).requireValue;
+      expect(orders.total, 7);
+      expect([for (final order in orders.items) order.id], [3, 2]);
+
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+      time.elapse(const Duration(seconds: 1));
+      expect(app.api.sent('GET', '/client/orders'), hasLength(2));
+      app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+      time.elapse(Duration.zero);
+      expect(app.container.read(merchantOrdersInProgressProvider).value, isNull);
+    });
+  });
+
   test('the number, the latest orders and those in progress are gone after a sign-out', () async {
     app.api.example('GET', '/store/v1/me/orders', total: 9);
     await app.signIn(AccountFamily.store);

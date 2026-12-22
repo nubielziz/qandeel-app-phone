@@ -74,7 +74,7 @@ void main() {
 
     test('asks for an address with an @ and for a password before anything is sent', () async {
       final app = await visitorApp();
-      expect(wrongBoxes(await submit(app, email: 'sam', typed: '')), ['email:required', 'password:required']);
+      expect(wrongBoxes(await submit(app, email: 'sam', typed: '')), ['email:email_shape', 'password:required']);
       expect(app.api.requests, isEmpty);
       expect(app.human.asked, 0);
     });

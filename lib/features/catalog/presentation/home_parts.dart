@@ -94,7 +94,7 @@ class HomeCheckout extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final merchant = ref.watch(accountProvider.select((account) => account?.family.isMerchant ?? false));
-    final unfinished = ref.watch(unfinishedCheckoutProvider);
+    final unfinished = ref.watch(checkoutOfferProvider);
     return Opening(
       child: merchant || unfinished == null
           ? null

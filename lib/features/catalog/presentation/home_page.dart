@@ -17,6 +17,7 @@ import 'package:imei_hub/features/catalog/presentation/home_head.dart';
 import 'package:imei_hub/features/catalog/presentation/home_orders.dart';
 import 'package:imei_hub/features/catalog/presentation/home_parts.dart';
 import 'package:imei_hub/features/catalog/presentation/home_sections.dart';
+import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
@@ -44,6 +45,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   Future<Failure?> _readAgain() async {
     final account = ref.read(accountProvider);
     unawaited(ref.read(ownPricesProvider.notifier).refresh());
+    unawaited(ref.read(checkoutOfferProvider.notifier).refresh());
     final failures = await Future.wait([
       ref.read(shopConfigProvider.notifier).refresh(),
       ref.read(homeBannersProvider.notifier).refresh(),
@@ -69,6 +71,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   Widget build(BuildContext context) {
     final bar = HomeStage.barOf(context);
     // Watched here as well, so that what was read stays while its part is scrolled out of sight.
+    ref.listen(checkoutOfferProvider, (_, _) {});
     final sections = ref.watch(homeSectionsProvider);
     final parts = [
       ref.watch(shopConfigProvider),

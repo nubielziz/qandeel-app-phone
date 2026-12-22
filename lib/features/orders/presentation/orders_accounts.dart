@@ -38,7 +38,7 @@ class _MerchantOrdersState extends ConsumerState<MerchantOrders> {
 
   void _type(String text) {
     _typing?.cancel();
-    final search = text.trim();
+    final search = orderSearch(text);
     _typing = Timer(search.isEmpty ? Duration.zero : SearchBox.typingPause, () {
       final filter = ref.read(merchantOrderFilterProvider);
       if (filter.search != search) _apply(filter.copyWith(search: search));

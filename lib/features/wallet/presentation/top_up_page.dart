@@ -135,6 +135,12 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
       for (final refusal in topUpRefusals(failure, TopUpAction.receipt)) refusal.field: refusal.text,
   };
 
+  /// What the list of the wallet behind this page says of the top-up.
+  TopUpStatus? _listed() => [
+    if (ref.read(latestTopUpsProvider.exists)) ...?ref.read(latestTopUpsProvider).value,
+    if (ref.read(topUpsProvider.exists)) ...?ref.read(topUpsProvider).value?.items,
+  ].where((topUp) => topUp.id == widget.id).firstOrNull?.status;
+
   static _Stage _stageOf(TopUp topUp) => switch (topUp.status) {
     TopUpStatus.credited => _Stage.credited,
     TopUpStatus.rejected => _Stage.rejected,
@@ -149,6 +155,12 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
   @override
   Widget build(BuildContext context) {
     final provider = topUpProvider(widget.id);
+    // The shop moved it on. No live event says so to a customer, and the pages behind this one still show the old balance.
+    ref.listen(provider, (before, now) {
+      final status = now.value?.status;
+      final last = before?.value?.status ?? _listed();
+      if (status != null && last != null && status != last) ref.read(walletViewsProvider).refresh();
+    });
     // The payment page hides the app: whoever comes back may have paid. A check that runs already starts its time again.
     ref.listen(appActiveProvider, (_, active) {
       if (active && !_follows && _paymentPage != null) _follow();

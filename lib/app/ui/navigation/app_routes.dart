@@ -260,8 +260,8 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
   @override
   void search({String text = ''}) => _push(_pageRoute(SearchPage(text: text)));
 
-  void _signUpLinkSent(String email) =>
-      _push(_pageRoute(LinkSentPage(kind: LinkKind.signUp, email: email)), replace: true);
+  /// The form stays under it: an address that was mistyped is put right there.
+  void _signUpLinkSent(String email) => _push(_pageRoute(LinkSentPage(kind: LinkKind.signUp, email: email)));
 
   void _twoStep() => _push(_pageRoute(const TwoFactorPage()));
 

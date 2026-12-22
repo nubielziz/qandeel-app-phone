@@ -120,6 +120,26 @@ final orderDashboardProvider = NotifierProvider.autoDispose<OrderDashboardContro
   OrderDashboardController.new,
 );
 
+/// The newest orders of a merchant that are on their way, at most 20 of them, with how many there are.
+final class MerchantOrdersInProgressController extends RefreshableNotifier<Page<MerchantOrder>> {
+  @override
+  Read<Page<MerchantOrder>> source() {
+    final repository = watchOrdersOf(ref, AccountFamily.client);
+    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
+    return (cancellation) => repository.merchantOrders(
+      const MerchantOrderFilter(statuses: OrderStatus.inProgress),
+      start: 0,
+      limit: 20,
+      cancellation: cancellation,
+    );
+  }
+}
+
+final merchantOrdersInProgressProvider =
+    NotifierProvider.autoDispose<MerchantOrdersInProgressController, AsyncValue<Page<MerchantOrder>>>(
+      MerchantOrdersInProgressController.new,
+    );
+
 /// The five newest orders of a retail account with their total, for its front page, whatever the list is narrowed to.
 final class LatestRetailOrdersController extends RefreshableNotifier<Page<RetailOrder>> {
   @override

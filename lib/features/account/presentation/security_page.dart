@@ -185,7 +185,11 @@ class _PhoneRowsState extends ConsumerState<_PhoneRows> {
       // A phone without a screen lock could never be unlocked again.
       final answer = on && !await owner.isAvailable() ? OwnerAnswer.unavailable : await owner.ask(reason);
       if (!mounted) return;
-      if (answer == OwnerAnswer.confirmed) ref.read(phoneSettingsProvider.notifier).change(edit);
+      if (answer == OwnerAnswer.confirmed) {
+        // Why the last try did not work.
+        notices.clear();
+        ref.read(phoneSettingsProvider.notifier).change(edit);
+      }
       if (ownerProblem(answer) case final problem?) {
         notices.problem(problem);
         Haptics.refusal();

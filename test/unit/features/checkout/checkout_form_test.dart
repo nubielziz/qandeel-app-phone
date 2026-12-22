@@ -369,6 +369,30 @@ void main() {
       expect(app.form.estimatedTotal, Money.parse('11.5200', 'GBP'));
       expect(app.form.estimatedTax, Money.parse('1.9200', 'GBP'));
     });
+
+    test('the tax of several is rounded once, as the checkout does it', () async {
+      // One alone costs 0.50 and 0.095 tax, which is 0.10 in whole cents. Ten are 5.95, not 6.00.
+      final app = _guest(
+        service: serviceJson({
+          ...rule(1, 10),
+          'price': {
+            'currency': 'GBP',
+            'fxRate': '1',
+            'net': '0.5000',
+            'tax': '0.1000',
+            'gross': '0.6000',
+            'taxRate': '19.0000',
+          },
+        }),
+      );
+      await app.open();
+      app.controller.setCountry('DE');
+      await settle();
+      expect(app.form.estimatedTotal, Money.parse('0.6000', 'GBP'));
+      app.controller.setQuantity('10');
+      expect(app.form.estimatedTax, Money.parse('0.9500', 'GBP'));
+      expect(app.form.estimatedTotal, Money.parse('5.9500', 'GBP'));
+    });
   });
 
   group('the indicative price', () {

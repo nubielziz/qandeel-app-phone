@@ -21,11 +21,15 @@ final class PasswordChangeController extends AccountActionNotifier<void> {
         final reload = ref.read(accountReloadProvider);
         try {
           await repository.changePassword(current: current, next: next);
-        } on ApiFailure catch (failure) {
-          if (failure.status != 409) rethrow;
-          // The account has no password after all: the copy on screen is old.
-          await reload(account.scope);
-          throw ApiFailure(status: 409, code: 'PASSWORD_NOT_SET', requestId: failure.requestId);
+        } on Failure catch (failure) {
+          final isConflict = failure is ApiFailure && failure.status == 409;
+          if (!isConflict && !failure.isOutcomeUnknown) rethrow;
+          final now = await reload(account.scope);
+          // The account has no password after all: the copy on screen was old.
+          if (isConflict) throw ApiFailure(status: 409, code: 'PASSWORD_NOT_SET', requestId: failure.requestId);
+          // Only a temporary password tells whether it was replaced: the account no longer asks for another one.
+          if (!account.mustChangePassword || (now?.mustChangePassword ?? true)) rethrow;
+          return;
         }
         await reload(account.scope);
       });
@@ -59,7 +63,7 @@ final class TwoFactorController extends Notifier<TwoFactorState> with BuildLife<
   }
 
   /// Asks for a new secret; two-step sign-in stays off until [enable] confirms it.
-  Future<void> setUp() => _run((repository) async => TwoFactorState(setup: await repository.setupTwoFactor()));
+  Future<void> setUp() => _run((repository, _) async => TwoFactorState(setup: await repository.setupTwoFactor()));
 
   Future<void> enable(String code) => _confirm(code, on: true);
 
@@ -71,14 +75,21 @@ final class TwoFactorController extends Notifier<TwoFactorState> with BuildLife<
     state = const TwoFactorState();
   }
 
-  Future<void> _confirm(String typed, {required bool on}) => _run((repository) async {
+  Future<void> _confirm(String typed, {required bool on}) => _run((repository, readAgain) async {
     final code = normalizeCode(typed);
     if (checkCode(code) case final issue?) throw refusedForm({'code': issue});
-    await (on ? repository.enableTwoFactor(code) : repository.disableTwoFactor(code));
+    try {
+      await (on ? repository.enableTwoFactor(code) : repository.disableTwoFactor(code));
+    } on Failure catch (failure) {
+      // Nobody knows whether the code did its work: the account tells.
+      if (!failure.isOutcomeUnknown || (await readAgain())?.twoFactorEnabled != on) rethrow;
+    }
     return TwoFactorState(action: ActionDone(on));
   });
 
-  Future<void> _run(Future<TwoFactorState> Function(AccountRepository repository) call) async {
+  Future<void> _run(
+    Future<TwoFactorState> Function(AccountRepository repository, Future<AccountProfile?> Function() readAgain) call,
+  ) async {
     if (state.action.isRunning) return;
     final ref = this.ref;
     final account = ref.read(accountProvider);
@@ -90,7 +101,7 @@ final class TwoFactorController extends Notifier<TwoFactorState> with BuildLife<
     final setup = state.setup;
     state = TwoFactorState(setup: setup, action: const ActionRunning());
     try {
-      final next = await call(repository);
+      final next = await call(repository, () => reload(account.scope));
       final enabled = switch (next.action) {
         ActionDone(:final value) => value,
         _ => null,

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/calm.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
@@ -25,7 +26,7 @@ class AppPage extends StatelessWidget {
   /// Stays above the content, as a [TopBar].
   final Widget? bar;
 
-  /// Stays under the content, as a [BottomBar]. It rises with the keyboard.
+  /// Stays under the content, as a [BottomBar]. It rises with the keyboard, and takes no tap in its first moment.
   final Widget? bottom;
   final Color? color;
 
@@ -39,7 +40,7 @@ class AppPage extends StatelessWidget {
       value: systemBars(context, overDark: overDark, ground: ground),
       child: Scaffold(
         backgroundColor: ground,
-        bottomNavigationBar: bottom == null ? null : NoticeFloor(child: _beside(bottom!)),
+        bottomNavigationBar: bottom == null ? null : NoticeFloor(child: Calm(child: _beside(bottom!))),
         body: DefaultTextStyle.merge(
           style: AppType.body.copyWith(color: overDark ?? false ? AppColors.onStage : context.colors.ink),
           child: RefreshOffer(

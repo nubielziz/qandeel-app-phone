@@ -254,6 +254,27 @@ void main() {
     });
   });
 
+  test('a disconnection whose answer was lost shows what the API says now', () {
+    fakeAsync((time) {
+      final card = _Card(time, status: (_) => FakeReply(200, _status(linked: true)));
+      void disconnect() {
+        unawaited(card.app.container.read(telegramActionProvider.notifier).disconnect());
+        time.elapse(Duration.zero);
+      }
+
+      card.app.api.on('DELETE', _route, (_) => FakeReply.unreachable());
+      disconnect();
+      expect(card.state, isA<TelegramConnected>());
+      expect(card.failure, isA<NetworkFailure>());
+
+      card.answer(_status());
+      disconnect();
+      expect(card.state, const TelegramState.start());
+      expect(card.failure, isNull);
+      expect(card.app.api.sent('DELETE', _route), hasLength(2), reason: 'a write is never repeated');
+    });
+  });
+
   test('the link of an account that signed out meanwhile never shows', () {
     fakeAsync((time) {
       final card = _Card(time);

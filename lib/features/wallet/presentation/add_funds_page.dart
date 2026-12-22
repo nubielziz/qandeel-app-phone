@@ -294,13 +294,16 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> with LeavesOnce {
             builder: (context, room) => SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: AppPage.side, vertical: around),
               sliver: SliverToBoxAdapter(
-                child: Keypad(
-                  // The keys take the room that is left on the screen, as far as a finger finds them well.
-                  keyHeight: ((room.viewportMainAxisExtent - room.precedingScrollExtent - 2 * around - 3 * 8) / 4)
-                      .clamp(48, 88),
-                  onDigit: (digit) => type(FundsDraft.after(_typed, digit)),
-                  onPoint: () => type(FundsDraft.after(_typed, '.')),
-                  onDelete: () => type(_typed.isEmpty ? '' : _typed.substring(0, _typed.length - 1)),
+                child: NoticeFloor(
+                  onBar: true,
+                  child: Keypad(
+                    // The keys take the room that is left on the screen, as far as a finger finds them well.
+                    keyHeight: ((room.viewportMainAxisExtent - room.precedingScrollExtent - 2 * around - 3 * 8) / 4)
+                        .clamp(48, 88),
+                    onDigit: (digit) => type(FundsDraft.after(_typed, digit)),
+                    onPoint: () => type(FundsDraft.after(_typed, '.')),
+                    onDelete: () => type(_typed.isEmpty ? '' : _typed.substring(0, _typed.length - 1)),
+                  ),
                 ),
               ),
             ),

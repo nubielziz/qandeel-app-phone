@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
+import 'package:imei_hub/app/ui/motion/calm.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/heading.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -39,21 +41,21 @@ class WelcomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final words = [
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Image(image: _wordmark, height: 20, semanticLabel: 'IMEI-HUB'),
-          const SizedBox(height: 16),
-          const Heading(Text('Premium IMEI checks and carrier unlocks', style: AppType.welcome)),
-          const SizedBox(height: 10),
-          Text(
-            'Choose a service, pay securely and follow your order in your account.',
-            style: AppType.body.copyWith(color: colors.welcomeInkSoft),
-          ),
-          const SizedBox(height: 22),
-        ],
-      ),
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Image(image: _wordmark, height: 20, semanticLabel: 'IMEI-HUB'),
+        const SizedBox(height: 16),
+        const Heading(Text('Premium IMEI checks and carrier unlocks', style: AppType.welcome)),
+        const SizedBox(height: 10),
+        Text(
+          'Choose a service, pay securely and follow your order in your account.',
+          style: AppType.body.copyWith(color: colors.welcomeInkSoft),
+        ),
+        const SizedBox(height: 22),
+      ],
+    );
+    final ways = [
       if (onSignUp case final onSignUp?)
         AppButton('Create an account', onTap: onSignUp, kind: ButtonKind.stage, height: AppButton.tall),
       if (onSignIn case final onSignIn?)
@@ -94,10 +96,25 @@ class WelcomePage extends StatelessWidget {
                     ColoredBox(
                       color: colors.welcome,
                       child: Padding(
-                        padding: EdgeInsets.fromLTRB(20, 38, 20, 10 + MediaQuery.viewPaddingOf(context).bottom),
+                        padding: const EdgeInsets.fromLTRB(20, 38, 20, 0),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [for (final (index, part) in words.indexed) RiseIn(order: 2 * index, child: part)],
+                          children: [
+                            RiseIn(child: words),
+                            NoticeFloor(
+                              child: Padding(
+                                padding: EdgeInsets.only(bottom: 10 + MediaQuery.viewPaddingOf(context).bottom),
+                                child: Calm(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final (index, way) in ways.indexed) RiseIn(order: 2 * index + 2, child: way),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

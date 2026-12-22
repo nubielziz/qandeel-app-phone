@@ -33,6 +33,7 @@ List<Refusal> topUpRefusals(Failure failure, TopUpAction action, {PaymentMethod?
     'fileId': (problem) => switch (problem.code) {
       'required' => 'Upload your receipt first.',
       'invalid' => 'We could not use that receipt. Upload it again.',
+      'taken' => 'This receipt was already sent for another top-up. Upload the receipt of this transfer.',
       _ => fieldText(problem),
     },
     'reference': (problem) => problem.code == 'taken'

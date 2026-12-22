@@ -74,13 +74,22 @@ final class SessionController extends Notifier<SessionState> {
 
   /// Saves changes of the signed-in account's profile and shows its new version. Throws a `Failure`.
   ///
-  /// One change at a time: each answers the whole account, so a late answer to an older change would undo a newer one.
+  /// One change at a time: each answers the whole account, so a late answer to an older change would undo a newer one. When the
+  /// answer is lost the account is read again: with the changes in it they were saved.
   Future<AccountProfile> updateProfile(ProfileChanges changes) {
     final owner = _account?.id;
     final update = _lastUpdate.then((_) async {
       final account = _account;
       if (account == null || account.id != owner) throw const CancelledFailure();
-      final updated = await _repository.updateProfile(account.family, changes);
+      final AccountProfile updated;
+      try {
+        updated = await _repository.updateProfile(account.family, changes);
+      } on Failure catch (failure) {
+        if (!failure.isOutcomeUnknown || !ref.mounted) rethrow;
+        await reloadAccount();
+        if (_account case final now? when ref.mounted && now.id == owner && changes.areIn(now)) return now;
+        rethrow;
+      }
       if (ref.mounted) profileChanged(updated);
       return updated;
     });

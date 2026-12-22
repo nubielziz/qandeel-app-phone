@@ -35,7 +35,7 @@ const wrongCredentialsCode = 'WRONG_CREDENTIALS';
 
 /// An emailed link is asked for an address that holds an `@`; the API's check is the full one.
 List<FieldFailure> checkLinkRequest(String email) => [
-  if (!email.contains('@')) const FieldFailure(field: 'email', code: 'required'),
+  if (!email.contains('@')) FieldFailure(field: 'email', code: email.trim().isEmpty ? 'required' : 'email_shape'),
 ];
 
 /// The password form. The password is only asked for, never judged: it may be older than today's rules.

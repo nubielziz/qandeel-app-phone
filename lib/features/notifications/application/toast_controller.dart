@@ -60,7 +60,7 @@ final class NotificationToastController extends Notifier<NotificationToast?> wit
     if (event is! NotificationArrived || !event.isLive || isOver(ref)) return;
     if (_screenOpen || !ref.read(appActiveProvider)) return;
     if (_timer == null) {
-      _show(_toastOf(event.item));
+      _show(ItemToast(event.item));
     } else {
       _held++;
       _last = event.item;
@@ -79,12 +79,9 @@ final class NotificationToastController extends Notifier<NotificationToast?> wit
     _timer = null;
     final last = _last;
     if (last == null) return;
-    _show(_held == 1 ? _toastOf(last) : SummaryToast(_held));
+    _show(_held == 1 ? ItemToast(last) : SummaryToast(_held));
     _forget();
   }
-
-  NotificationToast _toastOf(NotificationItem item) =>
-      ItemToast(title: item.title, text: toastText(item.body), link: item.link);
 }
 
 final notificationToastProvider = NotifierProvider<NotificationToastController, NotificationToast?>(

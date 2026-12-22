@@ -70,7 +70,10 @@ void main() {
       expect(_one('gatewayId', 'required'), ('gatewayId', 'Choose a payment method.'));
       expect(_one('fileId', 'invalid'), ('fileId', 'We could not use that receipt. Upload it again.'));
       expect(_one('fileId', 'required'), ('fileId', 'Upload your receipt first.'));
-      expect(_one('fileId', 'taken'), ('fileId', 'This value is already in use.'));
+      expect(_one('fileId', 'taken'), (
+        'fileId',
+        'This receipt was already sent for another top-up. Upload the receipt of this transfer.',
+      ));
       expect(_one('reference', 'taken'), (
         'reference',
         'This reference was already used. Check the reference on your receipt.',

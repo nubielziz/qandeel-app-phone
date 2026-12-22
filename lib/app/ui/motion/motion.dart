@@ -23,6 +23,10 @@ abstract final class Motion {
   /// Something arrives.
   static const enter = Duration(milliseconds: 300);
 
+  /// How long something that has just come takes no tap: the second one of a finger in a hurry was meant for what stood there
+  /// before.
+  static const calm = Duration(milliseconds: 400);
+
   /// The ring moves on, closes or draws itself.
   static const ring = Duration(milliseconds: 900);
 

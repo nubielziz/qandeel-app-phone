@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
+import 'package:imei_hub/app/ui/motion/calm.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -13,6 +14,7 @@ import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/heading.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -218,31 +220,36 @@ class _PlacedState extends ConsumerState<_Placed> {
                 ),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(AppPage.side, 8, AppPage.side, 10 + viewPadding.bottom),
-              child: RiseIn(
-                play: landed,
-                order: 6,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 4,
-                  children: [
-                    AppButton(
-                      switch (progress.status) {
-                        OrderStatus.completed => 'See the result',
-                        OrderStatus.rejected => 'See the order',
-                        _ => 'Follow the order',
-                      },
-                      kind: ButtonKind.stage,
-                      onTap: () => Go.of(context).to(AppDestination.order(token ?? '$id'), replace: true),
+            NoticeFloor(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(AppPage.side, 8, AppPage.side, 10 + viewPadding.bottom),
+                child: RiseIn(
+                  play: landed,
+                  order: 6,
+                  child: Calm(
+                    signal: landed,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 4,
+                      children: [
+                        AppButton(
+                          switch (progress.status) {
+                            OrderStatus.completed => 'See the result',
+                            OrderStatus.rejected => 'See the order',
+                            _ => 'Follow the order',
+                          },
+                          kind: ButtonKind.stage,
+                          onTap: () => Go.of(context).to(AppDestination.order(token ?? '$id'), replace: true),
+                        ),
+                        AppButton(
+                          'Back to home',
+                          kind: ButtonKind.text,
+                          color: AppColors.onStage,
+                          onTap: () => Go.of(context).to(const AppDestination.home()),
+                        ),
+                      ],
                     ),
-                    AppButton(
-                      'Back to home',
-                      kind: ButtonKind.text,
-                      color: AppColors.onStage,
-                      onTap: () => Go.of(context).to(const AppDestination.home()),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),

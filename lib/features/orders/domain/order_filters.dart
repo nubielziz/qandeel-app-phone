@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:imei_hub/core/format/text.dart';
+import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/network/query.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
@@ -71,4 +72,12 @@ bool _isCalendarDay(String day) {
   // A day that does not exist rolls over into another month.
   final real = DateTime.utc(year, month, date);
   return real.month == month && real.day == date;
+}
+
+/// What the API is asked for when a person typed [text]: "#1042" and "Order #1042" are the order 1042, and an IMEI may have spaces
+/// and dashes.
+String orderSearch(String text) {
+  final plain = latinDigits(text).trim().replaceFirst(RegExp(r'^(?:order\s*)?#\s*', caseSensitive: false), '');
+  final digits = plain.replaceAll(RegExp(r'[\s-]'), '');
+  return RegExp(r'^\d+$').hasMatch(digits) ? digits : plain;
 }

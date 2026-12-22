@@ -78,6 +78,9 @@ final class Money implements Comparable<Money> {
     return Money.fromUnits(_divideRounded(BigInt.from(units) * percent.units, divisor), currency);
   }
 
+  /// Rounded half away from zero to whole cents, as the shop charges them.
+  Money toCents() => Money.fromUnits(_divideRounded(BigInt.from(units), BigInt.from(100)) * 100, currency);
+
   Money _same(Money other) {
     if (other.currency != currency) throw ArgumentError('Two currencies: $currency and ${other.currency}');
     return other;

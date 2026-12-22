@@ -110,6 +110,21 @@ void main() {
       expect(shown().lowBalanceThreshold, isNull);
     });
 
+    test('a save whose answer was lost counts when the API has it, and only then', () async {
+      await open();
+      app.api
+        ..on('PUT', _path, (_) => FakeReply.unreachable())
+        ..reply('GET', _path, _json(threshold: '12.5000'));
+      await saver().save(threshold: '12.5', email: const {});
+      expect(save(), isA<ActionDone<NotificationPreferences>>());
+      expect(shown().lowBalanceThreshold, Money.parse('12.5', 'USD'));
+
+      await saver().save(threshold: '99', email: const {'order.completed': true});
+      expect(save().failure, isA<NetworkFailure>());
+      expect(shown().lowBalanceThreshold, Money.parse('12.5', 'USD'));
+      expect(app.api.sent('PUT', _path), hasLength(2), reason: 'a write is never repeated');
+    });
+
     test('refuses a threshold that is no amount without a request', () async {
       await open();
       await saver().save(threshold: '1,000', email: const {});

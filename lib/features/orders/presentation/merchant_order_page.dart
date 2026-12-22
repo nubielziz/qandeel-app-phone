@@ -80,10 +80,13 @@ class _MerchantOrder extends ConsumerWidget {
   /// Why the order was not completed, as the team or the supplier wrote it.
   String get _reason {
     final written = [
+      _order.result.code,
       _order.result.comment,
       detail.events.where((event) => event.type == OrderEventType.rejected).lastOrNull?.message,
     ];
-    return written.nonNulls.map((text) => text.trim()).where((text) => text.isNotEmpty).firstOrNull ??
+    // Without a reason the API writes no more than the state itself.
+    const empty = {'', 'Rejected', 'Refunded'};
+    return written.nonNulls.map((text) => text.trim()).where((text) => !empty.contains(text)).firstOrNull ??
         'This order could not be completed.';
   }
 

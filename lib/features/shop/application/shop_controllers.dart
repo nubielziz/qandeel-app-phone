@@ -38,16 +38,44 @@ final shopMenuProvider = FutureProvider<List<ShopMenuItem>>((ref) async {
   }
 });
 
-/// The currency public prices are shown in: the person's choice on this device, else the base currency.
+/// The currency public prices are shown in: that of the retail account which is signed in, else the person's choice on this
+/// device, else the base currency.
 final class CurrencyController extends AsyncNotifier<ShopCurrency> {
+  /// What the account has chosen, on whichever device, or was given with its country.
+  static final _own = accountProvider.select(
+    (account) => account == null || account.family.isMerchant ? null : account.currency,
+  );
+
   @override
   Future<ShopCurrency> build() async {
+    // Another account, or a change of this one: only a currency that differs is a reason to read the prices again.
+    ref.listen(_own, (_, own) {
+      if (own != null) unawaited(_takeOver(own));
+    });
     final config = await ref.watch(shopConfigProvider.future);
-    return config.currency(await ref.watch(shopRepositoryProvider).chosenCurrency());
+    final repository = ref.watch(shopRepositoryProvider);
+    final shown = config.currency(await repository.chosenCurrency());
+    final own = ref.read(_own);
+    if (own == null || own == shown.code || !_offers(config, own)) return shown;
+    // The next start shows it before the account is read.
+    await repository.saveChosenCurrency(own);
+    return config.currency(own);
+  }
+
+  static bool _offers(ShopConfig config, String code) => config.currencies.any((currency) => currency.code == code);
+
+  Future<void> _takeOver(String own) async {
+    try {
+      final shown = await future;
+      final config = await ref.read(shopConfigProvider.future);
+      if (ref.mounted && ref.read(_own) == own && own != shown.code && _offers(config, own)) await follow(own);
+    } on Failure {
+      // Without the shop's settings there are no prices to show. `build` starts again once they are there.
+    }
   }
 
   /// Shows prices in another currency, at once. A retail account also gets it as its profile's currency; when that fails the
-  /// choice on this device still holds, as on the website.
+  /// choice holds on this device for now, as on the website.
   Future<void> choose(String code) async {
     final chosen = await follow(code);
     if (!ref.mounted) return;

@@ -36,7 +36,7 @@ AccessTokens _accessTokens(Ref ref, String key) {
   return tokens;
 }
 
-final externalLauncherProvider = Provider<ExternalLauncher>((ref) => const UrlExternalLauncher());
+final externalLauncherProvider = Provider<ExternalLauncher>((ref) => UrlExternalLauncher());
 
 /// Reads links into destinations of this shop, and writes the addresses of its website.
 final appLinksProvider = Provider<AppLinks>((ref) => AppLinks(ref.watch(environmentProvider).shopOrigin));

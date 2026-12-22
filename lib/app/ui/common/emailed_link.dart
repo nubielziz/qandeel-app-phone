@@ -37,6 +37,7 @@ Future<void> pasteEmailedLink(BuildContext context, WidgetRef ref) async {
       ? await showSheet<AppDestination>(context, label: 'Paste the link', builder: (_) => const _LinkSheet())
       : links.fromEmailedLink(copied);
   if (destination != null) {
+    notices.clear();
     routes.to(destination);
   } else if (copied.isNotEmpty) {
     notices.problem(_noLink);

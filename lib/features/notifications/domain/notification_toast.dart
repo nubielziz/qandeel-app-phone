@@ -1,3 +1,5 @@
+import 'package:imei_hub/features/notifications/domain/notification_item.dart';
+
 /// The most characters of a body that a toast shows.
 const _toastLength = 120;
 
@@ -8,15 +10,17 @@ sealed class NotificationToast {
 
 /// One new item.
 final class ItemToast extends NotificationToast {
-  const ItemToast({required this.title, required this.text, required this.link});
+  const ItemToast(this.item);
 
-  final String title;
+  final NotificationItem item;
+
+  String get title => item.title;
 
   /// The body as [toastText] writes it; can be empty.
-  final String text;
+  String get text => toastText(item.body);
 
   /// A site path for `AppLinks.fromPath`; without one the toast leads to the notifications.
-  final String? link;
+  String? get link => item.link;
 }
 
 /// Several new items at once.
