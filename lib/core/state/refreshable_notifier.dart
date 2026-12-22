@@ -45,7 +45,7 @@ abstract class RefreshableNotifier<T> extends Notifier<AsyncValue<T>> {
     final number = ++_started;
     try {
       final value = await _read(reads);
-      if (!reads.isCancelled && number > _shown) {
+      if (!_isOver(reads) && number > _shown) {
         _shown = number;
         state = AsyncData(value);
       }
@@ -54,9 +54,17 @@ abstract class RefreshableNotifier<T> extends Notifier<AsyncValue<T>> {
       return null;
     } on Failure catch (failure, stack) {
       // While a newer read still runs, that one decides.
-      if (!reads.isCancelled && number == _started && !state.hasValue) state = AsyncError(failure, stack);
+      if (!_isOver(reads) && number == _started && !state.hasValue) state = AsyncError(failure, stack);
       return failure;
     }
+  }
+
+  /// Whether the `build` that started [reads] is over. A change that it watched ends it only when `build` runs again, which can
+  /// wait for the next frame; reading the state runs it now.
+  bool _isOver(RequestCancellation reads) {
+    // Without a screen there may be no state left to read.
+    if (!reads.isCancelled) state;
+    return reads.isCancelled;
   }
 
   /// Shows a newer version that came another way: an action's answer, a live event. Reads that already run are dropped.

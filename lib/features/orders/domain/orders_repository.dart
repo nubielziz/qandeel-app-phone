@@ -1,0 +1,48 @@
+import 'package:imei_hub/core/files/file_types.dart';
+import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/paging/page.dart';
+import 'package:imei_hub/features/orders/domain/merchant_order.dart';
+import 'package:imei_hub/features/orders/domain/order_dashboard.dart';
+import 'package:imei_hub/features/orders/domain/order_filters.dart';
+import 'package:imei_hub/features/orders/domain/order_status.dart';
+import 'package:imei_hub/features/orders/domain/retail_order.dart';
+import 'package:imei_hub/features/orders/domain/tracked_order.dart';
+
+/// The app's own code for a file with more orders than the API writes.
+const exportTooLargeCode = 'EXPORT_TOO_LARGE';
+
+abstract interface class OrdersRepository {
+  Future<OrderDashboard> dashboard({RequestCancellation? cancellation});
+
+  Future<Page<MerchantOrder>> merchantOrders(
+    MerchantOrderFilter filter, {
+    required int start,
+    required int limit,
+    RequestCancellation? cancellation,
+  });
+
+  Future<MerchantOrderDetail> merchantOrder(int id, {RequestCancellation? cancellation});
+
+  /// The CSV file of the orders of a filter.
+  Future<DownloadedFile> export(MerchantOrderFilter filter);
+
+  /// Orders with a merchant's wallet and returns the order. [body] is the body of an order draft.
+  Future<MerchantOrder> place(Map<String, Object?> body, {required String idempotencyKey});
+
+  Future<void> cancel(int id);
+
+  Future<void> verify(int id);
+
+  Future<Page<RetailOrder>> retailOrders(
+    OrderStatus? status, {
+    required int start,
+    required int limit,
+    RequestCancellation? cancellation,
+  });
+
+  /// The order a tracking token opens.
+  Future<TrackedOrder> trackedOrder(String token, {RequestCancellation? cancellation});
+
+  /// The receipt of a tracked order as a PDF.
+  Future<DownloadedFile> receipt(String token);
+}

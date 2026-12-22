@@ -1,3 +1,4 @@
+import 'package:imei_hub/core/format/text.dart';
 import 'package:imei_hub/features/catalog/domain/search_text.dart';
 
 const _most = 8;

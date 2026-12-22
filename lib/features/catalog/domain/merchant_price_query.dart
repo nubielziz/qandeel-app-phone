@@ -1,3 +1,4 @@
+import 'package:imei_hub/core/format/text.dart';
 import 'package:imei_hub/features/catalog/domain/search_text.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:meta/meta.dart';

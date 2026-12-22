@@ -168,6 +168,36 @@ Every amount here is in US dollars. The website may add an estimate in the shop'
 
 The providers of one family answer the other with `RANK_NOT_ALLOWED` and send nothing: choose the screen by `accountProvider`.
 
+## Orders
+
+**Merchants** order from their price list. The amounts are in US dollars.
+
+| Need | Take | Notes |
+|---|---|---|
+| Dashboard | `orderDashboardProvider` | follows live events |
+| List, filter, CSV | `merchantOrdersProvider` (`PagedState`), `merchantOrderFilterProvider.notifier.apply(MerchantOrderFilter(…))`, `orderExportProvider.notifier.export()` | days are `YYYY-MM-DD`. The file has the same filters as the list; `EXPORT_TOO_LARGE` has its sentence |
+| One order | `merchantOrderProvider(id)`: `order`, `answers`, `events` | It is read every 30 s while it is open and on live events. While a dialog is up, call `hold()` of its notifier and the function it returns when the dialog closes, so nothing moves under the person. `OrderResult.codes` = a list of codes to copy, else plain text |
+| Cancel, ask for verification | `orderActionProvider(id).notifier.cancel() / verify()` | show the buttons by `order.canCancel` and `order.canVerify`; ask first. `orderActionNotes(order)` gives the sentence under each |
+| The order form | `orderFormProvider(serviceId)` | see below |
+
+The order form is `OrderFormLoading`, `OrderFormUnavailable` (not for sale to this account), `OrderFormFailed(failure)` or `OrderFormOpen`. Two steps, `step`: the details, then the review.
+- `setQuantity`, `setField`, `setFile` while typing; `proceed()` checks and returns the first box with a message, to focus it; `editDetails()` goes back; `place()` orders.
+- `messages` holds the sentence of each box under `quantityBox`, `inputBox(key)` and `fileBox`. `draft` holds the fields, `draft.reviewValues` what the review lists, `available` and `afterOrder` the balance, `isLowBalance` a warning.
+- `refusal` says why an order was not placed: `PriceChanged(listed, current)` (say both prices; the service is read again by itself), `DuplicateOrder(orderId)` (link to it), `InsufficientFunds` (lead to adding funds), `BoxesRefused` (the messages say it), `OrderFailed(message)`.
+- "Place the order" is off while `isSending`, `isWaiting` or `isReloading`. `reloadFailure` = the service could not be read again: word it with `failureText`, "try again" is `reload()`.
+- `placedOrderId` = placed: open the order. The same tap never orders twice, also after a lost connection.
+
+**Customers and visitors** order through the checkout and follow an order by its tracking token, which is a password (see "Tokens" above).
+
+| Need | Take | Notes |
+|---|---|---|
+| A customer's orders | `retailOrdersProvider` (`PagedState`), `retailOrderStatusProvider.notifier.choose(status)` | `number` = `SF-…`; `totalPrice` is in US dollars, `paidIn` names the currency the buyer saw when it was another. A row opens with its `trackingToken`; null = nothing to open |
+| One order | `trackedOrderProvider(token)` | also for visitors; the value null = no such order |
+| Orders of a visitor on this device | `guestOrderListProvider` | empty while someone is signed in |
+| Tax receipt | `receiptProvider(token).notifier.download()` | `NOT_FOUND` = this order has none; `UNAVAILABLE` = try again |
+
+An `OrderDestination` can hold either: `merchantOrderId(segment)` gives the id of a merchant's order, or null for a tracking token.
+
 ## Seeing a screen without a phone
 
 `flutter test` can draw a real screen, with the real providers on the contract's examples, into a PNG. This recipe was tried in a cloud session (fonts, icons, dark theme, 320 px with double text size, a live stream):

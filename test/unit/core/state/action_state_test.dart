@@ -14,10 +14,23 @@ final class _Account extends Notifier<int> {
 
 final _accountProvider = NotifierProvider<_Account, int>(_Account.new);
 
+/// What the app's actions watch is worked out from the session too: they follow a change when they run again, not at once.
+final _nameProvider = Provider<int>((ref) => ref.watch(_accountProvider));
+
+/// Another controller that an action tells about its answer.
+final class _Told extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void tell(String answer) => state = answer;
+}
+
+final _toldProvider = NotifierProvider<_Told, String?>(_Told.new);
+
 final class _Send extends ActionNotifier<String> {
   @override
   ActionState<String> build() {
-    ref.watch(_accountProvider);
+    ref.watch(_nameProvider);
     return super.build();
   }
 
@@ -26,7 +39,7 @@ final class _Send extends ActionNotifier<String> {
   /// An action that tells another controller what the answer said.
   Future<String?> sendAndTell(Future<String> Function() request) => performToEnd(() async {
     final value = await request();
-    ref.read(_accountProvider.notifier).change();
+    ref.read(_toldProvider.notifier).tell(value);
     return value;
   });
 }
@@ -75,7 +88,7 @@ void main() {
     await pumpEventQueue();
     answer.complete('done');
     expect(await running, 'done');
-    expect(container.read(_accountProvider), 2);
+    expect(container.read(_toldProvider), 'done');
     await pumpEventQueue();
     expect(container.read(closing), isA<ActionIdle<String>>());
   });
@@ -89,6 +102,17 @@ void main() {
     answer.complete('order of the first account');
     expect(await running, isNull);
     expect(state(), isA<ActionIdle<String>>());
+  });
+
+  test('nor when the change was not followed yet, in the same turn', () async {
+    for (final answers in [true, false]) {
+      final answer = Completer<String>();
+      final running = action().send(() => answer.future);
+      container.read(_accountProvider.notifier).change();
+      answers ? answer.complete('a file') : answer.completeError(const NetworkFailure());
+      expect(await running, isNull);
+      expect(state(), isA<ActionIdle<String>>());
+    }
   });
 
   test('an answer that comes after the screen was closed is handed to nobody', () async {

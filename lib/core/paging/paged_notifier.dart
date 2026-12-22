@@ -100,7 +100,7 @@ abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
     final running = _running = RequestCancellation();
     try {
       final page = await _read(0, pageSize, running);
-      if (!running.isCancelled) {
+      if (!_isOver(running)) {
         _shown = running;
         state = AsyncData(
           PagedState(
@@ -114,9 +114,17 @@ abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
     } on CancelledFailure {
       return null;
     } on Failure catch (failure, stack) {
-      if (!running.isCancelled && !state.hasValue) state = AsyncError(failure, stack);
+      if (!_isOver(running) && !state.hasValue) state = AsyncError(failure, stack);
       return failure;
     }
+  }
+
+  /// Whether the list that [running] belongs to is over. A change that `source` watched ends it only when `build` runs again,
+  /// which can wait for the next frame; reading the state runs it now.
+  bool _isOver(RequestCancellation running) {
+    // Without a screen there may be no state left to read.
+    if (!running.isCancelled) state;
+    return running.isCancelled;
   }
 
   /// Loads the next page. Does nothing while a page is loading, at the end, or before the first page.
@@ -125,7 +133,7 @@ abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
     if (current == null || current.isLoadingMore || !current.hasMore) return;
     final running = _running;
     final list = _shown;
-    PagedState<T>? latest() => !running.isCancelled && identical(list, _shown) ? state.value : null;
+    PagedState<T>? latest() => !_isOver(running) && identical(list, _shown) ? state.value : null;
     state = AsyncData(current._next(isLoading: true));
     try {
       final page = await _read(current.nextStart, pageSize, running);
