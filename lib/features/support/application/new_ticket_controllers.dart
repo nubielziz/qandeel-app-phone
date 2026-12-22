@@ -170,7 +170,7 @@ final class NewTicketController extends AccountActionNotifier<SentTicket> {
       final created = await repository.open(family, form, fileIds: files.fileIds);
       if (!isOver(ref)) {
         ref.read(newTicketFilesProvider.notifier).clear();
-        if (ref.read(ticketListProvider.exists)) unawaited(ref.read(ticketListProvider.notifier).refresh());
+        _readList(ref);
       }
       final page = switch (created.access) {
         TicketByToken(:final token) => createdTicketDestination(family, token: token, id: null),
@@ -179,11 +179,17 @@ final class NewTicketController extends AccountActionNotifier<SentTicket> {
       };
       return SentTicket(number: created.number, page: page ?? const AppDestination.tickets());
     } on Failure catch (failure) {
+      // The ticket may be there all the same.
+      if (failure.isOutcomeUnknown && !isOver(ref)) _readList(ref);
       throw newTicketFailure(failure);
     } finally {
       alive.close();
     }
   });
+
+  void _readList(Ref ref) {
+    if (ref.read(ticketListProvider.exists)) unawaited(ref.read(ticketListProvider.notifier).reread());
+  }
 }
 
 final newTicketProvider = NotifierProvider.autoDispose<NewTicketController, ActionState<SentTicket>>(

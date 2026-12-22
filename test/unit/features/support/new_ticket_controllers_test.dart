@@ -392,6 +392,21 @@ void main() {
       expect(app.api.sent('GET', '/store/v1/me/tickets'), hasLength(2));
     });
 
+    test('whose answer is lost has the list read again: it may be there', () async {
+      app.api
+        ..on('GET', '/store/v1/me/tickets', (_) => FakeReply(200, <Object>[], const {'x-total-count': '0'}))
+        ..on('POST', '/store/v1/me/tickets', (_) => FakeReply.unreachable());
+      await app.signIn(AccountFamily.store);
+      app
+        ..watch(ticketListProvider)
+        ..watch(newTicketProvider);
+      await pumpEventQueue();
+      expect(await app.container.read(newTicketProvider.notifier).send(_account), isNull);
+      await pumpEventQueue();
+      expect(app.api.sent('GET', '/store/v1/me/tickets'), hasLength(2));
+      expect(app.api.sent('POST', '/store/v1/me/tickets'), hasLength(1));
+    });
+
     test('leaves nothing after a sign-out: the files go and a late answer changes nothing', () async {
       final upload = Completer<FakeReply>();
       final answer = Completer<FakeReply>();
