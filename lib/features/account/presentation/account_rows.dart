@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
-import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -118,10 +117,7 @@ class MoneyRows extends ConsumerWidget {
   /// Nothing while the person hides the balance on this phone.
   static String? _balance(WidgetRef ref) {
     final wallet = ref.watch(walletProvider).value;
-    final settings = ref.watch(phoneSettingsProvider);
-    if (wallet == null || settings == null) return null;
-    if (settings.hideBalance && !ref.watch(balanceShownProvider)) return null;
-    return moneyText(ref, wallet.available);
+    return wallet == null || hidesBalance(ref) ? null : moneyText(ref, wallet.available);
   }
 
   static StateBadge? _unpaid(WidgetRef ref) {

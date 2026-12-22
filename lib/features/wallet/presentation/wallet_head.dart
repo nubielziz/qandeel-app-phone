@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
-import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -23,10 +22,6 @@ import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/wallet.dart';
 import 'package:imei_hub/features/wallet/domain/wallet_rules.dart';
-
-/// Whether "Hide my balance" covers every amount that tells the balance; also until the setting is read.
-bool hidesBalance(WidgetRef ref) =>
-    (ref.watch(phoneSettingsProvider)?.hideBalance ?? true) && !ref.watch(balanceShownProvider);
 
 /// The dark head of the wallet: the title, the balance and what can be done with it.
 class WalletHead extends ConsumerWidget {

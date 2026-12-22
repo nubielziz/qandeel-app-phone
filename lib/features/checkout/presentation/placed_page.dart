@@ -20,7 +20,7 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
-import 'package:imei_hub/features/checkout/presentation/order_form_parts.dart';
+import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
 import 'package:imei_hub/features/orders/application/merchant_order_controllers.dart';
 import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/orders/domain/merchant_order.dart';

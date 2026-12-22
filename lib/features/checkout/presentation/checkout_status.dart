@@ -60,8 +60,8 @@ class PaymentStatusPage extends ConsumerStatefulWidget {
   /// Leads back to the ways to pay.
   final VoidCallback onChooseAgain;
 
-  /// Starts the same purchase again.
-  final ValueChanged<CheckoutStart> onRestart;
+  /// Starts the same purchase again, or leads to other services with null: its service is not on sale any more.
+  final ValueChanged<CheckoutStart?> onRestart;
 
   @override
   ConsumerState<PaymentStatusPage> createState() => _PaymentStatusPageState();
@@ -222,11 +222,6 @@ class _PaymentStatusPageState extends ConsumerState<PaymentStatusPage> {
   List<Widget> _actions(OpenCheckoutState open, PaymentWaitState wait, {required bool paid}) {
     final page = paymentPageOf(open);
     final late = wait is WaitTimedOut;
-    final restart = switch (open) {
-      // Earlier it would invite a second payment.
-      CheckoutAwaitingPayment(:final restart) || CheckoutExpired(:final restart) when late => restart,
-      _ => null,
-    };
     final bright = [
       if (late)
         AppButton(
@@ -248,8 +243,13 @@ class _PaymentStatusPageState extends ConsumerState<PaymentStatusPage> {
           kind: late || page != null ? ButtonKind.stageQuiet : ButtonKind.stage,
           onTap: widget.onChooseAgain,
         ),
-      if (restart != null)
-        AppButton('Start again', kind: ButtonKind.stageQuiet, onTap: () => widget.onRestart(restart)),
+      // Earlier it would invite a second payment.
+      if (open case CheckoutAwaitingPayment(:final restart) || CheckoutExpired(:final restart) when late)
+        AppButton(
+          restart == null ? 'Browse services' : 'Start again',
+          kind: ButtonKind.stageQuiet,
+          onTap: () => widget.onRestart(restart),
+        ),
     ];
     return [
       for (final (index, button) in bright.indexed) ...[if (index > 0) const SizedBox(height: 10), button],

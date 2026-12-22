@@ -34,6 +34,10 @@ final class BalanceShown extends Notifier<bool> {
 
 final balanceShownProvider = NotifierProvider<BalanceShown, bool>(BalanceShown.new);
 
+/// Whether "Hide my balance" covers every amount that tells the balance; also until the setting is read.
+bool hidesBalance(WidgetRef ref) =>
+    (ref.watch(phoneSettingsProvider)?.hideBalance ?? true) && !ref.watch(balanceShownProvider);
+
 /// The balance of the account. Its digits roll when it changes. With "Hide my balance" it shows dots until it is tapped.
 class BalanceText extends ConsumerWidget {
   const BalanceText(this.amount, {required this.style, super.key});
@@ -50,7 +54,7 @@ class BalanceText extends ConsumerWidget {
     final settings = ref.watch(phoneSettingsProvider);
     // Until the settings are read nobody knows whether it may be seen.
     if (settings != null && !settings.hideBalance) return text;
-    final shown = settings != null && ref.watch(balanceShownProvider);
+    final shown = !hidesBalance(ref);
     return Pressable(
       onTap: settings == null ? null : ref.read(balanceShownProvider.notifier).toggle,
       label: shown ? '$money. Hide it' : 'Balance hidden. Show it',

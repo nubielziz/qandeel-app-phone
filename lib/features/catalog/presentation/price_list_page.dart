@@ -181,14 +181,12 @@ class _PriceListState extends ConsumerState<_PriceList> {
     final query = _query;
     final list = ref.watch(merchantPriceListProvider(query));
     final controller = ref.read(merchantPriceListProvider(query).notifier);
-    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return AppPage(
       bar: TopBar(
         'Price list',
         actions: [AppIconButton(LucideIcons.arrowUpDown, label: 'Sort', onTap: () => unawaited(_chooseSort()))],
       ),
-      // With the keyboard open the rows need the room.
-      bottom: typing ? null : _bottom(context),
+      bottom: Consumer(builder: (context, ref, _) => _bottom(context, ref)),
       child: PullToRefresh(
         onRefresh: () => refreshOrTell(context, controller.refresh),
         child: LoadsMore(
@@ -236,27 +234,32 @@ class _PriceListState extends ConsumerState<_PriceList> {
     );
   }
 
-  Widget _bottom(BuildContext context) => BottomBar(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_search.trim().isNotEmpty) ...[
-          Text(
-            'The file holds the chosen type and category, not only what the search finds.',
-            style: AppType.small.copyWith(color: context.colors.inkSoft),
+  /// Has a context of its own: the page itself would build all its rows again with every frame of the keyboard.
+  Widget _bottom(BuildContext context, WidgetRef ref) {
+    // With the keyboard open the rows need the room.
+    if (MediaQuery.viewInsetsOf(context).bottom > 0) return const SizedBox.shrink();
+    return BottomBar(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_search.trim().isNotEmpty) ...[
+            Text(
+              'The file holds the chosen type and category, not only what the search finds.',
+              style: AppType.small.copyWith(color: context.colors.inkSoft),
+            ),
+            const SizedBox(height: 10),
+          ],
+          AppButton(
+            'Export CSV',
+            icon: LucideIcons.fileDown,
+            busy: ref.watch(priceExportProvider).isRunning,
+            onTap: () => unawaited(_export()),
           ),
-          const SizedBox(height: 10),
         ],
-        AppButton(
-          'Export CSV',
-          icon: LucideIcons.fileDown,
-          busy: ref.watch(priceExportProvider).isRunning,
-          onTap: () => unawaited(_export()),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _fields(BuildContext context) {
     final type = _type;

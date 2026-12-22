@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
@@ -10,7 +9,6 @@ import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
-import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -19,75 +17,6 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/checkout/application/checkout_problem.dart';
 import 'package:material_ui/material_ui.dart';
-
-/// The service that is bought: its picture, its name and one line about it.
-class ServiceHead extends StatelessWidget {
-  const ServiceHead({required this.art, required this.name, super.key, this.note = ''});
-
-  final ServiceArt art;
-  final String name;
-
-  /// Empty shows nothing.
-  final String note;
-
-  static const _size = 52.0;
-
-  /// In this frame a logo keeps a wider margin than the one of the plate.
-  static const _logoShare = 0.76;
-
-  @override
-  Widget build(BuildContext context) {
-    final image = art.picture(width: _size);
-    final picture = Plate(
-      size: _size,
-      line: true,
-      fills: art.fills,
-      child: art.fills ? image : FractionallySizedBox(widthFactor: _logoShare, heightFactor: _logoShare, child: image),
-    );
-    final words = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 2,
-      children: [
-        Text(name, style: AppType.bodyStrong.copyWith(height: 20 / 15)),
-        if (note.isNotEmpty) Text(note, style: AppType.small.copyWith(color: context.colors.inkFaint)),
-      ],
-    );
-    // Beside a large text the picture would leave no room for the name.
-    if (context.largeText) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 12, children: [picture, words]);
-    }
-    return Row(
-      children: [
-        picture,
-        const SizedBox(width: 12),
-        Expanded(child: words),
-      ],
-    );
-  }
-}
-
-/// The shape of a [ServiceHead].
-class ServiceHeadBones extends StatelessWidget {
-  const ServiceHeadBones({super.key});
-
-  @override
-  Widget build(BuildContext context) => const Row(
-    children: [
-      Bone(width: ServiceHead._size, height: ServiceHead._size, radius: 15),
-      SizedBox(width: 12),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Bone(height: 12),
-            SizedBox(height: 10),
-            FractionallySizedBox(widthFactor: 0.5, child: Bone(height: 10)),
-          ],
-        ),
-      ),
-    ],
-  );
-}
 
 /// The shape of a [ValueCard].
 class ValueRowBones extends StatelessWidget {

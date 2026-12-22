@@ -136,6 +136,18 @@ void main() {
       expect(screen.tester.widget<CheckoutFormPage>(find.byType(CheckoutFormPage)).slug, slug);
     });
 
+    testScreen('leads to other services when the one that was bought is gone', clock: () => now, (screen) async {
+      // The first answer is the one that counts: the list is read once.
+      screen.api.reply('GET', serviceList, const <Object?>[], headers: {'x-total-count': '0'});
+      await _back(screen, {...griffinCheckout, 'status': 'expired'});
+      await screen.show(const PaymentWaitPage(token));
+      expect(find.text('Browse services'), findsNothing);
+      await late(screen);
+      expect(find.text('Start again'), findsNothing);
+      await screen.tap(find.text('Browse services'));
+      expect(screen.routes.replaced, const [AppDestination.services()]);
+    });
+
     testScreen('says why a check failed and goes on', (screen) async {
       await _back(screen, griffinCheckout);
       screen.api.on('GET', session, (_) => FakeReply.unreachable());

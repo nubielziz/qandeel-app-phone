@@ -374,6 +374,31 @@ void main() {
     expect(find.text('Confirming your payment'), findsOneWidget);
   });
 
+  testScreen('asks nothing while another page covers it, and at once when it is seen again', (screen) async {
+    await _open(screen, onlineInvoice());
+    await screen.tap(find.text('Continue to payment'));
+    int reads() => screen.api.sent('GET', _path).length;
+
+    final navigator = Navigator.of(screen.tester.element(find.byType(InvoicePage)))
+      ..push(PageRouteBuilder<void>(pageBuilder: (_, _, _) => const SizedBox.expand())).ignore();
+    await screen.settle();
+    final before = reads();
+    await _wait(screen, const Duration(seconds: 30));
+    // Neither does the app that comes back to that other page.
+    screen.container.read(appActiveProvider.notifier)
+      ..report(active: false)
+      ..report(active: true);
+    await _wait(screen, const Duration(seconds: 30));
+    expect(reads(), before);
+
+    navigator.pop();
+    await screen.settle();
+    expect(reads(), before + 1);
+    expect(find.text('Confirming your payment'), findsOneWidget);
+    await _wait(screen, const Duration(seconds: 5));
+    expect(reads(), before + 2);
+  });
+
   testScreen('asks no sooner than the shop allows', (screen) async {
     await _open(screen, onlineInvoice());
     await screen.tap(find.text('Check again'));

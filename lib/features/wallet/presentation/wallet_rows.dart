@@ -33,59 +33,77 @@ class WalletSectionTitle extends StatelessWidget {
   );
 }
 
-/// A card of rows that are built only when they come into view, for a list that grows page by page.
-class CardOfRows extends StatelessWidget {
-  const CardOfRows({required this.count, required this.rowBuilder, super.key, this.indexOf});
+/// One row of a card that is as long as its list. Each row draws its own part of the card, so that a list builds only the rows in
+/// view, however many cards it has.
+class CardRow extends StatelessWidget {
+  const CardRow({required this.first, required this.last, required this.child, super.key});
 
-  final int count;
-
-  /// A row with a key of its own.
-  final IndexedWidgetBuilder rowBuilder;
-
-  /// Where the row with a key is now, so that it stays itself when others come before it.
-  final int? Function(Key key)? indexOf;
+  /// Whether the card begins or ends with this row.
+  final bool first;
+  final bool last;
+  final Widget child;
 
   static const _radius = Radius.circular(20);
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: AppPage.side),
-      sliver: DecoratedSliver(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: const BorderRadius.all(_radius),
-          boxShadow: colors.cardShadow,
-        ),
-        sliver: SliverList.builder(
-          itemCount: count,
-          findChildIndexCallback: indexOf,
-          itemBuilder: (context, index) {
-            final row = rowBuilder(context, index);
-            final corners = BorderRadius.vertical(
-              top: index == 0 ? _radius : Radius.zero,
-              bottom: index == count - 1 ? _radius : Radius.zero,
-            );
-            return ClipRRect(
-              key: row.key,
-              borderRadius: corners,
-              child: CustomPaint(
-                foregroundPainter: index == 0 ? TopLight(corners, colors.sheen) : null,
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    border: index == count - 1 ? null : Border(bottom: BorderSide(color: colors.line)),
-                  ),
-                  child: row,
-                ),
-              ),
-            );
-          },
+    final corners = BorderRadius.vertical(top: first ? _radius : Radius.zero, bottom: last ? _radius : Radius.zero);
+    return CustomPaint(
+      painter: _CardPart(colors, corners, first: first, last: last),
+      child: ClipRRect(
+        borderRadius: corners,
+        child: CustomPaint(
+          foregroundPainter: first ? TopLight(corners, colors.sheen) : null,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: last ? null : Border(bottom: BorderSide(color: colors.line)),
+            ),
+            child: child,
+          ),
         ),
       ),
     );
   }
+}
+
+/// The ground and the shadow of a card, as much of them as lies behind one row.
+class _CardPart extends CustomPainter {
+  const _CardPart(this.colors, this.corners, {required this.first, required this.last});
+
+  /// How far the card is drawn past the row, where it goes on or its shadow lies.
+  static const _past = 24.0;
+
+  final AppColors colors;
+  final BorderRadius corners;
+  final bool first;
+  final bool last;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final row = Offset.zero & size;
+    Rect grown(double sides, {required bool above, required bool below}) => Rect.fromLTRB(
+      row.left - sides,
+      row.top - (above ? _past : 0),
+      row.right + sides,
+      row.bottom + (below ? _past : 0),
+    );
+    final card = corners.toRRect(grown(0, above: !first, below: !last));
+    canvas
+      ..save()
+      // With hard edges, or the page would shine through where two rows meet.
+      ..clipRect(grown(_past, above: first, below: last), doAntiAlias: false);
+    for (final shadow in colors.cardShadow) {
+      canvas.drawRRect(card.shift(shadow.offset).inflate(shadow.spreadRadius), shadow.toPaint());
+    }
+    canvas
+      ..drawRRect(card, Paint()..color = colors.surface)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_CardPart old) => old.colors != colors || old.corners != corners;
 }
 
 /// A row of money: what it was, a note, and at its end the amount with something small under it. Where there is no room for the
