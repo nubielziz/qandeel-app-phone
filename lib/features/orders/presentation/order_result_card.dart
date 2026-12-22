@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -82,9 +83,7 @@ class _Head extends StatelessWidget {
     constraints: const BoxConstraints(minHeight: 56),
     child: Row(
       children: [
-        Expanded(
-          child: Semantics(header: true, child: Text(title, style: AppType.heading)),
-        ),
+        Expanded(child: Heading(Text(title, style: AppType.heading))),
         if (copy case final copy?) ...[const SizedBox(width: 12), copy],
       ],
     ),

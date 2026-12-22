@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -55,14 +56,9 @@ class TwoFactorOn extends ConsumerWidget {
                       ),
                       const SizedBox(height: 16),
                       // It takes the place of the set-up without a word of its own.
-                      Semantics(
-                        header: true,
-                        liveRegion: true,
-                        child: const Text(
-                          'Two-step verification is on',
-                          textAlign: TextAlign.center,
-                          style: AppType.title,
-                        ),
+                      const Heading(
+                        Text('Two-step verification is on', textAlign: TextAlign.center, style: AppType.title),
+                        live: true,
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -83,10 +79,7 @@ class TwoFactorOn extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: const Text('Turn off two-step verification', style: AppType.subheading),
-                  ),
+                  const Heading(Text('Turn off two-step verification', style: AppType.subheading)),
                   const SizedBox(height: 4),
                   Text(
                     'Enter a current code from your authenticator app to turn it off.',

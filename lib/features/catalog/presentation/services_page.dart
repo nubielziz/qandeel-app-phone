@@ -187,7 +187,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     final body = _body(context, opened, types, end: isTab ? AppNavigationBar.roomOf(context) : _pageEnd(context));
     if (!isTab) {
       return AppPage(
-        bar: TopBar('Services', actions: [?priceList]),
+        bar: TopBar('Services', spokenTitle: _spokenTitle(_chosen ?? opened.value), actions: [?priceList]),
         child: body,
       );
     }
@@ -203,6 +203,13 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
       ],
     );
   }
+
+  /// The tab with all services has the same title, and the page can open over it.
+  static String _spokenTitle(CatalogQuery? query) => switch (query) {
+    CatalogQuery(categories: [final category]) => 'Services, ${category.name}',
+    CatalogQuery(types: [final type]) => 'Services, ${nameOfType(type)}',
+    _ => 'Selected services',
+  };
 
   static double _pageEnd(BuildContext context) => MediaQuery.viewPaddingOf(context).bottom + AppPage.side;
 

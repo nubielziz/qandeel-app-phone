@@ -13,6 +13,7 @@ import 'package:imei_hub/app/ui/motion/new_row.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
@@ -374,10 +375,7 @@ class _CaughtUp extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 90, horizontal: 14),
     child: Column(
       children: [
-        Semantics(
-          header: true,
-          child: const Text('You are all caught up', textAlign: TextAlign.center, style: AppType.heading),
-        ),
+        const Heading(Text('You are all caught up', textAlign: TextAlign.center, style: AppType.heading)),
         const SizedBox(height: 6),
         Text(
           'You have no unread notifications.',

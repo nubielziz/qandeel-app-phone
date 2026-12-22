@@ -4,6 +4,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -76,10 +77,7 @@ class StageMessage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          Semantics(
-            header: true,
-            child: Text(title, textAlign: TextAlign.center, style: AppType.title),
-          ),
+          Heading(Text(title, textAlign: TextAlign.center, style: AppType.title)),
           const SizedBox(height: 8),
           Text(
             text,

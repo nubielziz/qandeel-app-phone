@@ -5,6 +5,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -181,9 +182,8 @@ class SectionTitle extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
+          child: Heading(
+            Text(
               title,
               style: quiet ? AppType.smallStrong.copyWith(color: context.colors.inkFaint) : AppType.subheading,
             ),

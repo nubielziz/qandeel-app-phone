@@ -60,11 +60,16 @@ class NoticeHostState extends State<NoticeHost> {
   VoidCallback _show(_Notice notice) {
     _end?.cancel();
     setState(() => _notice = notice);
-    // Reading by ear takes longer, and so does reaching for a button.
-    final slow = MediaQuery.accessibleNavigationOf(context) || notice.action != null ? 2 : 1;
-    _end = Timer(Motion.notice * slow, _hide);
-    return () => identical(notice, _notice) ? _hide() : null;
+    final listens = MediaQuery.accessibleNavigationOf(context);
+    final hasButton = notice.action != null;
+    // Reading by ear takes longer, and so does reaching for a button. Who does both would not find the button in time,
+    // so the notice stays until it is used or dismissed.
+    if (!(listens && hasButton)) _end = Timer(Motion.notice * (listens || hasButton ? 2 : 1), _hide);
+    return () => _leave(notice);
   }
+
+  /// By now another one may be there, which stays.
+  void _leave(_Notice notice) => identical(notice, _notice) ? _hide() : null;
 
   void _hide() {
     _end?.cancel();
@@ -119,11 +124,11 @@ class NoticeHostState extends State<NoticeHost> {
                       direction: DismissDirection.down,
                       movementDuration: Motion.exit,
                       resizeDuration: null,
-                      // By then another one may be there, which stays.
-                      onDismissed: (_) => identical(notice, _notice) ? _hide() : null,
+                      onDismissed: (_) => _leave(notice),
                       child: Notice(
                         notice.text,
                         icon: notice.icon,
+                        onDismiss: () => _leave(notice),
                         action: switch (notice.action) {
                           (:final label, :final onTap) => (
                             label: label,
@@ -204,13 +209,16 @@ class _NoticeScope extends InheritedWidget {
 
 /// The look of one message.
 class Notice extends StatelessWidget {
-  const Notice(this.text, {super.key, this.icon = LucideIcons.circleCheck, this.action});
+  const Notice(this.text, {super.key, this.icon = LucideIcons.circleCheck, this.action, this.onDismiss});
 
   final String text;
 
   /// The check of something that worked is green, any other one has the ink of the text.
   final LucideIcon icon;
   final NoticeAction? action;
+
+  /// What TalkBack offers to take it away.
+  final VoidCallback? onDismiss;
 
   /// Enough for every sentence of the app at the usual size. At twice that size a longer one would hide the page.
   static const _lines = 5;
@@ -239,6 +247,7 @@ class Notice extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       container: true,
+      onDismiss: onDismiss,
       child: Container(
         constraints: const BoxConstraints(minHeight: 50),
         padding: EdgeInsets.fromLTRB(16, 2, action == null ? 16 : 4, 2),

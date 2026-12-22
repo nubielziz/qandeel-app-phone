@@ -10,6 +10,7 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
@@ -261,7 +262,7 @@ class ServiceNames extends StatelessWidget {
     final words = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(header: true, namesRoute: true, child: Text(service.title, style: AppType.serviceTitle)),
+        Heading.page(Text(service.title, style: AppType.serviceTitle)),
         if (service.summary.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(service.summary, style: AppType.body.copyWith(color: colors.inkSoft)),

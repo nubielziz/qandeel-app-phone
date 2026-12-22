@@ -73,6 +73,15 @@ void main() {
       await screen.show(const TwoStepPage());
     }
 
+    testScreen('is typed on a hardware keyboard as well', (screen) async {
+      await open(screen);
+      for (final key in [LogicalKeyboardKey.digit4, LogicalKeyboardKey.digit8, LogicalKeyboardKey.backspace]) {
+        await screen.tester.sendKeyEvent(key);
+      }
+      await screen.pass();
+      expect(code(screen), '4');
+    });
+
     testScreen('takes six digits, sends them once and opens the session', (screen) async {
       await open(screen);
       final answer = Completer<FakeReply>();

@@ -20,6 +20,7 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/cards.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
 import 'package:imei_hub/app/ui/parts/keypad.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
@@ -316,6 +317,25 @@ void main() {
       expect(_spoken(tester), ['Email address']);
     });
 
+    testWidgets('what is wrong is read after its own box where two stand side by side', (tester) async {
+      usePhone(tester);
+      Widget box(String label, {String? error}) => Expanded(
+        child: AppField(controller: text, label: label, error: error),
+      );
+      await tester.pumpWidget(
+        _column([
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              box('First name', error: 'This field is required.'),
+              box('Last name'),
+            ],
+          ),
+        ]),
+      );
+      expect(_spoken(tester), ['First name, This field is required.', 'This field is required.', 'Last name']);
+    });
+
     testWidgets('a wrong field shakes for every try, and not when it is only built again', (tester) async {
       usePhone(tester);
       await tester.pumpWidget(email(error: _problem));
@@ -533,8 +553,78 @@ void main() {
       );
       await tester.tapOnText(find.textRange.ofSubstring('terms'));
       expect(taps, ['terms']);
-      await tester.tapOnText(find.textRange.ofSubstring('have read'));
+      await tester.tapAt(tester.getTopLeft(find.text('terms')) + const Offset(-40, 10));
       expect(taps, ['terms', 'ticked true']);
+    });
+
+    testWidgets('a sentence with a link is read once, and a keyboard opens the link', (tester) async {
+      usePhone(tester);
+      final taps = <String>[];
+      final link = TapGestureRecognizer()..onTap = () => taps.add('terms');
+      addTearDown(link.dispose);
+      final sentence = TextSpan(
+        text: 'I have read the ',
+        children: [
+          TextSpan(text: 'terms', recognizer: link),
+          const TextSpan(text: '.'),
+        ],
+      );
+      await tester.pumpWidget(
+        _column([CheckRow(sentence: sentence, on: false, onChanged: (on) => taps.add('ticked $on'))]),
+      );
+      expect(_spoken(tester), ['I have read the terms.', 'terms']);
+      expect(_stop('terms'), isSemantics(isLink: true, hasTapAction: true));
+      tester.semantics.tap(_stop('terms'));
+      expect(taps, ['terms']);
+
+      taps.clear();
+      for (var stop = 0; stop < 2; stop++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      }
+      expect(taps, ['ticked true', 'terms']);
+    });
+
+    for (final size in [1.0, 2.0]) {
+      testWidgets('a link has the size of the words beside it, text $size', (tester) async {
+        usePhone(tester, text: size);
+        final link = TapGestureRecognizer()..onTap = () {};
+        addTearDown(link.dispose);
+        Widget page(TextSpan sentence) => _column([CheckRow(sentence: sentence, on: false, onChanged: (_) {})]);
+        await tester.pumpWidget(page(const TextSpan(text: 'The terms')));
+        final plain = tester.getSize(find.byType(CheckRow));
+        final word = tester.getSize(find.text('The terms'));
+        await tester.pumpWidget(
+          page(
+            TextSpan(
+              text: 'The ',
+              children: [TextSpan(text: 'terms', recognizer: link)],
+            ),
+          ),
+        );
+        expect(tester.getSize(find.byType(CheckRow)), plain);
+        expect(tester.getRect(find.text('terms')).height, closeTo(word.height, 0.01));
+      });
+    }
+
+    testWidgets('a choice that cannot be made keeps its note at full strength', (tester) async {
+      usePhone(tester);
+      const picture = AppIcon(LucideIcons.wallet);
+      Widget row({VoidCallback? onTap}) =>
+          _column([RadioRow(title: 'Store balance', note: 'Available', leading: picture, on: false, onTap: onTap)]);
+      double strength(Finder part) => tester
+          .widgetList<Opacity>(find.ancestor(of: part, matching: find.byType(Opacity)))
+          .fold(1, (all, layer) => all * layer.opacity);
+      List<double> strengths() => [
+        for (final part in [find.byType(AppIcon), find.text('Store balance'), find.byType(RadioPicture)])
+          strength(part),
+      ];
+      await tester.pumpWidget(row());
+      expect(strengths(), [0.5, 0.5, 0.5]);
+      expect(strength(find.text('Available')), 1);
+      await tester.pumpWidget(row(onTap: () {}));
+      expect(strengths(), [1, 1, 1]);
     });
 
     testWidgets('a checkbox that was left out turns red until it is ticked', (tester) async {
@@ -657,6 +747,142 @@ void main() {
     await tester.pumpWidget(pad());
     expect(_spoken(tester), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Delete']);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a hardware keyboard types on the number pad', (tester) async {
+    usePhone(tester);
+    final keys = <String>[];
+    Widget pad({VoidCallback? onPoint}) =>
+        _column([Keypad(onDigit: keys.add, onDelete: () => keys.add('<'), onPoint: onPoint)]);
+
+    await tester.pumpWidget(pad(onPoint: () => keys.add('.')));
+    await tester.pump();
+    for (final key in [
+      LogicalKeyboardKey.digit4,
+      LogicalKeyboardKey.period,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.keyA,
+      LogicalKeyboardKey.backspace,
+    ]) {
+      await tester.sendKeyEvent(key);
+    }
+    expect(keys, ['4', '.', '2', '<']);
+
+    // The drawn keys stay within reach, and digits go on from there.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit7);
+    expect(keys.skip(4), ['1', '7']);
+
+    await tester.pumpWidget(pad());
+    await tester.sendKeyEvent(LogicalKeyboardKey.period);
+    expect(keys, hasLength(6));
+    expect(_spoken(tester), hasLength(11), reason: 'what listens to the keyboard is no stop of its own');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('Headings', () {
+    SemanticsData data(String words) => _stop(words).evaluate().single.getSemanticsData();
+
+    testWidgets('have the level that Android needs, and are a stop of their own', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(
+        themed(
+          AppPage(
+            bar: const TopBar('Orders'),
+            child: ListView(
+              children: const [
+                SectionTitle('Open'),
+                Column(children: [Heading(Text('Best sellers')), Text('Of this week')]),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(
+        [
+          for (final title in ['Orders', 'Open', 'Best sellers']) data(title).headingLevel,
+        ],
+        [1, 2, 2],
+      );
+      expect(_stop('Orders'), isSemantics(isHeader: true, namesRoute: true));
+      expect(data('Of this week').headingLevel, 0);
+    });
+
+    testWidgets('are the whole block among words that are read out together', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(
+        _column([
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: const Column(children: [Heading(Text('Completed'), apart: false), Text('Today')]),
+          ),
+        ]),
+      );
+      expect(_spoken(tester), ['Completed, Today']);
+      expect(data('Completed, Today').headingLevel, 2);
+    });
+
+    testWidgets('a page can say another name than it shows', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(_column(const [TopBar('Services', spokenTitle: 'Services, IMEI')]));
+      expect(_spoken(tester), ['Back', 'Services, IMEI']);
+      expect(find.text('Services'), findsOneWidget);
+    });
+
+    testWidgets('a page without a title in its bar has no empty stop there', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(_column(const [TopBar('')]));
+      expect(_spoken(tester), ['Back']);
+    });
+
+    testWidgets('the title of a page offers the refresh of its list while there is one', (tester) async {
+      usePhone(tester, stillMotion: true);
+      const refresh = CustomSemanticsAction(label: 'Refresh');
+      final reads = <Completer<void>>[];
+      Widget page({required bool list}) => themed(
+        AppPage(
+          bar: const TopBar('Orders'),
+          child: list
+              ? PullToRefresh(
+                  onRefresh: () => (reads..add(Completer())).last.future,
+                  child: ListView(children: const [Text('First')]),
+                )
+              : const Text('Empty'),
+        ),
+      );
+      await tester.pumpWidget(page(list: true));
+      await tester.pump();
+      tester.semantics
+        ..customAction(_stop('Orders'), refresh)
+        ..customAction(_stop('Orders'), refresh);
+      expect(reads, hasLength(1), reason: 'it runs already');
+      reads.single.complete();
+      await _run(tester, Motion.change);
+
+      await tester.pumpWidget(page(list: false));
+      await tester.pump();
+      expect(_stop('Orders'), isSemantics(hasTapAction: false));
+      expect(data('Orders').customSemanticsActionIds, anyOf(isNull, isEmpty));
+    });
+
+    testWidgets('the title of a sheet offers to close it', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(themed(const SizedBox.expand()));
+      unawaited(
+        showSheet<void>(
+          tester.element(find.byType(SizedBox)),
+          label: 'Sign out',
+          builder: (_) => const SheetMessage(title: 'Sign out?', actions: []),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(data('Sign out?').headingLevel, 1);
+      tester.semantics.customAction(_stop('Sign out?'), const CustomSemanticsAction(label: 'Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign out?'), findsNothing);
+    });
   });
 
   group('Notices', () {

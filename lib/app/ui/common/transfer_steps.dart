@@ -17,6 +17,7 @@ import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
@@ -155,12 +156,10 @@ class TransferStep extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Semantics(
-                      header: true,
-                      label: 'Step $number: $title',
-                      excludeSemantics: true,
+                    Heading(
                       // A line as high as the circle beside it.
-                      child: Text(title, style: AppType.subheading.copyWith(height: 26 / AppType.subheading.fontSize!)),
+                      Text(title, style: AppType.subheading.copyWith(height: 26 / AppType.subheading.fontSize!)),
+                      label: 'Step $number: $title',
                     ),
                     const SizedBox(height: 1),
                     Text(text, style: AppType.small.copyWith(color: colors.inkSoft)),
@@ -839,7 +838,7 @@ class PaymentFacts extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(header: true, child: const Text('Details', style: AppType.subheading)),
+        const Heading(Text('Details', style: AppType.subheading)),
         const SizedBox(height: 2),
         for (final (:name, :value) in facts) ValueRow(name, value),
       ],

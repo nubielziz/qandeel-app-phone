@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -147,7 +148,7 @@ class FormHead extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(header: true, namesRoute: true, child: Text(title, style: AppType.largeTitle)),
+        Heading.page(Text(title, style: AppType.largeTitle)),
         SizedBox(height: gap),
         Text(text, style: AppType.body.copyWith(color: context.colors.inkSoft)),
       ],

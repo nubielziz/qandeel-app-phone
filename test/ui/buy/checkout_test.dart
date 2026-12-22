@@ -126,6 +126,25 @@ void main() {
       expect((screen.api.sent('POST', payRoute).single.body! as Map)['gateway'], 'binance');
     });
 
+    testScreen('are read once each, with their link after them', (screen) async {
+      final semantics = screen.tester.ensureSemantics();
+      await _customer(screen, griffinCheckout);
+      await screen.show(const CheckoutPage(token));
+      final read = [
+        for (final node in screen.tester.semantics.simulatedAccessibilityTraversal()) node.getSemanticsData().label,
+      ];
+      expect(read.where((words) => words == 'Payment method'), hasLength(1));
+      expect(read.skipWhile((words) => !words.startsWith('I have read and accept')).take(6), [
+        'I have read and accept the Terms of service.',
+        'Terms of service',
+        'I have read the Privacy policy.',
+        'Privacy policy',
+        'I accept the Refund policy.',
+        'Refund policy',
+      ]);
+      semantics.dispose();
+    });
+
     testScreen('lead to their pages', (screen) async {
       await _customer(screen, griffinCheckout);
       await screen.show(const CheckoutPage(token));

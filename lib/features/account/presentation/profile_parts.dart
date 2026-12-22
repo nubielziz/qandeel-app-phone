@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -16,7 +17,7 @@ class PartTitle extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(header: true, child: Text(title, style: AppType.subheading)),
+        Heading(Text(title, style: AppType.subheading)),
         const SizedBox(height: 2),
         Text(note, style: AppType.small.copyWith(color: context.colors.inkSoft)),
       ],

@@ -5,6 +5,7 @@ import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
@@ -144,7 +145,10 @@ Future<PaymentMethod?> chooseMethod(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-          child: Semantics(header: true, child: const Text('Payment method', style: AppType.heading)),
+          child: Heading.sheet(
+            const Text('Payment method', style: AppType.heading),
+            onClose: () => Navigator.maybePop(context),
+          ),
         ),
         for (final (index, method) in methods.indexed) ...[
           if (index > 0)

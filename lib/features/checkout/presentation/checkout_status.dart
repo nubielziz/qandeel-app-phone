@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -320,15 +321,15 @@ class _Words extends ConsumerWidget {
           liveRegion: true,
           child: Column(
             children: [
-              Semantics(
-                header: true,
-                child: Text(
+              Heading(
+                Text(
                   title,
                   textAlign: TextAlign.center,
                   style: AppType.stageTitle,
                   // Any larger, the longest word breaks on a small phone.
                   textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.7),
                 ),
+                apart: false,
               ),
               const SizedBox(height: 8),
               ConstrainedBox(

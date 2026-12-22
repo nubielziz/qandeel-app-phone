@@ -168,103 +168,108 @@ class _AppFieldState extends State<AppField> {
         : widget.end;
     return Shake(
       signal: error == null ? null : (error, widget.attempt),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.label case final label?) ...[
-            ExcludeSemantics(child: FieldLabel(label, optional: widget.optional)),
-            const SizedBox(height: 7),
-          ],
-          GestureDetector(
-            // The icon and the margins belong to the field.
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: enabled ? _type : null,
-            child: ListenableBuilder(
-              listenable: _focus,
-              builder: (context, child) => Between(
-                on: _focus.hasFocus,
-                duration: Motion.touch,
-                builder: (context, focused, child) => Container(
-                  constraints: const BoxConstraints(minHeight: 52),
-                  padding: EdgeInsets.fromLTRB(widget.start == null ? 15 : 1, 1, end == null ? 15 : 3, 1),
-                  decoration: BoxDecoration(
-                    color: enabled ? colors.over : colors.disabled,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  // In front, where a thicker line moves nothing.
-                  foregroundDecoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: switch (error) {
-                        _ when !enabled => colors.disabledLine,
-                        null => Color.lerp(colors.control, colors.primary, focused)!,
-                        _ => colors.danger,
-                      },
-                      width: error != null ? 2 : 1 + focused,
+      // Where two boxes stand side by side, what is wrong is read after the box it belongs to.
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.label case final label?) ...[
+              ExcludeSemantics(child: FieldLabel(label, optional: widget.optional)),
+              const SizedBox(height: 7),
+            ],
+            GestureDetector(
+              // The icon and the margins belong to the field.
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: enabled ? _type : null,
+              child: ListenableBuilder(
+                listenable: _focus,
+                builder: (context, child) => Between(
+                  on: _focus.hasFocus,
+                  duration: Motion.touch,
+                  builder: (context, focused, child) => Container(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    padding: EdgeInsets.fromLTRB(widget.start == null ? 15 : 1, 1, end == null ? 15 : 3, 1),
+                    decoration: BoxDecoration(
+                      color: enabled ? colors.over : colors.disabled,
+                      borderRadius: BorderRadius.circular(14),
                     ),
+                    // In front, where a thicker line moves nothing.
+                    foregroundDecoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: switch (error) {
+                          _ when !enabled => colors.disabledLine,
+                          null => Color.lerp(colors.control, colors.primary, focused)!,
+                          _ => colors.danger,
+                        },
+                        width: error != null ? 2 : 1 + focused,
+                      ),
+                    ),
+                    child: child,
                   ),
                   child: child,
                 ),
-                child: child,
-              ),
-              child: Row(
-                crossAxisAlignment: several ? CrossAxisAlignment.start : CrossAxisAlignment.center,
-                children: [
-                  if (widget.start case final start?) _beside(start),
-                  if (widget.icon case final icon?) ...[
-                    Padding(
-                      padding: EdgeInsets.only(top: several ? 15 : 0),
-                      child: AppIcon(icon, size: 19, color: quietInk),
-                    ),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: Semantics(
-                        label: [
-                          FieldLabel.words(widget.label ?? widget.name!, optional: widget.optional),
-                          ?error,
-                        ].join(', '),
-                        child: TextField(
-                          controller: widget.controller,
-                          focusNode: _focus,
-                          enabled: enabled,
-                          style: style.copyWith(color: enabled ? colors.ink : colors.disabledInk),
-                          cursorWidth: 2,
-                          obscureText: widget.secret && !(widget.shown ?? _shown),
-                          enableSuggestions: !widget.secret,
-                          autocorrect: false,
-                          maxLines: widget.lines,
-                          minLines: several ? widget.lines : null,
-                          keyboardType: widget.keyboard,
-                          textInputAction: widget.action,
-                          textCapitalization: widget.capitals,
-                          autofillHints: enabled ? widget.autofill : null,
-                          inputFormatters: widget.formatters,
-                          onChanged: widget.onChanged,
-                          onSubmitted: widget.onSubmitted,
-                          decoration: InputDecoration(
-                            isDense: true,
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 13),
-                            hintText: widget.hint,
-                            hintStyle: style.copyWith(color: quietInk),
-                            hintMaxLines: 1,
+                child: Row(
+                  crossAxisAlignment: several ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+                  children: [
+                    if (widget.start case final start?) _beside(start),
+                    if (widget.icon case final icon?) ...[
+                      Padding(
+                        padding: EdgeInsets.only(top: several ? 15 : 0),
+                        child: AppIcon(icon, size: 19, color: quietInk),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Semantics(
+                          label: [
+                            FieldLabel.words(widget.label ?? widget.name!, optional: widget.optional),
+                            ?error,
+                          ].join(', '),
+                          child: TextField(
+                            controller: widget.controller,
+                            focusNode: _focus,
+                            enabled: enabled,
+                            style: style.copyWith(color: enabled ? colors.ink : colors.disabledInk),
+                            cursorWidth: 2,
+                            obscureText: widget.secret && !(widget.shown ?? _shown),
+                            enableSuggestions: !widget.secret,
+                            autocorrect: false,
+                            maxLines: widget.lines,
+                            minLines: several ? widget.lines : null,
+                            keyboardType: widget.keyboard,
+                            textInputAction: widget.action,
+                            textCapitalization: widget.capitals,
+                            autofillHints: enabled ? widget.autofill : null,
+                            inputFormatters: widget.formatters,
+                            onChanged: widget.onChanged,
+                            onSubmitted: widget.onSubmitted,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                              hintText: widget.hint,
+                              hintStyle: style.copyWith(color: quietInk),
+                              hintMaxLines: 1,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  if (end != null) _beside(end),
-                ],
+                    if (end != null) _beside(end),
+                  ],
+                ),
               ),
             ),
-          ),
-          Remark(error: error, note: widget.note, padding: const EdgeInsets.only(top: 7)),
-        ],
+            Remark(error: error, note: widget.note, padding: const EdgeInsets.only(top: 7)),
+          ],
+        ),
       ),
     );
   }

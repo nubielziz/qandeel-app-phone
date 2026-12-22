@@ -191,6 +191,22 @@ void main() {
       expect(find.byType(TopBar), findsOneWidget);
     });
 
+    testScreen('over the tab says what it shows, since the tab has the same title', (screen) async {
+      final semantics = screen.tester.ensureSemantics();
+      openShop(screen);
+      for (final (start, name) in const [
+        (ServicesDestination(types: ['server']), 'Services, Server'),
+        (ServicesDestination(categories: ['3-samsung']), 'Services, Samsung Frp BY IMEI'),
+        (ServicesDestination(search: 'griffin'), 'Selected services'),
+      ]) {
+        await screen.show(ServicesPage(key: ValueKey(name), start: start));
+        final title = find.semantics.byPredicate((node) => node.getSemanticsData().flagsCollection.namesRoute);
+        expect(title.evaluate().map((node) => node.label), [name]);
+        expect(find.text('Services'), findsOneWidget);
+      }
+      semantics.dispose();
+    });
+
     testScreen('has the price list for a merchant only', (screen) async {
       openShop(screen);
       screen.api.on('GET', merchantRoute, (_) => rows(merchantServices));

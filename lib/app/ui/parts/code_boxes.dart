@@ -73,8 +73,8 @@ class _CodeBoxesState extends State<CodeBoxes> {
           signal: error == null ? null : (error, attempt),
           child: Semantics(
             container: true,
-            label: '$_length-digit code',
-            value: code.isEmpty ? 'Empty' : code.split('').join(' '),
+            // In the name and not as its value: Android reads a live part again only when its name changed.
+            label: '$_length-digit code, ${code.isEmpty ? 'empty' : code.split('').join(' ')}',
             liveRegion: true,
             excludeSemantics: true,
             child: Row(

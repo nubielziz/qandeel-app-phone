@@ -17,6 +17,7 @@ import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
@@ -273,10 +274,7 @@ class _DayTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(top: first ? 2 : 14, bottom: 8),
-    child: Semantics(
-      header: true,
-      child: Text(day, style: AppType.smallStrong.copyWith(color: context.colors.inkFaint)),
-    ),
+    child: Heading(Text(day, style: AppType.smallStrong.copyWith(color: context.colors.inkFaint))),
   );
 }
 

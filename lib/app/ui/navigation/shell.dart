@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 
 /// The four tabs with the bar under them. A tab is built when it is first opened and keeps its place afterwards.
@@ -131,7 +132,10 @@ class _FadeThroughState extends State<_FadeThrough> with SingleTickerProviderSta
               child: Transform.scale(scale: lerpDouble(Motion.tabFrom, 1, _shown.value), child: child),
             ),
           ),
-          child: ExcludeSemantics(excluding: !widget.shown, child: widget.child),
+          child: ExcludeSemantics(
+            excluding: !widget.shown,
+            child: RefreshOffer(child: widget.child),
+          ),
         ),
       ),
     ),
