@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:math';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
@@ -54,6 +54,9 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
 
   /// The lists that were opened: the one out of sight stays as it is until the page closes.
   final Set<NotificationView> _opened = {NotificationView.all};
+
+  /// The newest notification among the rows on screen: one that waits above them was not seen yet.
+  int _newestShown = 0;
   bool _onTop = false;
 
   @override
@@ -124,7 +127,9 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
               ],
             ),
           ),
-          Expanded(child: _Inbox(_view, key: ValueKey(_view))),
+          Expanded(
+            child: _Inbox(_view, key: ValueKey(_view), onShown: (newest) => _newestShown = newest),
+          ),
         ],
       ),
     );
@@ -132,26 +137,34 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
 
   /// Marks what is on screen, so that what arrives meanwhile stays unread.
   Widget _markAll(BuildContext context, int unread) {
-    final shown = ref.watch(notificationListProvider(_view)).value?.items ?? const [];
+    final items = ref.watch(notificationListProvider(_view)).value?.items ?? const [];
     final possible =
-        shown.isNotEmpty &&
-        (unread > 0 || shown.any((item) => item.isUnread)) &&
+        items.isNotEmpty &&
+        (unread > 0 || items.any((item) => item.isUnread)) &&
         !ref.watch(markAllReadProvider).isRunning;
     return AppIconButton(
       LucideIcons.checkCheck,
       label: 'Mark all as read',
       size: 23,
       color: possible ? context.colors.accentInk : context.colors.inkFaint,
-      onTap: possible ? () => ref.read(markAllReadProvider.notifier).markAll(shown) : null,
+      onTap: possible
+          ? () => ref.read(markAllReadProvider.notifier).markAll([
+              for (final item in items)
+                if (item.id <= _newestShown) item,
+            ])
+          : null,
     );
   }
 }
 
 /// One of the two lists, with each of its states.
 class _Inbox extends ConsumerStatefulWidget {
-  const _Inbox(this.view, {super.key});
+  const _Inbox(this.view, {required this.onShown, super.key});
 
   final NotificationView view;
+
+  /// Tells the id of the newest row each time it can be another one; 0 for none.
+  final ValueChanged<int> onShown;
 
   @override
   ConsumerState<_Inbox> createState() => _InboxState();
@@ -201,15 +214,32 @@ class _InboxState extends ConsumerState<_Inbox> {
     } else if (before == null) {
       _newest = newestIdOf(list.items);
     } else if (_atTop) {
-      _arrived.addAll([
+      final arrived = [
         for (final item in list.items)
-          if (item.id > before) item.id,
-      ]);
-      _newest = max(before, newestIdOf(list.items));
+          if (item.id > before) item,
+      ];
+      if (arrived.isEmpty) return;
+      _arrived.addAll(arrived.map((item) => item.id));
+      _newest = newestIdOf(arrived);
+      _readOut(arrived);
     }
+    widget.onShown(_newest ?? 0);
   }
 
-  Future<void> _refresh() => refreshOrTell(context, _list.refresh);
+  /// No toast tells a screen reader of what arrives on this page.
+  void _readOut(List<NotificationItem> arrived) => SemanticsService.sendAnnouncement(
+    View.of(context),
+    arrived.length == 1
+        ? 'New notification: ${arrived.single.title}'
+        : '${formatNumber(arrived.length)} new notifications',
+    Directionality.of(context),
+  );
+
+  /// The number of unread ones stands over the list and is asked for apart from it.
+  Future<Failure?> _readAgain() {
+    unawaited(ref.read(unreadCountProvider.notifier).refresh());
+    return _list.refresh();
+  }
 
   Future<void> _markRead(NotificationItem item) async {
     final notices = NoticeHost.of(context);
@@ -218,11 +248,12 @@ class _InboxState extends ConsumerState<_Inbox> {
   }
 
   VoidCallback? _follow(NotificationItem item, String? link) => switch (ref.read(appLinksProvider).fromPath(link)) {
-    final destination? => () {
+    // The person is already here.
+    null || NotificationsDestination() => null,
+    final destination => () {
       ref.read(notificationReaderProvider).opened(item);
       Go.of(context).to(destination);
     },
-    null => null,
   };
 
   /// A notice about one price leads to its service from the whole card.
@@ -244,13 +275,13 @@ class _InboxState extends ConsumerState<_Inbox> {
         padding: EdgeInsets.fromLTRB(AppPage.side, _top, AppPage.side, 0),
         child: NotificationBones(),
       ),
-      onRetry: () => unawaited(_list.refresh()),
+      onRetry: _readAgain,
       failure: (failure) => SingleChildScrollView(
         padding: _endOf(context).add(const EdgeInsets.fromLTRB(AppPage.side, _top, AppPage.side, 0)),
-        child: FailureMessage(failure, onRetry: () => unawaited(_list.refresh())),
+        child: FailureMessage(failure, onRetry: _readAgain),
       ),
       builder: (list) => PullToRefresh(
-        onRefresh: _refresh,
+        onRefresh: () => refreshOrTell(context, _readAgain),
         child: list.isEmpty && !list.hasMore ? _empty(context) : _rows(context, list),
       ),
     );
