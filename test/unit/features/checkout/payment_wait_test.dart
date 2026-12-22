@@ -10,6 +10,7 @@ import 'package:imei_hub/features/checkout/application/open_checkout_controller.
 import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
 import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
 import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
+import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 import '../../../support/fake_api.dart';
@@ -69,11 +70,15 @@ void main() {
           .read(unfinishedCheckoutStoreProvider)
           .keep(const UnfinishedCheckout(token: token, slug: slug, quantity: 1, ownerId: null))
           .ignore();
-      app.watch(openCheckoutProvider(token));
+      app
+        ..watch(openCheckoutProvider(token))
+        ..watch(guestOrderListProvider);
       time.elapse(_short);
+      expect(app.container.read(guestOrderListProvider).value, isEmpty);
       app.api.reply('GET', session, _paid);
       time.elapse(const Duration(seconds: 3));
       time.elapse(_short);
+      expect(app.container.read(guestOrderListProvider).value!.single.token, orderToken);
       List<String>? orders;
       app.container.read(guestOrdersProvider).all().then((all) => orders = [for (final order in all) order.token]);
       UnfinishedCheckout? record;

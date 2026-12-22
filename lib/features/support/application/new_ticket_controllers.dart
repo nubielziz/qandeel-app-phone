@@ -42,7 +42,6 @@ final class GuestTicketController extends AccountActionNotifier<SentTicket> {
         if (signedOut && !isOver(ref)) {
           try {
             await tickets.remember(token, label: created.number);
-            if (!isOver(ref)) ref.invalidate(guestTicketListProvider);
           } on Object {
             // The ticket is open already: a device that cannot store its token must not hide it.
           }

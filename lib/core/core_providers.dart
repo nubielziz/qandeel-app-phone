@@ -25,14 +25,16 @@ final humanCheckProvider = Provider<HumanCheck>((ref) => _missing('humanCheckPro
 final secureStoreProvider = Provider<SecureStore>((ref) => const DeviceSecureStore());
 
 /// The orders a guest placed on this device.
-final guestOrdersProvider = Provider<AccessTokens>(
-  (ref) => AccessTokens(ref.watch(secureStoreProvider), 'guest.orders', ref.watch(clockProvider)),
-);
+final guestOrdersProvider = Provider<AccessTokens>((ref) => _accessTokens(ref, 'guest.orders'));
 
 /// The tickets a guest opened on this device.
-final guestTicketsProvider = Provider<AccessTokens>(
-  (ref) => AccessTokens(ref.watch(secureStoreProvider), 'guest.tickets', ref.watch(clockProvider)),
-);
+final guestTicketsProvider = Provider<AccessTokens>((ref) => _accessTokens(ref, 'guest.tickets'));
+
+AccessTokens _accessTokens(Ref ref, String key) {
+  final tokens = AccessTokens(ref.watch(secureStoreProvider), key, ref.watch(clockProvider));
+  ref.onDispose(tokens.dispose);
+  return tokens;
+}
 
 final externalLauncherProvider = Provider<ExternalLauncher>((ref) => const UrlExternalLauncher());
 

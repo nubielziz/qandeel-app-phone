@@ -19,7 +19,6 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/support/application/attachment_uploads.dart';
 import 'package:imei_hub/features/support/application/support_providers.dart';
-import 'package:imei_hub/features/support/application/ticket_list_controllers.dart';
 import 'package:imei_hub/features/support/domain/conversation.dart';
 import 'package:imei_hub/features/support/domain/reply_box.dart';
 import 'package:imei_hub/features/support/domain/support_repository.dart';
@@ -429,20 +428,10 @@ final class ConversationController extends Notifier<ConversationState> {
     _uploads.clear();
     if (access case TicketByToken(:final token)) {
       _connection?.stop();
-      unawaited(_forget(token));
+      // The link has ended either way: a token that stayed on the device finds that out again when it is opened.
+      ref.read(guestTicketsProvider).forget(token).ignore();
     }
     state = const ConversationEnded();
-  }
-
-  Future<void> _forget(String token) async {
-    final ref = this.ref;
-    try {
-      await ref.read(guestTicketsProvider).forget(token);
-    } on Object {
-      // The link has ended either way: a token that stayed on the device finds that out again when it is opened.
-      return;
-    }
-    if (ref.mounted) ref.invalidate(guestTicketListProvider);
   }
 }
 
