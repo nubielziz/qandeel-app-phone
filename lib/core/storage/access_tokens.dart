@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:imei_hub/core/storage/secure_store.dart';
@@ -26,9 +27,13 @@ final class AccessTokens {
   final SecureStore _store;
   final String _key;
   final DateTime Function() _now;
+  final StreamController<void> _changed = StreamController.broadcast();
 
   /// The last change: each one reads the list, so two at a time would lose one.
   Future<void> _changes = Future.value();
+
+  /// Speaks after every change, whoever made it, so that a list on screen is read again.
+  Stream<void> get changed => _changed.stream;
 
   /// Newest first.
   Future<List<AccessToken>> all() async {
@@ -47,6 +52,8 @@ final class AccessTokens {
   /// Drops a token that opens nothing any more, or that the person removed.
   Future<void> forget(String token) => _change((kept) => [...kept.where((other) => other.token != token)]);
 
+  void dispose() => unawaited(_changed.close());
+
   Future<void> _change(List<AccessToken> Function(List<AccessToken> kept) edit) {
     final change = _changes.then((_) async {
       final next = [
@@ -54,6 +61,7 @@ final class AccessTokens {
           {'token': token, 'label': label, 'savedAt': savedAt.toUtc().toIso8601String()},
       ];
       await _store.write(_key, jsonEncode(next));
+      if (!_changed.isClosed) _changed.add(null);
     });
     _changes = change.then((_) {}, onError: (_) {});
     return change;

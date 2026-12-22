@@ -28,6 +28,27 @@ void main() {
     expect(await kept(), ['SF-2']);
   });
 
+  test('speaks after a change is stored, whoever made it', () async {
+    final heard = <List<String>>[];
+    final listening = tokens.changed.listen((_) async => heard.add(await kept()));
+    addTearDown(listening.cancel);
+    await tokens.remember('a', label: 'SF-1');
+    await pumpEventQueue();
+    expect(heard, [
+      ['SF-1'],
+    ]);
+    await tokens.forget('a');
+    await pumpEventQueue();
+    expect(heard.last, isEmpty);
+  });
+
+  test('a change that ends after the app let go of them is still stored', () async {
+    final change = tokens.remember('a', label: 'SF-1');
+    tokens.dispose();
+    await change;
+    expect(await kept(), ['SF-1']);
+  });
+
   test('the oldest ones make room', () async {
     for (var order = 1; order <= 25; order++) {
       await tokens.remember('token-$order', label: 'SF-$order');

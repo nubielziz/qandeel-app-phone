@@ -51,6 +51,25 @@ A failed refresh keeps what is on screen and returns the `Failure`.
 `accountStreamProvider` holds the one stream of the signed-in account. The notifications feature reads its own events from it and feeds `LiveBus`; support reads the ticket events. Every
 other feature listens to the bus with `refreshOnLive`. `LiveResync` means that events may have been missed: read again.
 
+## Integration tests
+`test/integration` runs the app without its screens against the real backend, started on the same machine with its demo data. `flutter test` skips these files as long as `SHOP_E2E` is not set,
+and they refuse to run against any other machine: they make accounts, orders and tickets, so use a database you can throw away.
+
+What they expect:
+- The backend at commit `e966578a`, started from its own repository: the API on port 3100 and the worker, with PostgreSQL, two Redis servers, MinIO, Mailpit (ports 1025 and 8025) and its demo seed.
+- Its settings for development, and besides: the shop's address and the allowed origins are the `SHOP_ORIGIN` of `config/development.json`; `TRUST_PROXY=loopback`, because the limits count per
+  network address and every test phone brings its own; `SEARCH_ENABLED=false` when Typesense is not there; any name in `TELEGRAM_USER_BOT_USERNAME`.
+- `SHOP_E2E`: a folder with an unchanged copy of the shop's `e2e/admin.ts`. It does what only the team can do, like a credit or a review, so this public repository says nothing about how. It needs
+  `bun`, and writes its sign-in beside itself.
+- For `catalog_test`: ImageMagick's `convert`. The test draws a picture into `$SHOP_E2E/../public/images`.
+- For `demo_accounts_test`: `DEMO_ACCOUNTS="email:password,…"` with accounts of the demo data. It reads everything they have.
+
+```bash
+SHOP_E2E=/path/to/e2e flutter test --concurrency 1 test/integration/checkout_test.dart
+```
+
+Three or four files can run at the same time; the longest takes a little over a minute. `docs/API-COVERAGE.md` says which file covers a route.
+
 ## What the UI phase adds
 `lib/ui` (theme, shared widgets), a folder `presentation/` per feature, the app widget and a router in `lib/app`, and the view of the anti-bot check on the six protected forms. Nothing below
 changes. `docs/UI-HANDOFF.md` says what each screen takes.

@@ -10,9 +10,10 @@ The IMEI-HUB phone app (Flutter, Android and iOS) for customers and merchants.
 | `CLAUDE.md` | the rules of the code |
 | `docs/ARCHITECTURE.md` | how the app is built |
 | `docs/UI-HANDOFF.md` | what each screen takes from the code |
-| `docs/TASKS.md` | the remaining work, split into parallel tasks |
+| `docs/API-COVERAGE.md` | every route: who calls it and what tests it |
+| `docs/LIMITATIONS.md` | what the app cannot do, what differs from the website, what nobody has tried yet |
 | `docs/CONTRACT-NOTES.md` | what the API does that its schemas do not say |
-| `docs/PLAN.md` | the plan the owner approved |
+| `docs/PLAN.md`, `docs/TASKS.md` | the plan the owner approved, and how the work was split |
 
 ## Work on it
 

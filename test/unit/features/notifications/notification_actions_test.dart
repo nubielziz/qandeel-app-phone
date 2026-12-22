@@ -171,6 +171,26 @@ void main() {
     });
   });
 
+  test('a merchant marks one and then all in the inbox of merchants', () async {
+    answerItems(app, clientInbox, [itemJson(2), itemJson(1)]);
+    app.api
+      ..reply('GET', '$clientInbox/unread-count', {'unread': 2})
+      ..on('POST', '$clientInbox/{id}/read', (_) => FakeReply(204, null))
+      ..reply('POST', '$clientInbox/read-all', {'updated': 1});
+    await app.signIn(AccountFamily.client);
+    app
+      ..watch(notificationListProvider(NotificationView.all))
+      ..watch(markAllReadProvider);
+    await pumpEventQueue();
+
+    expect(await reader().markRead(item(1)), isNull);
+    expect(app.api.sent('POST', '$clientInbox/{id}/read').single.path, '$clientInbox/1/read');
+    expect(unreadIds(), [2]);
+    await app.container.read(markAllReadProvider.notifier).markAll(items(NotificationView.all));
+    expect(app.api.sent('POST', '$clientInbox/read-all').single.body, {'upToId': 2});
+    expect(unreadIds(), isEmpty);
+  });
+
   test('the feed may be closed from inside one of its events', () async {
     final feed = NotificationFeed(null);
     var heard = 0;
