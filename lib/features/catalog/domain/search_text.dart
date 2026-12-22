@@ -5,7 +5,9 @@ import 'package:imei_hub/core/validation/imei.dart';
 final _controls = RegExp(r'[\x00-\x1f\x7f]');
 final _spaces = RegExp(r'\s+');
 final _entity = RegExp(r'&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);', caseSensitive: false);
-final _pictograph = RegExp(r'\p{Extended_Pictographic}|\u200D|\uFE0E|\uFE0F', unicode: true);
+// A constant of its own: the analyzer of some machines does not know this property and calls the literal invalid.
+const _pictographs = r'\p{Extended_Pictographic}|\u200D|\uFE0E|\uFE0F';
+final _pictograph = RegExp(_pictographs, unicode: true);
 final _separators = RegExp(r'[()\[\]{}<>|,;:]');
 final _fullWidth = RegExp(r'[\uFF01-\uFF5E]');
 
