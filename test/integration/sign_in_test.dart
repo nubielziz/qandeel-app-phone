@@ -110,32 +110,35 @@ void main() {
       expect(accountOf(app).mustChangePassword, isFalse);
     });
 
-    test('turns the two-step sign-in on, signs in with a code and turns it off', () async {
-      final account = await backend.newAccount(isMerchant: true);
-      final app = RealApp();
-      await app.signIn(account);
-      app.watch(twoFactorProvider);
-      final twoFactor = app.container.read(twoFactorProvider.notifier);
-      await twoFactor.setUp();
-      final secret = app.container.read(twoFactorProvider).setup!.secret;
-      // A code works once: the three steps take the code before this one, this one and the next.
-      Future<String> code(int step) async =>
-          (await backend.staff('totp', [secret, DateTime.now().millisecondsSinceEpoch, step]))! as String;
-      await twoFactor.enable('000000');
-      final refused = app.container.read(twoFactorProvider).action.failure! as ApiFailure;
-      expect(refused.field('code')?.code, 'wrong_code');
-      await twoFactor.enable(await code(-1));
-      expect(accountOf(app).twoFactorEnabled, isTrue);
+    for (final isMerchant in [false, true]) {
+      final who = isMerchant ? 'a merchant' : 'a customer';
+      test('$who turns the two-step sign-in on, signs in with a code and turns it off', () async {
+        final account = await backend.newAccount(isMerchant: isMerchant);
+        final app = RealApp();
+        await app.signIn(account);
+        app.watch(twoFactorProvider);
+        final twoFactor = app.container.read(twoFactorProvider.notifier);
+        await twoFactor.setUp();
+        final secret = app.container.read(twoFactorProvider).setup!.secret;
+        // A code works once: the three steps take the code before this one, this one and the next.
+        Future<String> code(int step) async =>
+            (await backend.staff('totp', [secret, DateTime.now().millisecondsSinceEpoch, step]))! as String;
+        await twoFactor.enable('000000');
+        final refused = app.container.read(twoFactorProvider).action.failure! as ApiFailure;
+        expect(refused.field('code')?.code, 'wrong_code');
+        await twoFactor.enable(await code(-1));
+        expect(accountOf(app).twoFactorEnabled, isTrue);
 
-      await app.container.read(sessionControllerProvider.notifier).signOut();
-      await app.submitPassword(account.email, account.password);
-      expect((app.session as SignInPending).step, SignInStep.code);
-      app.watch(signInCodeProvider);
-      await app.container.read(signInCodeProvider.notifier).submit(await code(0));
-      expect(accountOf(app).twoFactorEnabled, isTrue);
-      await app.container.read(twoFactorProvider.notifier).disable(await code(1));
-      expect(accountOf(app).twoFactorEnabled, isFalse);
-    });
+        await app.container.read(sessionControllerProvider.notifier).signOut();
+        await app.submitPassword(account.email, account.password);
+        expect((app.session as SignInPending).step, SignInStep.code);
+        app.watch(signInCodeProvider);
+        await app.container.read(signInCodeProvider.notifier).submit(await code(0));
+        expect(accountOf(app).twoFactorEnabled, isTrue);
+        await app.container.read(twoFactorProvider.notifier).disable(await code(1));
+        expect(accountOf(app).twoFactorEnabled, isFalse);
+      });
+    }
 
     test('verifies the new address of a merchant', () async {
       final account = await backend.newAccount(isMerchant: true);

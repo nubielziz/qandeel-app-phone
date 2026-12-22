@@ -10,6 +10,7 @@ import 'package:imei_hub/features/account/application/telegram_controllers.dart'
 import 'package:imei_hub/features/account/domain/api_key.dart';
 import 'package:imei_hub/features/account/domain/data_request.dart';
 import 'package:imei_hub/features/account/domain/profile_form.dart';
+import 'package:imei_hub/features/account/domain/telegram.dart';
 import 'package:imei_hub/features/notifications/application/account_stream.dart';
 import 'package:imei_hub/features/notifications/application/notification_controllers.dart';
 import 'package:imei_hub/features/notifications/application/notification_feed.dart';
@@ -63,13 +64,32 @@ void main() {
       expect((await app.loaded(currencyProvider)).code, currency);
 
       app.watch(dataRequestProvider);
-      await app.container.read(dataRequestProvider.notifier).requestExport();
-      final request = (app.container.read(dataRequestProvider) as ActionDone<DataRequest>).value;
-      expect((request.kind, request.status), (DataRequestKind.export, DataRequestStatus.open));
-
-      app.watch(telegramProvider);
-      expect(await app.loaded(telegramProvider), isNotNull);
+      final requests = app.container.read(dataRequestProvider.notifier);
+      DataRequest sent() => (app.container.read(dataRequestProvider) as ActionDone<DataRequest>).value;
+      await requests.requestExport();
+      expect((sent().kind, sent().status), (DataRequestKind.export, DataRequestStatus.open));
+      await requests.requestErasure();
+      expect((sent().kind, sent().status), (DataRequestKind.erasure, DataRequestStatus.open));
+      expect(app.session, isA<SignedIn>());
     });
+
+    for (final isMerchant in [false, true]) {
+      test('${isMerchant ? 'a merchant' : 'a customer'} gets a link to the Telegram bot and takes it back', () async {
+        final app = RealApp();
+        await app.signIn(await backend.newAccount(isMerchant: isMerchant));
+        expect(await app.loaded(telegramProvider), const TelegramState.start());
+        final action = app.hold(telegramActionProvider, telegramActionProvider.notifier);
+        await action.connect();
+        expect(app.container.read(telegramActionProvider).failure, isNull);
+        final waiting = app.container.read(telegramProvider).requireValue as TelegramWaiting;
+        expect(waiting.link.url.host, 't.me');
+        await app.container.read(telegramProvider.notifier).refresh();
+        expect(app.container.read(telegramProvider).requireValue, waiting);
+        await action.disconnect();
+        expect(app.container.read(telegramActionProvider).failure, isNull);
+        expect(app.container.read(telegramProvider).requireValue, const TelegramState.start());
+      });
+    }
 
     test('a merchant changes the password and sees the API keys', () async {
       final account = await backend.newAccount(isMerchant: true);

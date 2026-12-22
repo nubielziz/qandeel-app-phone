@@ -87,8 +87,8 @@ void main() {
   }
 
   /// A screen that has drawn the conversation to its last message.
-  void seeEnd(FakeAsync time, {bool onScreen = true}) {
-    controllerOf().seeEnd(onScreen: onScreen, lastMessageId: messagesOf().last);
+  void seeEnd(FakeAsync time, {bool onScreen = true, TicketAccess access = _link}) {
+    controllerOf(access).seeEnd(onScreen: onScreen, lastMessageId: messagesOf(access).last);
     settle(time);
   }
 
@@ -712,6 +712,18 @@ void main() {
         sendOnStream(time, messageFrame(messageJson(4)));
         seeEnd(time);
         expect(marks().last, {'upToMessageId': 4});
+      });
+    });
+
+    test('of a merchant goes to the ticket of the account', () {
+      fakeAsync((time) {
+        app.api.on('POST', '/client/tickets/{id}/read', (_) => FakeReply(204, null));
+        signIn(time, AccountFamily.client);
+        open(time, _portal);
+        seeEnd(time, access: _portal);
+        final sent = app.api.sent('POST', '/client/tickets/{id}/read').single;
+        expect(sent.path, '/client/tickets/7/read');
+        expect(sent.body, {'upToMessageId': 2});
       });
     });
 
