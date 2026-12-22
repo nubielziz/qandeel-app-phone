@@ -10,6 +10,7 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/invoices/presentation/invoice_page.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
@@ -48,6 +49,11 @@ AppButton _button(WidgetTester tester, String label) => tester.widget(find.widge
 Future<void> _wait(LiveScreen screen, Duration time) async {
   await screen.tester.binding.delayed(time);
   await screen.pass();
+}
+
+Future<void> _pull(LiveScreen screen) async {
+  await screen.tester.fling(find.byType(SingleChildScrollView).first, const Offset(0, 400), 1000);
+  await screen.settle();
 }
 
 void main() {
@@ -180,6 +186,23 @@ void main() {
     expect(find.text('Add your receipt to continue'), findsOneWidget);
   });
 
+  testScreen('an upload on its way can be stopped, and its late answer changes nothing', (screen) async {
+    await _open(screen, invoiceDetail());
+    final answer = Completer<FakeReply>();
+    screen.files.files = [receiptFile];
+    screen.api.on('POST', '/client/files', (_) => answer.future);
+    await screen.tap(find.text('Choose file'));
+    expect(find.text('receipt.pdf'), findsOneWidget);
+    expect(find.textContaining('Uploading, '), findsOneWidget);
+    expect(_button(screen.tester, 'Uploading your receipt').onTap, isNull);
+    await screen.tap(find.bySemanticsLabel('Remove file'));
+    expect(find.text('Choose file'), findsOneWidget);
+    answer.complete(FakeReply(201, storedReceipt));
+    await screen.settle();
+    expect(find.text('Choose file'), findsOneWidget);
+    expect(find.text('Add your receipt to continue'), findsOneWidget);
+  });
+
   testScreen('a camera that is refused leads to the settings', (screen) async {
     await _open(screen, invoiceDetail());
     screen.files.failure = const ChoiceFailure(ChoiceProblem.cameraRefused);
@@ -195,6 +218,7 @@ void main() {
     await screen.tap(find.text('Choose file'));
     await screen.settle();
     expect(screen.api.sent('POST', '/client/files'), isEmpty);
+    expect(find.text('Upload a PDF, JPEG or PNG file.'), findsOneWidget);
     expect(find.text('Take a photo'), findsOneWidget);
 
     screen.files.files = [receiptFile];
@@ -213,11 +237,16 @@ void main() {
   testScreen('a refused reference gets the focus, and its sentence goes with the next letter', (screen) async {
     await _open(screen, invoiceDetail());
     await _addReceipt(screen);
-    screen.api.problem('POST', _receiptPath, 422, 'VALIDATION_FAILED', errors: [(field: 'reference', code: 'taken')]);
+    final answer = Completer<FakeReply>();
+    screen.api.on('POST', _receiptPath, (_) => answer.future);
     await screen.type(find.byType(EditableText), 'IPN77120');
     await screen.tap(find.text('Send receipt'));
-    final field = screen.tester.widget<EditableText>(find.byType(EditableText));
-    expect(field.focusNode.hasFocus, isTrue);
+    EditableText field() => screen.tester.widget(find.byType(EditableText));
+    // The answer takes its time: the field is locked by then.
+    expect(field().focusNode.canRequestFocus, isFalse);
+    answer.complete(problemReply(422, 'VALIDATION_FAILED', errors: [(field: 'reference', code: 'taken')]));
+    await screen.settle();
+    expect(field().focusNode.hasFocus, isTrue);
     expect(find.textContaining('already'), findsOneWidget);
     await screen.type(find.byType(EditableText), 'IPN77121');
     await screen.settle();
@@ -248,9 +277,28 @@ void main() {
     await screen.tap(find.text('Send receipt'));
     await screen.settle();
     expect(find.text('Ready to send'), findsOneWidget);
+    expect(find.textContaining('Could not reach the server.'), findsOneWidget);
     await screen.tap(find.text('Send receipt'));
     await screen.settle();
     expect(find.text('We are checking your receipt'), findsOneWidget);
+  });
+
+  testScreen('a receipt that staff reject later leaves an empty form for another one', (screen) async {
+    await _open(screen, invoiceDetail());
+    await _addReceipt(screen);
+    await screen.type(find.byType(EditableText), 'IPN77120');
+    screen.api
+      ..reply('POST', _receiptPath, payment(status: 'pending', receipt: 9001))
+      ..reply('GET', _path, invoiceDetail(payments: [payment(status: 'pending', receipt: 9001)], instructions: null))
+      ..reply('GET', _path, invoiceDetail(payments: [payment(status: 'rejected', receipt: 9001)]));
+    await screen.tap(find.text('Send receipt'));
+    await screen.settle();
+    expect(find.text('We are checking your receipt'), findsOneWidget);
+    await _pull(screen);
+    expect(find.text('Your receipt was rejected'), findsOneWidget);
+    expect(find.text('Choose file'), findsOneWidget);
+    expect(find.text('IPN77120'), findsNothing);
+    expect(find.text('Add your receipt to continue'), findsOneWidget);
   });
 
   testScreen('an invoice without a method asks for it, shows its details and sends it', (screen) async {
@@ -266,6 +314,13 @@ void main() {
     await screen.settle();
     expect(find.text('Choose the payment method you used.'), findsNothing);
     expect(find.text('IBAN JO94 CBJO 0010 0000 0000 0131 000302'), findsOneWidget);
+    // The shop changes the details while the page is open.
+    screen.api.reply('GET', '/client/payment-methods', [
+      {...bankTransfer, 'instructions': 'IBAN of another bank'},
+    ]);
+    await screen.tester.runAsync(screen.container.read(paymentMethodsProvider.notifier).refresh);
+    await screen.settle();
+    expect(find.text('IBAN of another bank'), findsOneWidget);
     screen.api.reply('POST', _receiptPath, payment(status: 'pending', receipt: 9001));
     await screen.tap(find.text('Send receipt'));
     await screen.settle();
@@ -319,6 +374,18 @@ void main() {
     expect(find.text('Confirming your payment'), findsOneWidget);
   });
 
+  testScreen('asks no sooner than the shop allows', (screen) async {
+    await _open(screen, onlineInvoice());
+    await screen.tap(find.text('Check again'));
+    screen.api.problem('GET', _path, 429, 'RATE_LIMITED', headers: {'retry-after': '30'});
+    await _wait(screen, const Duration(seconds: 5));
+    final reads = screen.api.sent('GET', _path).length;
+    await _wait(screen, const Duration(seconds: 20));
+    expect(screen.api.sent('GET', _path), hasLength(reads));
+    await _wait(screen, const Duration(seconds: 10));
+    expect(screen.api.sent('GET', _path), hasLength(reads + 1));
+  });
+
   testScreen('a payment page that does not open is told', (screen) async {
     await _open(screen, onlineInvoice());
     screen.app.launcher.succeeds = false;
@@ -359,6 +426,7 @@ void main() {
   testScreen('a status of a later version is told as it is', (screen) async {
     await _open(screen, invoiceDetail(invoice: {'status': 'refunded'}, instructions: null));
     expect(find.text('Unknown'), findsOneWidget);
+    expect(find.textContaining('Added to your wallet'), findsNothing);
     expect(find.text('Send receipt'), findsNothing);
     expect(find.text('Continue to payment'), findsNothing);
   });
@@ -378,8 +446,7 @@ void main() {
 
     // Offline later on: the invoice stays, and a notice tells.
     screen.api.on('GET', _path, (_) => FakeReply.unreachable());
-    await screen.tester.fling(find.byType(SingleChildScrollView).first, const Offset(0, 400), 1000);
-    await screen.settle();
+    await _pull(screen);
     expect(find.text('Send the amount'), findsOneWidget);
     expect(find.textContaining('connection'), findsOneWidget);
   });

@@ -113,6 +113,9 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
       return;
     }
     setState(() => _attempt++);
+    // The field was locked while the receipt was on its way: it takes the focus once it is open again.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
     final refused = _refusalsOf(ref.read(topUpReceiptProvider(widget.id)).failure);
     if (refused.containsKey('fileId')) {
       bringIntoView(_fileBox);
@@ -157,9 +160,10 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
       });
     }
     final watch = switch (_follows ? ref.watch(returnCheckProvider(widget.id)) : null) {
-      AwaitingPayment() => PaymentWatch.on,
+      null || TopUpNotAvailable() => PaymentWatch.off,
       CheckTimedOut() => PaymentWatch.over,
-      _ => PaymentWatch.off,
+      // What came of the payment shows as soon as the top-up itself is read again.
+      _ => PaymentWatch.on,
     };
     final value = ref.watch(provider);
     final receipt = ref.watch(topUpReceiptProvider(widget.id));
@@ -345,22 +349,21 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
     };
   }
 
-  /// What the head does not say. An open top-up without a fee has nothing to add.
+  /// What the head does not say: without a fee the whole amount arrives.
   List<PaymentFact> _factsOf(TopUp topUp) {
     final open = topUp.status == TopUpStatus.awaitingPayment && !topUp.hasReceipt;
-    final fee = !topUp.fee.isZero;
-    final comes = topUp.status != TopUpStatus.rejected && topUp.status != TopUpStatus.cancelled;
     return [
       // The title cuts a long number in a large text.
       if (context.largeText) (name: 'Number', value: topUp.number),
       if (!open) (name: 'Created', value: formatDate(topUp.createdAt)),
       if (topUp.reference case final reference? when reference.isNotEmpty) (name: 'Reference', value: reference),
-      if (fee) (name: 'Fee', value: moneyText(ref, topUp.fee)),
-      if (comes && (fee || !open))
-        (
-          name: topUp.status == TopUpStatus.credited ? 'Added to your balance' : 'Will be added to your balance',
-          value: moneyText(ref, topUp.netAmount),
-        ),
+      if (!topUp.fee.isZero) ...[
+        (name: 'Fee', value: moneyText(ref, topUp.fee)),
+        if (topUp.status case TopUpStatus.awaitingPayment || TopUpStatus.inReview)
+          (name: 'Will be added to your balance', value: moneyText(ref, topUp.netAmount))
+        else if (topUp.status == TopUpStatus.credited)
+          (name: 'Added to your balance', value: moneyText(ref, topUp.netAmount)),
+      ],
     ];
   }
 
