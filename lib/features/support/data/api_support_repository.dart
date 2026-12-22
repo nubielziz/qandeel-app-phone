@@ -55,7 +55,7 @@ final class ApiSupportRepository implements SupportRepository {
       'subject': form.subject.trim(),
       'message': form.message.trim(),
       'category': form.category.wire,
-      'orderId': ?form.chosenOrderId,
+      'orderId': ?form.orderId,
       if (fileIds.isNotEmpty) 'fileIds': fileIds,
     },
   );

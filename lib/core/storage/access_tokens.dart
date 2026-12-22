@@ -29,6 +29,9 @@ final class AccessTokens {
   final DateTime Function() _now;
   final StreamController<void> _changed = StreamController.broadcast();
 
+  /// What an account owns, for this run of the app.
+  final Set<String> _keptOut = {};
+
   /// The last change: each one reads the list, so two at a time would lose one.
   Future<void> _changes = Future.value();
 
@@ -41,13 +44,19 @@ final class AccessTokens {
     return _read();
   }
 
-  /// Keeps a token, or renews its label. The oldest ones make room.
-  Future<void> remember(String token, {required String label}) => _change(
-    (kept) => [
-      AccessToken(token: token, label: label, savedAt: _now()),
-      ...kept.where((other) => other.token != token).take(_limit - 1),
-    ],
-  );
+  /// Keeps a token, or renews its label. The oldest ones make room. Nothing happens for a token that was kept out.
+  Future<void> remember(String token, {required String label}) => _keptOut.contains(token)
+      ? Future.value()
+      : _change(
+          (kept) => [
+            AccessToken(token: token, label: label, savedAt: _now()),
+            ...kept.where((other) => other.token != token).take(_limit - 1),
+          ],
+        );
+
+  /// Marks the token of something an account owns, so that this run of the app never keeps it: whoever uses the device after
+  /// a sign-out must not find it. What is already kept stays.
+  void keepOut(String token) => _keptOut.add(token);
 
   /// Drops a token that opens nothing any more, or that the person removed.
   Future<void> forget(String token) => _change((kept) => [...kept.where((other) => other.token != token)]);

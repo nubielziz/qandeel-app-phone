@@ -17,6 +17,7 @@ import 'package:imei_hub/features/orders/application/tracked_order_controllers.d
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/tracked_order.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
 import '../../../support/contract.dart';
@@ -148,11 +149,32 @@ void main() {
 
   run('is read again, not kept, after a sign-out', family: AccountFamily.store, () {
     open(_answer('completed'));
-    app.api.problem('GET', _route, 500, 'INTERNAL_ERROR');
     signOut();
     time.elapse(second);
     expect(reads(), 2);
-    expect(shown(), isNull);
+    expect(shown(), isNotNull);
+    expect(remembered(), isEmpty);
+  });
+
+  run('is not kept when the session ends by itself', family: AccountFamily.store, () {
+    open(_answer('completed'));
+    app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+    time.elapse(second);
+    expect(reads(), 2);
+    expect(shown(), isNotNull);
+    expect(remembered(), isEmpty);
+  });
+
+  test('a visitor whose session is still being looked for keeps the order', () {
+    fakeAsync((async) {
+      time = async;
+      app = TestApp();
+      app.api.reply('GET', _route, _answer('completed'));
+      app.watch(trackedOrderProvider(_token));
+      expect(app.container.read(sessionControllerProvider), isA<SessionRestoring>());
+      settle();
+      expect(remembered(), [_token]);
+    });
   });
 
   run(

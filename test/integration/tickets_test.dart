@@ -119,7 +119,6 @@ void main() {
           message: 'The result of this order looks wrong.',
           category: TicketCategory.failedUnlock,
           orderId: orderId,
-          orderChoices: {orderId},
         ),
       );
       final access = TicketById((page as TicketDestination).id);
@@ -185,7 +184,6 @@ void main() {
           message: 'Opened from my account.',
           category: TicketCategory.delay,
           orderId: order.id,
-          orderChoices: {order.id},
         ),
       );
       final own = TicketByToken((page as GuestTicketDestination).token);

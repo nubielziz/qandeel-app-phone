@@ -67,12 +67,13 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
   Timer? _next;
   RequestCancellation? _reading;
   bool _asking = false;
+  late Future<void> _record;
 
   @override
   PaymentWaitState build() {
     final buyer = ref.watch(checkoutBuyerProvider);
     // Read now: a later checkout may have replaced the record by the time this one is paid.
-    unawaited(ref.read(unfinishedCheckoutProvider.notifier).recordOf(token));
+    _record = ref.read(unfinishedCheckoutProvider.notifier).recordOf(token);
     // Who is buying must be known before a payment that arrives can be kept.
     final restoring = ref.watch(sessionControllerProvider.select((session) => session is SessionRestoring));
     _next = null;
@@ -134,8 +135,14 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
     try {
       final checkout = await ref.read(checkoutRepositoryProvider).read(token, cancellation: cancellation);
       if (isOver(ref)) return;
+      final done = isPaymentDone(checkout);
+      // The record says whose order this is.
+      if (done) {
+        await _record;
+        if (isOver(ref)) return;
+      }
       _asking = false;
-      if (isPaymentDone(checkout)) {
+      if (done) {
         state = PaymentReceived(checkout);
         settlePayment(ref, checkout, checkout.trackingToken!);
         ref.invalidate(openCheckoutProvider(token));

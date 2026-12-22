@@ -17,6 +17,7 @@ import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/notifications/domain/live_event.dart';
+import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
@@ -116,6 +117,26 @@ Future<TestApp> _balanceShop({Map<String, Object?>? wallet, ReplyWith? consentAn
   await app.open();
   app.accept();
   return app;
+}
+
+/// Keeps [record] and answers a read of it only after [answered].
+final class _SlowStore implements UnfinishedCheckoutStore {
+  _SlowStore(this.record, this.answered);
+
+  final UnfinishedCheckout record;
+  final Future<void> answered;
+
+  @override
+  Future<UnfinishedCheckout?> read() => answered.then((_) => record);
+
+  @override
+  Future<void> keep(UnfinishedCheckout checkout) async {}
+
+  @override
+  Future<void> markPaymentStarted(String token) async {}
+
+  @override
+  Future<UnfinishedCheckout?> forget(String token) async => null;
 }
 
 void main() {
@@ -564,6 +585,93 @@ void main() {
         expect(app.reads, hasLength(2), reason: '$watched');
         expect(await orders(app), isEmpty, reason: '$watched');
       }
+    });
+
+    test('nor when its order is then opened by the token', () async {
+      for (final watched in [openCheckoutProvider(token), paymentWaitProvider(token)]) {
+        final app = _shop();
+        await signInRetail(app);
+        final id = app.container.read(accountProvider)!.id;
+        await app.container
+            .read(unfinishedCheckoutStoreProvider)
+            .keep(UnfinishedCheckout(token: token, slug: slug, quantity: 1, ownerId: id));
+        app.watch<Object>(watched);
+        await settle();
+        app.api
+          ..reply('POST', '/client/auth/logout', null, status: 204)
+          ..reply('GET', session, checkoutJson(paid))
+          ..example('GET', '/store/v1/orders/{token}');
+        await app.container.read(sessionControllerProvider.notifier).signOut();
+        await settle();
+        app.watch(trackedOrderProvider(orderToken));
+        await settle();
+        expect(app.container.read(trackedOrderProvider(orderToken)).value, isNotNull, reason: '$watched');
+        expect(await orders(app), isEmpty, reason: '$watched');
+      }
+    });
+
+    test('nor the order an account paid for without a record of it', () async {
+      final app = _shop(checkout: paid);
+      await signInRetail(app);
+      await app.open();
+      app.api
+        ..reply('POST', '/client/auth/logout', null, status: 204)
+        ..example('GET', '/store/v1/orders/{token}');
+      await app.container.read(sessionControllerProvider.notifier).signOut();
+      app.watch(trackedOrderProvider(orderToken));
+      await settle();
+      expect(await orders(app), isEmpty);
+    });
+
+    test('nor one that was on screen without a record when the account left', () async {
+      for (final watched in [openCheckoutProvider(token), paymentWaitProvider(token)]) {
+        for (final ended in [false, true]) {
+          // The balance pays it only while the shop has the wallet on.
+          for (final balancePayable in [false, true]) {
+            final reason = '$watched, ended: $ended, balancePayable: $balancePayable';
+            final app = _shop(checkout: {'balancePayable': balancePayable});
+            await signInRetail(app);
+            app.watch<Object>(watched);
+            await settle();
+            app.api
+              ..reply('POST', '/client/auth/logout', null, status: 204)
+              ..reply('GET', session, checkoutJson({...paid, 'balancePayable': balancePayable}))
+              ..example('GET', '/store/v1/orders/{token}');
+            if (ended) {
+              app.container
+                  .read(sessionSignalsProvider)
+                  .end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+            } else {
+              await app.container.read(sessionControllerProvider.notifier).signOut();
+            }
+            await settle();
+            app.watch(trackedOrderProvider(orderToken));
+            await settle();
+            expect(app.container.read(trackedOrderProvider(orderToken)).value, isNotNull, reason: reason);
+            expect(await orders(app), isEmpty, reason: reason);
+          }
+        }
+      }
+    });
+
+    test('nor when the record is read after the payment has answered', () async {
+      final gate = Completer<void>();
+      final record = UnfinishedCheckout(token: token, slug: slug, quantity: 1, ownerId: 1);
+      final app = TestApp(
+        clock: () => beforeExpiry,
+        overrides: [unfinishedCheckoutStoreProvider.overrideWithValue(_SlowStore(record, gate.future))],
+      );
+      app.api
+        ..reply('GET', session, checkoutJson(paid))
+        ..example('GET', '/store/v1/orders/{token}');
+      app.watch(paymentWaitProvider(token));
+      await settle();
+      gate.complete();
+      await settle();
+      expect(app.container.read(paymentWaitProvider(token)), isA<PaymentReceived>());
+      app.watch(trackedOrderProvider(orderToken));
+      await settle();
+      expect(await orders(app), isEmpty);
     });
 
     test('only a checkout this device opened as a guest', () async {

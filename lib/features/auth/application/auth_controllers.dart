@@ -126,7 +126,8 @@ final signUpProvider = NotifierProvider.autoDispose<SignUpController, ActionStat
 /// The button behind an emailed sign-in link. It runs only when the person asks: a link works once.
 ///
 /// Done stays until `reset` or a sign-out, also with nobody watching and while the session changes under it: whoever has
-/// shown it, or opens another link, calls `reset`. A failure is forgotten once nobody watches. A `409` means that another
+/// shown it, or opens another link, calls `reset`. Done also when the link signed in and the account could not be read: the
+/// session is then unreachable, and `restore` reads it. A failure is forgotten once nobody watches. A `409` means that another
 /// account is signed in; the link is still good after signing out. A `410` means that the link is used up or too old.
 final class LinkSignInController extends ActionNotifier<LinkExchange> {
   /// Holds the provider while a link is exchanged and while its result waits to be read.
@@ -155,7 +156,13 @@ final class LinkSignInController extends ActionNotifier<LinkExchange> {
           claimGuestOrders: claimGuestOrders,
           cancellation: cancellation,
         );
-        await _follow(session, exchange.next);
+        try {
+          await _follow(session, exchange.next);
+        } on Failure {
+          // The link is spent and tells this only once: an account that cannot be read now is read by `restore`.
+          final unread = container.read(sessionControllerProvider) is SessionUnreachable;
+          if (exchange.next != SignInNext.done || !unread) rethrow;
+        }
         final unfinished = exchange.unfinished;
         if (unfinished == null) return exchange;
         final offered = await container.read(offeredCountriesProvider.future);

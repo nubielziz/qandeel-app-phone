@@ -23,7 +23,8 @@ enum SignInNext implements WireEnum {
 /// What "send the verification email again" did.
 enum VerificationMail { sent, alreadyVerified }
 
-/// What finishing a sign-up did. `alreadyFinished`: the account had a password already, so what was typed is not saved.
+/// What finishing a sign-up did. `alreadyFinished`: the account has a password already, so nothing is left to finish. After a
+/// lost answer it can be the one just typed.
 enum SignUpFinish { finished, alreadyFinished }
 
 /// The code of a finish that came too late after its sign-in link was opened; only a new link helps.

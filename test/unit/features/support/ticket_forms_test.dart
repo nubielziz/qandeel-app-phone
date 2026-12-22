@@ -96,13 +96,6 @@ void main() {
         ('message', 'too_long'),
       ]);
     });
-
-    test('counts an order chosen in advance only when it can be chosen', () {
-      const form = AccountTicketForm(orderId: 7);
-      expect(form.chosenOrderId, isNull);
-      expect(form.copyWith(orderChoices: {3, 7}).chosenOrderId, 7);
-      expect(form.copyWith(orderChoices: {3}).chosenOrderId, isNull);
-    });
   });
 
   test('the refusals of a new ticket speak of the form', () {
