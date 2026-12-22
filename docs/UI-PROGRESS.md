@@ -21,6 +21,9 @@ Branch `feat/ui`. The logic has its own file, `PROGRESS.md`. The design is the s
 | `lib/app/ui/orbit` | the ring of the logo: shape, spinner, the ring of an order, the hand-over of the Pay button |
 | `lib/app/ui/parts` | buttons, fields, cards, rows, bars, sheets, messages: they know no feature |
 | `lib/app/ui/common` | parts that show something of a feature: amounts, logos, a service, order fields, files, the anti-bot card |
+| `lib/app/ui/common/form_*.dart` | the one way of every form: `FormFrame` (head, boxes, refusal and button, also over the keyboard and on a low screen) and `FormBoxes` (which box is wrong, its sentence, its focus) |
+| `lib/app/ui/parts/pay_guard.dart` | `PayGuard`: a Pay button takes a tap only after it stood still with its amount for half a second |
+| `lib/app/ui/navigation/leaving.dart` | how a page closes once and only while it is the open one |
 | `lib/app/ui/device` | what the phone does: fingerprint, lock, files, share, mail app |
 | `lib/app/ui/icons` | Lucide, written by `tool/lucide_icons.dart`: add a name there and run it again |
 | `lib/features/*/presentation` | the pages. One feature never uses the pages of another: it asks `Go` (`navigation/go.dart`) |
@@ -67,5 +70,4 @@ sign-in, price list, top-ups, a tracked order, the sheet of a chosen range of da
 
 - `[YOUR API ADDRESS]` on API keys. (`[ACCOUNT NAME]` and `[YOUR INSTAPAY ADDRESS]` of the invoice come from the server, in the instructions of the payment
   method.)
-- `MERCHANT_WHATSAPP` for the build; without it "Become a merchant" leads to support.
 - "Confirm every payment" is offered to merchants only, as in the design, although a customer can pay from a balance too.
