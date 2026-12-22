@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -19,8 +20,9 @@ import 'add_funds_samples.dart';
 void main() {
   setUpAll(loadAppFont);
 
-  Future<void> choose(LiveScreen screen, String method) async {
-    await screen.tap(find.text('Payment method'));
+  /// [instead] is the method on the card, once there is one.
+  Future<void> choose(LiveScreen screen, String method, {String instead = 'Payment method'}) async {
+    await screen.tap(find.text(instead));
     await screen.tap(find.text(method).last);
   }
 
@@ -303,8 +305,77 @@ void main() {
     expect(amount(r'$10'), findsOneWidget);
   });
 
+  testScreen('what was refused stays marked until that part is changed', (screen) async {
+    await customerWith(screen, designMethods);
+    screen.api.problem(
+      'POST',
+      wallet.topUpsRoute,
+      422,
+      'VALIDATION_FAILED',
+      errors: [(field: 'amount', code: 'daily_amount'), (field: 'gatewayId', code: 'unavailable')],
+    );
+    await screen.show(const AddFundsPage());
+    final (amountRefused, methodRefused) = (
+      find.textContaining('24 hours'),
+      find.textContaining('This payment method is not available'),
+    );
+
+    await choose(screen, 'InstaPay');
+    await quick(screen, r'$100');
+    await screen.tap(find.text('Continue'));
+    expect(amountRefused, findsOneWidget);
+    expect(methodRefused, findsOneWidget);
+
+    await press(screen, '<');
+    expect(amountRefused, findsNothing);
+    expect(methodRefused, findsOneWidget);
+
+    await choose(screen, 'Vodafone Cash', instead: 'InstaPay');
+    expect(methodRefused, findsNothing);
+
+    await screen.tap(find.text('Continue'));
+    expect(amountRefused, findsOneWidget);
+    // The limits of the amount follow the method.
+    await choose(screen, 'InstaPay', instead: 'Vodafone Cash');
+    expect(amountRefused, findsNothing);
+    expect(methodRefused, findsNothing);
+  });
+
+  testScreen('a refusal is felt once, and its number follows the wallet', (screen) async {
+    final felt = <Object?>[];
+    final channel = screen.tester.binding.defaultBinaryMessenger;
+    channel.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => channel.setMockMethodCallHandler(SystemChannels.platform, null));
+    await customerWith(screen, [designMethods.first]);
+    screen.api.problem(
+      'POST',
+      wallet.topUpsRoute,
+      422,
+      'VALIDATION_FAILED',
+      errors: [(field: 'amount', code: 'max_balance')],
+    );
+    await screen.show(const AddFundsPage());
+    await quick(screen, r'$100');
+    final read = Completer<void>();
+    screen.api.on('GET', wallet.walletRoute, (_) async {
+      await read.future;
+      return FakeReply(200, wallet.walletJson(limits: {'room': '60.0000'}));
+    });
+    await screen.tap(find.text('Continue'));
+    expect(find.textContaining(r'You can add up to $950.00 more'), findsOneWidget);
+
+    read.complete();
+    await screen.pass();
+
+    expect(find.textContaining(r'You can add up to $60.00 more'), findsOneWidget);
+    expect(felt, ['HapticFeedbackType.errorNotification']);
+  });
+
   testScreen(
-    'a refused amount comes back into view on a small phone',
+    'a refused amount comes back into view on a small phone, and the keys stay under the finger',
     (screen) async {
       await customerWith(screen, [designMethods.first]);
       screen.api.problem(
@@ -312,7 +383,7 @@ void main() {
         wallet.topUpsRoute,
         422,
         'VALIDATION_FAILED',
-        errors: [(field: 'amount', code: 'daily_amount')],
+        errors: [(field: 'amount', code: 'daily_amount'), (field: 'gatewayId', code: 'unavailable')],
       );
       await screen.show(const AddFundsPage());
       await screen.tap(key('5'));
@@ -324,6 +395,14 @@ void main() {
       await screen.settle();
 
       expect(find.textContaining('24 hours').hitTestable(), findsOneWidget);
+
+      await screen.tester.ensureVisible(key('0'));
+      await screen.tester.pump();
+      await screen.tester.tap(key('0'));
+      await screen.settle();
+      expect(amount(r'$500'), findsOneWidget);
+      expect(find.textContaining('This payment method is not available', skipOffstage: false), findsOneWidget);
+      expect(key('0').hitTestable(), findsOneWidget);
     },
     size: smallPhone,
     text: 2,
@@ -453,6 +532,24 @@ void main() {
 
     expect(find.byType(Keypad), findsOneWidget);
     expect(find.text('Payment method'), findsOneWidget);
+  });
+
+  testScreen('reads the wallet of a customer again after a failure', (screen) async {
+    var online = false;
+    screen.api
+      ..example('GET', '/store/v1/config')
+      ..reply('GET', wallet.methodsRoute, designMethods)
+      ..on('GET', wallet.walletRoute, (_) => online ? FakeReply(200, wallet.walletJson()) : FakeReply.unreachable());
+    await screen.signIn(AccountFamily.store);
+    await screen.show(const AddFundsPage());
+    expect(find.text('You are offline'), findsOneWidget);
+
+    online = true;
+    await screen.tap(find.text('Try again'));
+    await screen.settle();
+
+    expect(find.text(r'Min $5.00 · Max $500.00'), findsOneWidget);
+    expect(screen.api.sent('GET', wallet.methodsRoute), hasLength(1));
   });
 
   testScreen('a sign-out in the middle of a payment leads nowhere', (screen) async {

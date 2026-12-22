@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/invoices/application/invoices_controllers.dart';
 import 'package:imei_hub/features/invoices/presentation/invoices_page.dart';
 
 import '../../support/fake_api.dart';
@@ -131,6 +132,14 @@ void main() {
     await screen.tester.drag(find.byType(CustomScrollView), const Offset(0, -6000));
     await screen.settle();
     expect(find.textContaining('Could not reach the server'), findsOneWidget);
+    // Only the tap asks again, and not every move of the list.
+    final asked = lists(screen).length;
+    await screen.tester.drag(find.byType(CustomScrollView), const Offset(0, 100));
+    await screen.settle();
+    expect(lists(screen), hasLength(asked));
+    await screen.tester.drag(find.byType(CustomScrollView), const Offset(0, -6000));
+    await screen.settle();
+    expect(lists(screen), hasLength(asked));
 
     online = true;
     await screen.tester.tap(find.text('Try again'));
@@ -149,6 +158,23 @@ void main() {
     expect(find.text('Invoice 1042'), findsOneWidget);
     expect(find.text('Invoice 1037'), findsNothing);
     expect(find.text('4'), findsNothing);
+  });
+
+  testScreen('an invoice that comes while the list is open slides in above the others', (screen) async {
+    await merchantWithInvoices(screen, designInvoices.sublist(1));
+    await screen.show(const InvoicesPage());
+    double top(String invoice) => screen.tester.getTopLeft(find.text(invoice)).dy;
+    final first = top('Invoice 1041');
+    screen.api.on('GET', invoicesRoute, (request) => listReply(request, designInvoices));
+
+    await screen.tester.runAsync(() => screen.container.read(invoicesProvider.notifier).refresh());
+    await screen.tester.pump();
+    await screen.tester.pump(const Duration(milliseconds: 50));
+    expect(top('Invoice 1041') - first, inExclusiveRange(1, 74));
+
+    await screen.pass();
+    expect(top('Invoice 1042'), first);
+    expect(top('Invoice 1041') - first, 75);
   });
 
   testScreen('a pull that fails keeps the list and says so', (screen) async {
