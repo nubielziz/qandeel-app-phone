@@ -52,6 +52,20 @@ class _MerchantOrder extends ConsumerWidget {
 
   MerchantOrder get _order => detail.order;
 
+  /// The main input when it is an IMEI. The API names every main input so, also a serial number or a user name.
+  String? get _imei => switch (_order.imei) {
+    final input? when isValidImei(input) => normalizeImei(input),
+    _ => null,
+  };
+
+  String get _inputName => _imei == null ? 'Input' : 'IMEI';
+
+  /// What the team or the supplier wrote as the result.
+  List<String> get _written => [
+    for (final text in [_order.result.code, _order.result.comment])
+      if (text?.trim() case final words? when words.isNotEmpty) words,
+  ];
+
   /// When the order was over; the API names the time of a completed one only.
   DateTime? get _endedAt =>
       _order.completedAt ?? detail.events.where((event) => event.type == OrderEventType.rejected).lastOrNull?.createdAt;
@@ -97,8 +111,8 @@ class _MerchantOrder extends ConsumerWidget {
 
   /// What was ordered. [withoutImei] where the IMEI stands in boxes of its own.
   List<Widget> _inputs({bool withoutImei = false}) => [
-    if (!withoutImei && _order.imei != null && detail.answers.every((answer) => answer.value != _order.imei))
-      OrderValue('IMEI', _order.imei!),
+    if (_order.imei case final input? when !withoutImei && detail.answers.every((answer) => answer.value != input))
+      OrderValue(_inputName, input),
     for (final OrderAnswer(:label, :value) in detail.answers)
       if (!withoutImei || value != _order.imei) OrderValue(label, value),
     if (_order.quantity > 1) OrderValue('Quantity', formatNumber(_order.quantity)),
@@ -123,12 +137,10 @@ class _MerchantOrder extends ConsumerWidget {
   String _summary(String state) => [
     title,
     _order.serviceName,
-    if (_order.imei case final imei?) 'IMEI: $imei',
+    if (_order.imei case final input?) '$_inputName: $input',
     state,
-    if (_order.status == OrderStatus.completed) ...[
-      for (final text in [_order.result.code, _order.result.comment])
-        if (text != null && text.trim().isNotEmpty) '\n${text.trim()}',
-    ],
+    if (_order.status == OrderStatus.completed)
+      for (final words in _written) '\n$words',
     if (_order.status == OrderStatus.rejected) _reason,
   ].join('\n');
 
@@ -159,19 +171,18 @@ class _MerchantOrder extends ConsumerWidget {
       bottom: order.status == OrderStatus.rejected
           ? RejectedButtons(onServices: () => go.to(const AppDestination.services()), onSupport: support)
           : null,
-      content: (context, {required isOver}) => !isOver
-          ? _running(context, ref, support)
-          : order.status == OrderStatus.rejected
-          ? _rejected(ref)
-          : _completed(context, ref, support),
+      running: _running(context, ref, support),
+      over: order.status == OrderStatus.rejected ? _rejected(ref) : _completed(context, ref, support),
     );
   }
 
   List<Widget> _running(BuildContext context, WidgetRef ref, VoidCallback support) {
     final order = _order;
-    final imei = order.imei != null && isValidImei(order.imei!) ? order.imei : null;
+    final imei = _imei;
     return [
       OrderSteps(_moments(ref), status: order.status),
+      // An order can hold words of the supplier before it is over, and keeps its result when the team opens it again.
+      if (order.status.isOpen && (_written.isNotEmpty || order.result.fileId != null)) _result,
       if (imei != null)
         Surface(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
@@ -188,6 +199,7 @@ class _MerchantOrder extends ConsumerWidget {
         AppButton(
           'Cancel order',
           kind: ButtonKind.outline,
+          busy: _isActing(ref),
           onTap: () => askOrderAction(context, ref, order.id, OrderAction.cancel),
         ),
       OrderNote(orderActionNotes(order).cancel ?? 'If something is wrong, our team can help.', onSupport: support),
@@ -207,19 +219,12 @@ class _MerchantOrder extends ConsumerWidget {
     final order = _order;
     return [
       if (_isReturned) _returned(ref),
-      OrderResultCard(
-        order.result,
-        commentTitle: 'Comment',
-        file: switch (order.result.fileId) {
-          final id? => OrderFileButton(id, 'Download the result file'),
-          null => null,
-        },
-      ),
+      _result,
       OrderTiles([
         OrderTile(
           LucideIcons.refreshCw,
           'Order again',
-          onTap: () => Go.of(context).orderAgain(order.serviceId, imei: order.imei),
+          onTap: () => Go.of(context).orderAgain(order.serviceId, imei: _imei),
         ),
         ?switch (order.verificationStatus) {
           VerificationStatus.requested => const OrderTile.done(LucideIcons.badgeCheck, 'Verification requested'),
@@ -228,6 +233,7 @@ class _MerchantOrder extends ConsumerWidget {
           _ when order.canVerify => OrderTile(
             LucideIcons.badgeCheck,
             'Request verification',
+            busy: _isActing(ref),
             onTap: () => askOrderAction(context, ref, order.id, OrderAction.verify),
           ),
           _ => null,
@@ -236,16 +242,7 @@ class _MerchantOrder extends ConsumerWidget {
       OrderNote(orderActionNotes(order).verify ?? 'If something is wrong, our team can help.', onSupport: support),
       OrderCard(
         title: 'Details',
-        rows: [
-          ..._inputs(),
-          ..._price(ref),
-          ..._source,
-          ...momentRows([
-            OrderMoment(_eventNames[OrderEventType.created]!, order.createdAt),
-            if (order.completedAt case final at?) OrderMoment(_eventNames[OrderEventType.completed]!, at),
-          ]),
-          ?_inputFile,
-        ],
+        rows: [..._inputs(), ..._price(ref), ..._source, ...momentRows(_moments(ref)), ?_inputFile],
       ),
     ];
   }
@@ -258,6 +255,18 @@ class _MerchantOrder extends ConsumerWidget {
       rows: [..._inputs(), if (!_isReturned) ..._price(ref), ...momentRows(_moments(ref)), ?_inputFile],
     ),
   ];
+
+  /// Whether a request runs: its question can be closed before the answer.
+  bool _isActing(WidgetRef ref) => ref.watch(orderActionProvider(_order.id)).isRunning;
+
+  Widget get _result => OrderResultCard(
+    _order.result,
+    commentTitle: 'Comment',
+    file: switch (_order.result.fileId) {
+      final id? => OrderFileButton(id, 'Download the result file'),
+      null => null,
+    },
+  );
 
   Widget _returned(WidgetRef ref) =>
       ReturnedCard(title: '+${moneyText(ref, _order.totalPrice)}', text: 'Back in your wallet. You paid nothing.');

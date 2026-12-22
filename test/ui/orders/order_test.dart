@@ -26,6 +26,9 @@ const _verifyRoute = '$orderRoute/verify';
 /// The period of the reads that an open order does by itself.
 const _period = Duration(seconds: 31);
 
+/// How long after [testNow] it is, where a test lets time go by.
+var _later = Duration.zero;
+
 final _codes = [for (var i = 0; i < 12; i++) 'WX7Q-${1000 + i}-KD2M'];
 
 /// An order that waits and can still be cancelled.
@@ -163,6 +166,44 @@ void main() {
       expect(find.text(r'$20.55'), findsOneWidget);
     });
 
+    testScreen('shows what came back after a verification, with the result', (screen) async {
+      await open(
+        screen,
+        finishedOrder({
+          'canVerify': false,
+          'verificationStatus': 'refunded',
+          'events': [
+            ...finishedOrder()['events']! as List<Object?>,
+            {'id': 4, 'type': 'refund', 'message': '', 'createdAt': ago(2)},
+          ],
+        }),
+      );
+      expect(find.text(r'+$9.80'), findsOneWidget);
+      expect(find.text('iPhone 13 128GB'), findsOneWidget);
+      expect(find.text('Refunded after verification'), findsOneWidget);
+      expect(find.widgetWithText(OrderValue, 'Refunded'), findsOneWidget);
+    });
+
+    testScreen('shows what the supplier wrote while it still runs', (screen) async {
+      await open(
+        screen,
+        runningOrder({
+          'result': {'code': null, 'comment': 'The carrier needs two more days.', 'fileId': null},
+        }),
+      );
+      expect(find.byType(OrderSteps), findsOneWidget);
+      expect(find.text('The carrier needs two more days.'), findsOneWidget);
+    });
+
+    testScreen('calls an input an IMEI only when it is one', (screen) async {
+      await open(screen, finishedOrder({'imei': 'amir92', 'answers': <Object?>[]}));
+      expect(find.descendant(of: find.widgetWithText(OrderValue, 'Input'), matching: find.text('amir92')), findsOne);
+      await screen.tap(find.bySemanticsLabel('Share'));
+      expect(screen.phone.shared.single, contains('\nInput: amir92\n'));
+      await screen.tap(find.text('Order again'));
+      expect(screen.routes.ordersAgain.single.imei, isNull);
+    });
+
     testScreen('is cancelled after a question, once, and stands still while the question is open', (screen) async {
       await open(screen, _pendingOrder());
       final answer = Completer<FakeReply>();
@@ -215,8 +256,13 @@ void main() {
       await screen.tester.tapAt(const Offset(200, 60));
       await screen.pass(1000);
       expect(find.text('Cancel this order?'), findsNothing);
+      // The button still waits for its answer, so it asks nothing again.
+      await screen.tester.tap(find.bySemanticsLabel('Cancel order, please wait'), warnIfMissed: false);
+      await screen.pass();
+      expect(find.text('Cancel this order?'), findsNothing);
       answer.complete(problemReply(409, 'ORDER_NOT_OPEN'));
       await screen.pass();
+      expect(find.bySemanticsLabel('Cancel order, please wait'), findsNothing);
       expect(find.text('Order cancelled. The amount was returned to your wallet.'), findsNothing);
       expect(find.textContaining('no longer open'), findsOneWidget);
     });
@@ -260,6 +306,14 @@ void main() {
       await screen.tap(find.text('Show all 12 codes'));
       expect(find.text(_codes.last), findsOneWidget);
     });
+
+    testScreen('counts the minutes since its steps while it is looked at', (screen) async {
+      await open(screen, runningOrder());
+      expect(find.text('9 minutes ago'), findsOneWidget);
+      _later = const Duration(minutes: 2);
+      await screen.tester.pump(const Duration(minutes: 1));
+      expect(find.text('11 minutes ago'), findsOneWidget);
+    }, clock: () => testNow.add(_later));
 
     testScreen('is shared with what it brought', (screen) async {
       await open(screen, finishedOrder());
@@ -329,6 +383,7 @@ void main() {
       await screen.signIn(AccountFamily.client);
       await screen.show(const MerchantOrderPage(9));
       expect(find.text('We could not find this order'), findsOneWidget);
+      expect(find.textContaining('Your orders are listed in your account.'), findsOneWidget);
       await screen.tap(find.text('Back to my orders'));
       expect(screen.routes.visited, [const AppDestination.orders()]);
     });
@@ -359,15 +414,42 @@ void main() {
       expect(screen.phone.shared, isEmpty);
     });
 
-    testScreen('says the delivery time in the words of the supplier when they fit no sentence', (screen) async {
+    for (final (time, title) in [
+      ('1-3 business days', 'Delivered within 1-3 business days'),
+      ('1 hr 30 min', 'Delivered within 1 hr 30 min'),
+      ('24/7', 'The result will appear here'),
+      ('Instant, around the clock', 'The result will appear here'),
+    ]) {
+      testScreen('makes a sentence of its delivery time only where it is a span: $time', (screen) async {
+        await open(
+          screen,
+          trackedOrder({
+            'service': {'name': 'iCloud', 'type': 'imei', 'deliveryTime': time},
+          }),
+        );
+        expect(find.text(title), findsOneWidget);
+        expect(find.text(time), findsOneWidget);
+      });
+    }
+
+    testScreen('that is not there tells a visitor nothing of an account', (screen) async {
+      screen.api.problem('GET', trackedRoute, 404, 'NOT_FOUND');
+      await screen.show(const TrackedOrderPage(token));
+      expect(find.text('We could not find this order'), findsOneWidget);
+      expect(find.textContaining('account'), findsNothing);
+    });
+
+    testScreen('that was completed keeps a later refund on its page', (screen) async {
       await open(
         screen,
-        trackedOrder({
-          'service': {'name': 'iCloud', 'type': 'imei', 'deliveryTime': 'Instant, around the clock'},
+        finishedTracked({
+          'timeline': [
+            ...finishedTracked()['timeline']! as List<Object?>,
+            {'type': 'refund', 'message': 'Refunded', 'createdAt': ago(0)},
+          ],
         }),
       );
-      expect(find.text('The result will appear here'), findsOneWidget);
-      expect(find.text('Instant, around the clock'), findsOneWidget);
+      expect(find.text('Refunded'), findsOneWidget);
     });
 
     testScreen('is completed while it is looked at', (screen) async {
