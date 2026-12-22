@@ -317,6 +317,74 @@ void main() {
     expect(find.textContaining(secretToken), findsNothing);
   });
 
+  group("the order a customer's ticket is opened for", () {
+    const orders = '/store/v1/me/orders';
+
+    /// An account with 60 orders. The oldest is the one of the page.
+    void serveOrders(LiveScreen screen) => screen.api.on('GET', orders, (request) {
+      final start = int.parse(request.query['_start']!.single);
+      final end = int.parse(request.query['_end']!.single);
+      return FakeReply(
+        200,
+        [
+          for (var id = 60 - start; id > 60 - end && id > 0; id--)
+            {
+              ...exampleOf('GET', orders),
+              'id': id,
+              'service': {'id': id, 'name': 'Service $id'},
+              'trackingToken': id == 1 ? _orderToken : 'token-of-order-$id',
+            },
+        ],
+        const {'x-total-count': '60'},
+      );
+    });
+
+    Future<void> open(LiveScreen screen, {String order = _orderToken}) async {
+      screen
+        ..answerShop()
+        ..answerTickets([], family: AccountFamily.store)
+        ..api.example('POST', '/store/v1/me/tickets');
+      await screen.signIn(AccountFamily.store);
+      await screen.show(NewTicketPage(orderLink: order));
+      await screen.pass();
+    }
+
+    Object? sent(LiveScreen screen) => screen.api.sent('POST', '/store/v1/me/tickets').singleOrNull?.body;
+
+    testScreen('is found when it is older than the newest ones', (screen) async {
+      serveOrders(screen);
+      await open(screen);
+      expect(find.textContaining('SF-1 · Service 1 · '), findsOneWidget);
+      await write(screen);
+      await screen.tap(_open);
+      expect(sent(screen), containsPair('orderId', 1));
+    });
+
+    testScreen('goes with the ticket also when the orders are not there yet', (screen) async {
+      final late = Completer<FakeReply>();
+      screen.api.on('GET', orders, (_) => late.future);
+      serveOrders(screen);
+      await open(screen);
+      expect(find.text('Loading your orders'), findsOneWidget);
+      await write(screen);
+      await screen.tap(_open);
+      expect(sent(screen), containsPair('orderId', 1));
+    });
+
+    testScreen('is named in the box when it is not among the orders of the account', (screen) async {
+      screen.answerOrders();
+      await open(screen, order: 'the-token-of-another-account');
+      const reason = 'The order you came from is not among your orders.';
+      expect(find.text('No related order'), findsOneWidget);
+      expect(find.text(reason), findsOneWidget);
+      await _choose(screen, open: find.text('No related order'), choice: find.textContaining('SF-').last);
+      expect(find.text(reason), findsNothing);
+      await write(screen);
+      await screen.tap(_open);
+      expect(sent(screen), contains('orderId'));
+    });
+  });
+
   group('a visitor', () {
     testScreen('sends the order without seeing its token, and the ticket opens', (screen) async {
       await screen.visit();
@@ -377,6 +445,18 @@ void main() {
       expect(screen.tester.widget<AppField>(_message).error, 'A message can have up to 4,000 characters.');
     });
 
+    testScreen('is told how long a subject can be when its box counted fewer', (screen) async {
+      await screen.visit();
+      await screen.show(const GuestTicketFormPage());
+      await screen.type(_in(_email), 'lina@example.com');
+      await write(screen);
+      // One in the box, two for the shop.
+      await screen.type(_in(_subject), '\u{1F4F1}' * 80);
+      await screen.tap(_send);
+      expect(screen.api.sent('POST', '/store/v1/tickets'), isEmpty);
+      expect(screen.tester.widget<AppField>(_subject).error, 'A subject can have up to 150 characters.');
+    });
+
     testScreen('reads where the link went, opens the mail, and can send another ticket', (screen) async {
       await screen.visit();
       screen.api.reply('POST', '/store/v1/tickets', guestTicket(withPage: false));
@@ -416,6 +496,22 @@ void main() {
       token.complete();
       await screen.pass();
       expect(screen.routes.replaced, [const AppDestination.guestTicket(secretToken)]);
+    });
+
+    testScreen('is told how to see whether a ticket without an answer arrived', (screen) async {
+      const hint = 'If you get our email about this ticket, it arrived: there is no need to send it again.';
+      await screen.visit();
+      screen.api
+        ..on('POST', '/store/v1/tickets', (_) => FakeReply.unreachable())
+        ..problem('POST', '/store/v1/tickets', 429, 'RATE_LIMITED');
+      await screen.show(const GuestTicketFormPage());
+      await screen.type(_in(_email), 'lina@example.com');
+      await write(screen);
+      await screen.tap(_send);
+      expect(find.text(hint), findsOneWidget);
+      await screen.tap(_send);
+      expect(find.textContaining('several tickets'), findsOneWidget);
+      expect(find.text(hint), findsNothing);
     });
 
     testScreen('can try again when the security check fails', (screen) async {

@@ -144,6 +144,7 @@ class TicketFormFrame extends StatelessWidget {
     required this.children,
     super.key,
     this.check,
+    this.unsure,
   });
 
   final String intro;
@@ -158,11 +159,23 @@ class TicketFormFrame extends StatelessWidget {
   /// The anti-bot check under them. It can ask for a tap while the ticket waits for it.
   final Widget? check;
 
+  /// What the person can look at when nobody knows whether the ticket arrived.
+  final String? unsure;
+
   @override
   Widget build(BuildContext context) => AppPage(
     bar: const TopBar('New ticket'),
     child: FormFrame(
-      refusal: Refusal.of(refusal),
+      refusal: Refusal.of(
+        refusal,
+        action: switch (unsure) {
+          final unsure? when refusal?.isOutcomeUnknown ?? false => Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(unsure, style: AppType.small.copyWith(color: context.colors.inkSoft)),
+          ),
+          _ => null,
+        },
+      ),
       button: AppButton(button, onTap: onSend, busy: isSending),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

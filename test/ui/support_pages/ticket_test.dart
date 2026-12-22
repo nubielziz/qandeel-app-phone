@@ -616,7 +616,8 @@ void main() {
       await screen.show(const TicketPage.account(ticketId));
       expect(find.text('You cannot open this ticket'), findsOneWidget);
       await screen.tap(find.text('Back to support'));
-      expect(screen.routes.visited, [const AppDestination.tickets()]);
+      // Back from there does not lead to the ticket again.
+      expect(screen.routes.replaced, [const AppDestination.tickets()]);
     });
 
     testScreen('a sign-in puts the ticket away, and it opens again on request', (screen) async {

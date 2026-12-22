@@ -10,12 +10,11 @@ Most of the first list is done on `main` since `3d14a71`, and the screens use it
 | | What | Until then |
 |---|---|---|
 | | `CONFLICT` for the erasure of data reads "This changed in the meantime", but its only reason is a merchant rank | the card has its own sentence |
-| | `too_long` names no limit | the ticket forms have their own sentence |
+| | `too_long` names no limit | the ticket forms have their own sentences |
 | ★ | The token of a customer's own order by its id, or in the statement line | the statement reads the orders 200 at a time to open one |
 | | A return check for invoices like `returnCheckProvider` of the top-ups | `InvoicePage` reads again by itself |
 | | Whether what a `CachedNotifier` shows is old because its renewal failed | the page cannot say so, only that a pull failed |
 | | `PreferencesSaveController` drops a second change while the first is sent | the old value shows again |
-| | `ticketOrderChoicesProvider` knows neither the token of an order nor that the orders could not be read | the new ticket has its own `ticketOrdersProvider`, which finds the order of a link and offers to load again |
 | | The proper minus sign in `formatMoney` for negative amounts | the screens replace it |
 
 ## What the API does not say

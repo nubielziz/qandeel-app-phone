@@ -4,6 +4,10 @@ import 'dart:math' show max;
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 
+/// The pages that still leave, each once: one that went and came back within the time of a fade leaves twice, and a [Stack] takes
+/// every key only once.
+Iterable<Widget> _leaving(List<Widget> pages) => {for (final page in pages) page.key: page}.values;
+
 /// Shows [waiting] while [ready] is false, but only after 200 ms, and fades into [child] when it is ready.
 ///
 /// A fast answer shows no skeleton at all. The skeleton has the size of the content, so nothing jumps.
@@ -50,7 +54,8 @@ class _LoadingSwapState extends State<LoadingSwap> {
   Widget build(BuildContext context) => AnimatedSwitcher(
     duration: context.motion(Motion.enter),
     reverseDuration: context.motion(Motion.exit),
-    layoutBuilder: (current, previous) => Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+    layoutBuilder: (current, previous) =>
+        Stack(alignment: Alignment.topCenter, children: [..._leaving(previous), ?current]),
     child: widget.ready
         ? KeyedSubtree(key: const ValueKey('content'), child: widget.child)
         : KeyedSubtree(
@@ -85,7 +90,7 @@ class PageSwap extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         // A page that leaves is no longer read out.
-        for (final page in [...previous, ?current])
+        for (final page in [..._leaving(previous), ?current])
           ExcludeSemantics(key: page.key, excluding: page != current, child: page),
       ],
     ),

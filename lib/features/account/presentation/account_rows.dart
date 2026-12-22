@@ -259,7 +259,12 @@ class HelpRows extends ConsumerWidget {
             badge: ref.watch(unreadTicketsProvider) ? const StateBadge('New reply', tone: Tone.accent) : null,
           ),
           if (ref.watch(helpCenterOnProvider).value ?? false)
-            const _Row(LucideIcons.circleQuestionMark, 'Help center', AppDestination.helpCentre()),
+            const _Row(
+              LucideIcons.circleQuestionMark,
+              'Help center',
+              AppDestination.helpCentre(),
+              end: _LeavesTheApp(),
+            ),
           for (final type in LegalDocumentType.values)
             if (documents.contains(type))
               if (_documentNames[type] case (final icon, final title)?) _SitePageRow(icon, title, type.wire),
@@ -287,10 +292,13 @@ class _SitePageRow extends StatelessWidget {
   final String slug;
 
   @override
-  Widget build(BuildContext context) => _Row(
-    icon,
-    title,
-    AppDestination.sitePage(slug),
-    end: AppIcon(LucideIcons.externalLink, size: 17, color: context.colors.inkFaint),
-  );
+  Widget build(BuildContext context) => _Row(icon, title, AppDestination.sitePage(slug), end: const _LeavesTheApp());
+}
+
+/// The end of a row that opens the browser.
+class _LeavesTheApp extends StatelessWidget {
+  const _LeavesTheApp();
+
+  @override
+  Widget build(BuildContext context) => AppIcon(LucideIcons.externalLink, size: 17, color: context.colors.inkFaint);
 }

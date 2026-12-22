@@ -569,17 +569,23 @@ void main() {
       });
     });
 
-    test('keeps a text that was written while the answer was on its way', () {
-      fakeAsync((time) {
-        openLive(time);
-        final answer = hold();
-        send(time, 'First');
-        controllerOf().write('Second');
-        answer.complete(FakeReply(201, messageJson(3, from: 'you')));
-        settle(time);
-        expect(chatOf().reply.draft, 'Second');
+    for (final (written, kept) in [
+      ('First, and more', ', and more'),
+      ('First\n\nSecond', 'Second'),
+      ('Other', 'Other'),
+    ]) {
+      test('keeps only what was written while the answer was on its way: "$written"', () {
+        fakeAsync((time) {
+          openLive(time);
+          final answer = hold();
+          send(time, 'First');
+          controllerOf().write(written);
+          answer.complete(FakeReply(201, messageJson(3, from: 'you', body: 'First')));
+          settle(time);
+          expect(chatOf().reply.draft, kept);
+        });
       });
-    });
+    }
 
     test('asks for a text or a file, and takes at most 4000 characters', () {
       fakeAsync((time) {
@@ -593,25 +599,126 @@ void main() {
       });
     });
 
+    /// From now on the ticket has "Hi".
+    void arrive() => server.ticket = ticketJson(
+      messages: [messageJson(3, from: 'you', body: 'Hi')],
+    );
+
+    /// The next message gets no answer.
+    void lose([FakeReply? answer]) =>
+        app.api.on('POST', '/store/v1/tickets/{token}/messages', (_) => answer ?? FakeReply.unreachable());
+
     for (final (lost, answer) in [('connection', FakeReply.unreachable()), ('answer', problemReply(502, 'HTTP_502'))]) {
-      test('is not repeated after a lost $lost: the ticket is read first, so an arrived message shows', () {
+      test('has arrived when the ticket shows it after a lost $lost', () {
         fakeAsync((time) {
           openLive(time);
-          app.api.on('POST', '/store/v1/tickets/{token}/messages', (_) => answer);
-          server.ticket = ticketJson(
-            messages: [messageJson(3, from: 'you', body: 'Hi')],
-          );
+          lose(answer);
+          arrive();
           final reads = server.reads;
-          expect(send(time, 'Hi'), [false]);
+          expect(send(time, ' Hi '), [true]);
           expect(server.reads, reads + 1);
           expect(messagesOf(), [1, 2, 3]);
+          expect((chatOf().reply.draft, chatOf().sending, chatOf().sendFailure), ('', false, null));
+          time.elapse(const Duration(minutes: 1));
+          expect(bodies(), hasLength(1));
+        });
+      });
+
+      test('keeps its text after a lost $lost, and is not repeated by itself', () {
+        fakeAsync((time) {
+          openLive(time);
+          lose(answer);
+          expect(send(time, 'Hi'), [false]);
           expect(chatOf().sendFailure?.isOutcomeUnknown, isTrue);
-          expect(chatOf().reply.draft, 'Hi');
+          expect((chatOf().reply.draft, chatOf().sending), ('Hi', false));
           time.elapse(const Duration(minutes: 1));
           expect(bodies(), hasLength(1));
         });
       });
     }
+
+    test('looks into the ticket before a lost message is sent again', () {
+      fakeAsync((time) {
+        openLive(time);
+        lose();
+        send(time, 'Hi');
+        arrive();
+        expect(send(time, 'Hi'), [true]);
+        expect((messagesOf().last, chatOf().reply.draft, chatOf().sending), (3, '', false));
+        expect(bodies(), hasLength(1));
+      });
+    });
+
+    test('goes out again when the ticket does not have it', () {
+      fakeAsync((time) {
+        openLive(time);
+        lose();
+        send(time, 'Hi');
+        accept();
+        expect(send(time, 'Hi'), [true]);
+        expect(bodies(), hasLength(2));
+        expect(chatOf().reply.draft, '');
+      });
+    });
+
+    test('does not go out again while nobody can say whether it arrived', () {
+      fakeAsync((time) {
+        openLive(time);
+        lose();
+        send(time, 'Hi');
+        server.onRead = (_) => FakeReply.unreachable();
+        expect(send(time, 'Hi'), [false]);
+        expect(chatOf().sendFailure, isA<NetworkFailure>());
+        expect((chatOf().reply.draft, chatOf().sending), ('Hi', false));
+        expect(bodies(), hasLength(1));
+      });
+    });
+
+    test('leaves the box by itself when the stream brings a lost message', () {
+      fakeAsync((time) {
+        openLive(time);
+        lose();
+        send(time, 'Hi');
+        sendOnStream(time, messageFrame(messageJson(3, from: 'you', body: 'Hi')));
+        expect((chatOf().reply.draft, chatOf().sendFailure), ('', null));
+      });
+    });
+
+    test('keeps what was added to a lost message, which is sent with the next tap', () {
+      fakeAsync((time) {
+        openLive(time);
+        lose();
+        send(time, 'Hi');
+        arrive();
+        expect(send(time, 'Hi, is anybody there?'), [true]);
+        expect(chatOf().reply.draft, ', is anybody there?');
+        expect(bodies(), hasLength(1));
+        accept(4);
+        expect(send(time, 'Is anybody there?'), [true]);
+        expect(bodies().last, {'body': 'Is anybody there?'});
+      });
+    });
+
+    test('sends the same words twice when they are written twice', () {
+      fakeAsync((time) {
+        openLive(time);
+        app.api
+          ..on(
+            'POST',
+            '/store/v1/tickets/{token}/messages',
+            (_) => FakeReply(201, messageJson(3, from: 'you', body: 'Hi')),
+          )
+          ..on(
+            'POST',
+            '/store/v1/tickets/{token}/messages',
+            (_) => FakeReply(201, messageJson(4, from: 'you', body: 'Hi')),
+          );
+        send(time, 'Hi');
+        expect(send(time, 'Hi'), [true]);
+        expect(messagesOf(), [1, 2, 3, 4]);
+        expect(bodies(), hasLength(2));
+      });
+    });
 
     test('refused as closed keeps the text in the notice, reads the ticket and gives the text back on reopening', () {
       fakeAsync((time) {

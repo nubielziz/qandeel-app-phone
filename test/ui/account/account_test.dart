@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
+import 'package:imei_hub/app/ui/icons/app_icon.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
+import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/app/ui/theme/theme_choice.dart';
@@ -126,6 +129,11 @@ void main() {
     ]) {
       await screen.tap(find.text(row));
       expect(screen.routes.visited.last, destination, reason: row);
+    }
+    // The rows that open the browser say so.
+    for (final row in ['Help center', 'Terms of service', 'Cookie policy', 'About us']) {
+      final end = find.descendant(of: find.widgetWithText(LinkRow, row), matching: find.byType(AppIcon)).last;
+      expect(screen.tester.widget<AppIcon>(end).icon, LucideIcons.externalLink, reason: row);
     }
     expect(find.text('Become a merchant'), findsNothing);
     // It would change only public prices, and a merchant sees none.

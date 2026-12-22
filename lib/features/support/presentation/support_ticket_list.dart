@@ -240,12 +240,11 @@ class _TicketRow extends ConsumerWidget {
       MessageSender.support => 'Support replied',
       MessageSender.unknown || null => 'No messages yet',
     };
-    // A line never parts the day.
-    final day = dayWord(ticket.activityAt, now: ref.watch(clockProvider)()).replaceAll(' ', '\u00a0');
     return _Row(
       title: ticket.subject,
-      note: '$last, ticket ${ticket.number} · $day',
-      isNews: ticket.hasUnread,
+      news: last,
+      isNew: ticket.hasUnread,
+      note: '${ticket.number} · ${dayWord(ticket.activityAt, now: ref.watch(clockProvider)())}',
       badge: ticketBadge(ticket.status),
       onTap: () => Go.of(context).to(switch (ticket.access) {
         TicketByToken(:final token) => AppDestination.guestTicket(token),
@@ -256,13 +255,14 @@ class _TicketRow extends ConsumerWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({required this.title, required this.note, required this.onTap, this.isNews = false, this.badge});
+  const _Row({required this.title, required this.note, required this.onTap, this.news, this.isNew = false, this.badge});
 
   final String title;
   final String note;
 
-  /// Whether [note] is something the person has not seen yet.
-  final bool isNews;
+  /// What happened last, on a line of its own, and whether the person has not seen it yet.
+  final String? news;
+  final bool isNew;
   final Widget? badge;
   final VoidCallback onTap;
 
@@ -281,12 +281,16 @@ class _Row extends StatelessWidget {
           overflow: large ? null : TextOverflow.ellipsis,
           style: AppType.bodyStrong,
         ),
-        note: Text(
-          note,
-          style: isNews
-              ? AppType.smallStrong.copyWith(color: colors.accentInk)
-              : AppType.small.copyWith(color: colors.inkFaint),
-        ),
+        lines: [
+          if (news case final news?)
+            Text(
+              news,
+              style: isNew
+                  ? AppType.smallStrong.copyWith(color: colors.accentInk)
+                  : AppType.small.copyWith(color: colors.inkSoft),
+            ),
+          Text(note, style: AppType.small.copyWith(color: colors.inkFaint)),
+        ],
         badge: badge,
       ),
     );
@@ -295,10 +299,12 @@ class _Row extends StatelessWidget {
 
 /// The places of a row's parts, the same for a ticket and for its grey shape.
 class _RowFrame extends StatelessWidget {
-  const _RowFrame({required this.title, required this.note, required this.badge});
+  const _RowFrame({required this.title, required this.lines, required this.badge});
 
   final Widget title;
-  final Widget note;
+
+  /// The small lines under the title.
+  final List<Widget> lines;
   final Widget? badge;
 
   @override
@@ -317,7 +323,7 @@ class _RowFrame extends StatelessWidget {
                 spacing: 3,
                 children: [
                   title,
-                  note,
+                  ...lines,
                   // Beside a large text it would leave no room for the title.
                   if (large) ?badge,
                 ],
@@ -343,7 +349,9 @@ class _RowBones extends StatelessWidget {
         for (final width in const [196.0, 214.0, 172.0])
           _RowFrame(
             title: _line(context, AppType.bodyStrong, Bone(width: width)),
-            note: _line(context, AppType.small, const Bone(width: 132, height: 10)),
+            lines: [
+              for (final width in const [104.0, 132.0]) _line(context, AppType.small, Bone(width: width, height: 10)),
+            ],
             badge: const Bone(width: 74, height: 24),
           ),
       ],

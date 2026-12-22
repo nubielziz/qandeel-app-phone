@@ -36,10 +36,12 @@ String? ticketTopicText(TicketCategory topic) => switch (topic) {
   TicketCategory.unknown => null,
 };
 
-/// The sentence for a wrong field of a ticket. A message that is too long says how much fits: that of a new ticket is called
+/// The sentence for a wrong field of a ticket. A text that is too long says how much fits: the message of a new ticket is called
 /// `message` by the API, that of a reply `body`.
 String ticketFieldText(FieldFailure wrong) => switch (wrong) {
   FieldFailure(field: 'message' || 'body', code: 'too_long') =>
     'A message can have up to ${formatNumber(ticketMessageMax)} characters.',
+  // The box stops there, but it counts an emoji as one and the API as two or more.
+  FieldFailure(field: 'subject', code: 'too_long') => 'A subject can have up to $ticketSubjectMax characters.',
   _ => fieldText(wrong),
 };

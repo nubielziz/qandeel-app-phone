@@ -13,9 +13,8 @@ class Refusal extends StatefulWidget {
   const Refusal(this.sentence, {super.key, this.reference, this.action, this.padding = EdgeInsets.zero});
 
   /// The sentence of a failed call; null shows nothing.
-  Refusal.of(Failure? failure, {super.key, this.padding = EdgeInsets.zero})
-    : action = null,
-      sentence = failure == null ? null : failureText(failure),
+  Refusal.of(Failure? failure, {super.key, this.action, this.padding = EdgeInsets.zero})
+    : sentence = failure == null ? null : failureText(failure),
       reference = failure == null ? null : failureReference(failure);
 
   final String? sentence;
@@ -23,7 +22,7 @@ class Refusal extends StatefulWidget {
   /// The small print for the support.
   final String? reference;
 
-  /// What helps, for example a button that leads to the wallet.
+  /// What helps: a button that leads to the wallet, or a word on what to look at first.
   final Widget? action;
 
   /// Only there while there is something to say.

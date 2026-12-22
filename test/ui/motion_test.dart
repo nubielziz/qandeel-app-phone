@@ -194,6 +194,25 @@ void main() {
     });
   });
 
+  testWidgets('what leaves twice within one fade is there once', (tester) async {
+    usePhone(tester);
+    for (final page in <Widget Function({required bool first})>[
+      ({required first}) =>
+          themed(LoadingSwap(ready: first, waiting: const Text('Grey'), child: const Text('Content'))),
+      ({required first}) => themed(PageSwap(child: Text(first ? 'One' : 'Two', key: ValueKey(first)))),
+    ]) {
+      await tester.pumpWidget(page(first: true));
+      for (final first in [false, true, false, true]) {
+        await tester.pumpWidget(page(first: first));
+        await tester.play(20);
+        expect(tester.takeException(), isNull);
+      }
+      await tester.play(1000);
+      expect(tester.widgetList(find.byType(Text)), hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('a new page covers the old one, which stays whole until then', (tester) async {
     usePhone(tester);
     Widget page(String name) => themed(PageSwap(child: Text(name, key: ValueKey(name))));

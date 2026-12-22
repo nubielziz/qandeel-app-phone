@@ -265,8 +265,8 @@ An `OrderDestination` can hold either: `merchantOrderId(segment)` gives the id o
 | Tickets of a visitor on this device | `guestTicketListProvider` | empty while someone is signed in |
 | The dot on "Support" | `unreadTicketsProvider` | the shell watches it always and calls `onNavigation()` of its notifier when the person goes to another page |
 | New ticket without an account | `guestTicketProvider.notifier.send(GuestTicketForm(…))` | `order` takes a pasted order link or the token itself; the email may be empty then |
-| New ticket of an account | `newTicketProvider.notifier.send(AccountTicketForm(…))`, `newTicketFilesProvider` | |
-| Its picker of the order | `ticketOrderChoicesProvider(named)` | `named` = the order the form was opened for, or null. The 50 newest orders, and the named one first when it is older. `number` is what to call it; `service` and `date` are null when only the number is known. The chosen `id` is the form's `orderId`. Never an error: without an answer only the named one is there. The form starts with the named one chosen |
+| New ticket of an account | `newTicketProvider.notifier.send(AccountTicketForm(…))`, `newTicketFilesProvider` | after a lost answer the ticket is looked for among the newest ones, at once and before the next try: it is never opened twice |
+| Its picker of the order | `ticketOrdersProvider(order)` | `order` = the id or the tracking token of the order the form was opened for, or an empty text. `offered` = the 50 newest orders, and that one first when it is older; `asked` = its id, null when it is not among the orders of the account. The chosen `id` is the form's `orderId`; before the orders are read, a customer's token goes into `orderToken` and is looked up before the ticket leaves |
 | Open or save a file | `ticketFileProvider((access: …, file: …)).notifier.download()` | |
 
 `SentTicket.page` is where the new ticket is read. It is null for a visitor who named no order: show the number, and that the link was sent to `email`, or to the address of the order when that is empty.
@@ -276,7 +276,7 @@ An `OrderDestination` can hold either: `merchantOrderId(segment)` gives the id o
 - `ConversationFailed(failure)`: `refresh()` tries again. 401 on a merchant's ticket = ask for the sign-in, the ticket opens by itself after it.
 - `ConversationEnded`: the link has ended, or there is no such ticket. `ConversationClosed`: somebody signed in or out while a link was open. It stays closed for as long as it is watched, also after `refresh()` or `ref.invalidate`: to offer it again, leave the page first and then open the link.
 - `chat.reply` is the bottom of the page: a box with `draft` (`write(text)`), or once it is `closed` a notice, which says `discarded` (what was being written is gone) or shows `unsentText` to copy.
-- `pick(files)`, `removeFile(key)` and `chat.attachments`: `chips` with their status, `note` when files were left out. `send()` is true when the message arrived; `chat.sendFailure` says why not, and the text stays.
+- `pick(files)`, `removeFile(key)` and `chat.attachments`: `chips` with their status, `note` when files were left out. `send()` is true when the message arrived; `chat.sendFailure` says why not, and the text stays. After a lost answer the ticket says whether the message arrived, at once and before the next one is sent.
 - Messages count as seen only when they were on screen: call `seeEnd(onScreen: …, lastMessageId: chat.conversation.messages.last.id)` when the end of the list comes into view or leaves it, and again after a new last message is drawn.
 
 ## Seeing a screen without a phone

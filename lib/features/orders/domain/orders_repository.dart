@@ -51,3 +51,24 @@ abstract interface class OrdersRepository {
   /// The receipt of a tracked order as a PDF.
   Future<DownloadedFile> receipt(String token);
 }
+
+/// Goes from the id of a customer's order to its token, or back.
+extension FindRetailOrder on OrdersRepository {
+  static const _atOnce = 200;
+
+  /// The newest order from the row [start] on for which [isIt] says yes, or null. Only the list of the account knows both names of
+  /// an order, so it is read until the order is there.
+  Future<RetailOrder?> findRetailOrder(
+    bool Function(RetailOrder order) isIt, {
+    int start = 0,
+    RequestCancellation? cancellation,
+  }) async {
+    var next = start;
+    while (true) {
+      final page = await retailOrders(const {}, start: next, limit: _atOnce, cancellation: cancellation);
+      if (page.items.where(isIt).firstOrNull case final order?) return order;
+      next += page.items.length;
+      if (page.items.isEmpty || next >= page.total) return null;
+    }
+  }
+}

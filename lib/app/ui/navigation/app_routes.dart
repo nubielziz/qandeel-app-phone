@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
 import 'package:imei_hub/app/ui/navigation/shell.dart';
 import 'package:imei_hub/app/ui/navigation/site_address.dart';
 import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/account/presentation/account_page.dart';
@@ -141,7 +142,7 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
       case _OnTab(:final tab):
         _openTab(tab);
       case _OnSite(:final address):
-        unawaited(_ref.read(externalLauncherProvider).openInBrowserTab(address));
+        unawaited(_openSite(address));
       case _OnPage(:final page):
         final route = _pageRoute(needsAccount(allowed) ? OwnPasswordGate(child: page) : page, allowed);
         switch (allowed) {
@@ -165,6 +166,12 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
             if (_order == route) _order = null;
         }
     }
+  }
+
+  Future<void> _openSite(Uri address) async {
+    final notices = NoticeHost.of(navigator!.context);
+    if (await _ref.read(externalLauncherProvider).openInBrowserTab(address)) return;
+    notices.problem('No app on this phone opens this.');
   }
 
   _Place _placeOf(AppDestination destination) => switch (destination) {

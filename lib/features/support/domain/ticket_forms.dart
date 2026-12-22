@@ -74,6 +74,9 @@ sealed class AccountTicketForm with _$AccountTicketForm {
 
     /// The order the ticket is about, maybe named before the orders were read; the API checks it.
     int? orderId,
+
+    /// The tracking token of a customer's order whose id is not known yet: it is looked up before the ticket goes out.
+    @Default('') String orderToken,
   }) = _AccountTicketForm;
 
   /// What stands in the way; the message may be empty only when the ticket carries a file.
