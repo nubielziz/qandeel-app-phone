@@ -19,13 +19,15 @@ enum StepPhase {
   final String spoken;
 }
 
-/// One line of the way an order goes, with its time or amount. Where there is no room beside the title, [end] stands under it.
+/// One line of the way an order goes, with its time or amount. Where there is no room beside the title, [end] stands under it. A
+/// [note] says more in a line of its own.
 @immutable
 final class OrderStep {
-  const OrderStep(this.title, {required this.state, this.end});
+  const OrderStep(this.title, {required this.state, this.end, this.note});
 
   final String title;
   final String? end;
+  final String? note;
   final StepPhase state;
 }
 
@@ -106,22 +108,28 @@ class _StepRow extends StatelessWidget {
               child: Padding(
                 // The first line stands at the middle of the circle.
                 padding: EdgeInsets.only(top: onStage ? 1 : 0, bottom: last ? 2 : (onStage ? 19 : 16)),
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      step.title,
-                      style: AppType.bodyStrong.copyWith(color: step.state == StepPhase.next ? soft : null),
-                    ),
-                    if (step.end case final end?)
-                      Text(
-                        end,
-                        style: AppType.small.tabular.copyWith(
-                          color: onStage && step.state == StepPhase.now ? AppColors.gold : soft,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      children: [
+                        Text(
+                          step.title,
+                          style: AppType.bodyStrong.copyWith(color: step.state == StepPhase.next ? soft : null),
                         ),
-                      ),
+                        if (step.end case final end?)
+                          Text(
+                            end,
+                            style: AppType.small.tabular.copyWith(
+                              color: onStage && step.state == StepPhase.now ? AppColors.gold : soft,
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (step.note case final note?) Text(note, style: AppType.small.copyWith(color: soft)),
                   ],
                 ),
               ),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/ticket_words.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -16,6 +17,7 @@ import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
@@ -199,23 +201,25 @@ class SupportSection extends StatelessWidget {
   );
 }
 
-/// A ticket of the account: its subject, who wrote last, and where it stands.
-class _TicketRow extends StatelessWidget {
+/// A ticket of the account: its subject, who wrote last and on which day, and where it stands.
+class _TicketRow extends ConsumerWidget {
   const _TicketRow(this.ticket);
 
   final TicketRow ticket;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final last = switch (ticket.lastMessageFrom) {
       _ when ticket.hasUnread => 'New reply',
       MessageSender.you => 'You wrote',
       MessageSender.support => 'Support replied',
       MessageSender.unknown || null => 'No messages yet',
     };
+    // A line never parts the day.
+    final day = dayWord(ticket.activityAt, now: ref.watch(clockProvider)()).replaceAll(' ', '\u00a0');
     return _Row(
       title: ticket.subject,
-      note: '$last, ticket ${ticket.number}',
+      note: '$last, ticket ${ticket.number} · $day',
       isNews: ticket.hasUnread,
       badge: ticketBadge(ticket.status),
       onTap: () => Go.of(context).to(switch (ticket.access) {

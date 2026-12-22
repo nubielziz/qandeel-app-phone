@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -54,6 +55,14 @@ class _MerchantOrdersState extends ConsumerState<MerchantOrders> {
     _apply(const MerchantOrderFilter());
   }
 
+  /// Runs on the page and not in the sheet: whoever closes the sheet meanwhile still gets the file, or the reason why there is none.
+  Future<void> _export() => downloadAndSave(
+    context,
+    ref,
+    download: ref.read(orderExportProvider.notifier).export,
+    failure: () => ref.read(orderExportProvider).failure,
+  );
+
   @override
   void dispose() {
     _typing?.cancel();
@@ -66,11 +75,13 @@ class _MerchantOrdersState extends ConsumerState<MerchantOrders> {
     final filter = ref.watch(merchantOrderFilterProvider);
     final orders = ref.watch(merchantOrdersProvider);
     final now = ref.watch(clockProvider)();
+    // Keeps a running export while the sheet is closed.
+    ref.listen(orderExportProvider, (_, _) {});
     return PagedOrders(
       orders,
       entries: [for (final order in orders.value?.items ?? const <MerchantOrder>[]) _entryOf(order, now)],
       wanted: filter,
-      action: _FilterButton(filter.inSheet, onTap: () => showOrderFilters(context)),
+      action: _FilterButton(filter.inSheet, onTap: () => showOrderFilters(context, onExport: _export)),
       tools: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -171,6 +182,7 @@ class CustomerOrders extends ConsumerWidget {
 
   static OrderEntry _entryOf(BuildContext context, WidgetRef ref, RetailOrder order, DateTime now) {
     final RetailOrder(:taxAmount, :paidIn, :trackingToken) = order;
+    final price = moneyText(ref, order.totalPrice);
     final facts = [
       // The price of the API is without it.
       if (taxAmount.isPositive) 'Plus VAT ${moneyText(ref, taxAmount)}',
@@ -182,8 +194,9 @@ class CustomerOrders extends ConsumerWidget {
       status: order.status,
       service: order.serviceName,
       time: dayAndTime(order.createdAt, now: now),
+      paid: [price, ...facts].join(' · '),
       extra: facts.isEmpty ? null : facts.join(' · '),
-      price: moneyText(ref, order.totalPrice),
+      price: price,
       onTap: trackingToken == null ? null : () => Go.of(context).to(AppDestination.order(trackingToken)),
     );
   }

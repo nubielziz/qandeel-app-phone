@@ -7,6 +7,7 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/links/ticket_links.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/support/presentation/ticket_bubble.dart';
 import 'package:imei_hub/features/support/presentation/ticket_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -263,6 +264,18 @@ void main() {
       await screen.pass();
       expect(find.text('Message number 40').hitTestable(), findsOneWidget);
       expect(screen.tester.getBottomLeft(find.byType(TextField)).dy, lessThan(designPhone.height - 300));
+    });
+
+    testScreen('the keyboard moves the messages without building them again', (screen) async {
+      await openGuest(screen, ticket(messages: manyMessages));
+      List<Widget> bubbles() => screen.tester.widgetList(find.byType(TicketBubble, skipOffstage: false)).toList();
+      final before = bubbles();
+      expect(before, hasLength(40));
+      for (var height = 30.0; height <= 300; height += 30) {
+        screen.tester.view.viewInsets = FakeViewPadding(bottom: height);
+        await screen.tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(bubbles(), [for (final bubble in before) same(bubble)]);
     });
   });
 

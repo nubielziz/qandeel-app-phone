@@ -27,6 +27,7 @@ Map<String, Object?> ticketRow(
   String status = 'open',
   String? from = 'support',
   bool unread = false,
+  String at = '2026-11-09T09:15:00.000Z',
 }) => {
   ...exampleOf('GET', '/client/tickets'),
   'id': number,
@@ -34,14 +35,16 @@ Map<String, Object?> ticketRow(
   'subject': subject,
   'status': status,
   'lastMessageFrom': from,
+  'lastMessageAt': from == null ? null : at,
+  'updatedAt': at,
   'hasUnread': unread,
 };
 
 final List<Map<String, Object?>> boardTickets = [
   ticketRow(1318, 'Payment not in wallet', unread: true),
-  ticketRow(1305, 'iPhone 12 unlock, order #1021', status: 'pending', from: 'you'),
-  ticketRow(1291, 'Refund for order #0977', status: 'resolved'),
-  ticketRow(1290, 'Prices for 200 codes a month', status: 'new', from: null),
+  ticketRow(1305, 'iPhone 12 unlock, order #1021', status: 'pending', from: 'you', at: '2026-11-08T18:20:00.000Z'),
+  ticketRow(1291, 'Refund for order #0977', status: 'resolved', at: '2026-10-20T11:48:00.000Z'),
+  ticketRow(1290, 'Prices for 200 codes a month', status: 'new', from: null, at: '2025-02-03T08:00:00.000Z'),
 ];
 
 extension SupportAnswers on LiveScreen {
