@@ -127,6 +127,10 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
     final account = _ref.read(accountProvider);
     final allowed = account == null ? destination : destinationFor(account.family, destination);
     if (account == null && needsAccount(allowed)) {
+      // The account is still on the phone: its page says why it cannot be read, and tries again.
+      if (_ref.read(sessionControllerProvider) is SessionUnreachable) {
+        return to(const AppDestination.account(), replace: replace);
+      }
       to(const AppDestination.signIn(), replace: replace);
       _wanted = allowed;
       return;

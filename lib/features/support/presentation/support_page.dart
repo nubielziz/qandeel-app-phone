@@ -12,6 +12,7 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:imei_hub/features/shop/domain/contact_link.dart';
 import 'package:imei_hub/features/support/application/ticket_list_controllers.dart';
@@ -69,7 +70,12 @@ class SupportPage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           TopicTiles(onTap: (topic) => _write(context, ref, topic: topic)),
-          if (signedIn) const AccountTickets() else const VisitorTickets(),
+          switch (ref.watch(sessionControllerProvider)) {
+            SignedIn() => const AccountTickets(),
+            // Whoever cannot reach the account can still write.
+            SessionUnreachable(:final failure) => UnreachableTickets(failure),
+            SignedOut() || SignInPending() || SessionRestoring() => const VisitorTickets(),
+          },
           if (contact.isNotEmpty) _Contact(contact),
         ],
       ),

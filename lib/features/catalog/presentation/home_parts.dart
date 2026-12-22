@@ -154,10 +154,7 @@ class HomeTypes extends ConsumerWidget {
       if (type != ServiceType.unknown)
         _TypeCard(
           type,
-          label: menu
-              .where((item) => item.kind == ShopMenuKind.serviceType && item.serviceType == type)
-              .firstOrNull
-              ?.label,
+          item: menu.where((item) => item.kind == ShopMenuKind.serviceType && item.serviceType == type).firstOrNull,
         ),
   ]);
 
@@ -168,10 +165,13 @@ class HomeTypes extends ConsumerWidget {
       spacing: _gap,
       children: [
         for (var from = 0; from < cards.length; from += beside)
-          Row(
-            spacing: _gap,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [for (final card in cards.skip(from).take(beside)) Expanded(child: card)],
+          // A name of the staff can take several lines: the cards beside it are as high.
+          IntrinsicHeight(
+            child: Row(
+              spacing: _gap,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final card in cards.skip(from).take(beside)) Expanded(child: card)],
+            ),
           ),
       ],
     );
@@ -179,12 +179,14 @@ class HomeTypes extends ConsumerWidget {
 }
 
 class _TypeCard extends StatelessWidget {
-  const _TypeCard(this.type, {this.label});
+  const _TypeCard(this.type, {this.item});
 
   static const _pictureHeight = 80.0;
 
   final ServiceType type;
-  final ShopLabel? label;
+
+  /// What staff made of this kind in the shop's menu: its name and its coloured label.
+  final ShopMenuItem? item;
 
   /// The part of the picture that matters, where the card cuts it.
   Alignment get _centre => switch (type) {
@@ -240,7 +242,8 @@ class _TypeCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (label case final label?) Positioned(top: 7, left: 7, right: 7, child: _Start(LabelMark(label))),
+                  if (item?.label case final label?)
+                    Positioned(top: 7, left: 7, right: 7, child: _Start(LabelMark(label))),
                 ],
               ),
             ),
@@ -248,7 +251,10 @@ class _TypeCard extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 38),
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Text(nameOfType(type), style: AppType.bodyStrong.copyWith(fontWeight: FontWeight.w700)),
+              child: Text(
+                item?.text ?? nameOfType(type),
+                style: AppType.bodyStrong.copyWith(fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),

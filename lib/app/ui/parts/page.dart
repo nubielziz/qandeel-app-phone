@@ -170,31 +170,21 @@ class TabHeader extends StatelessWidget {
   );
 }
 
-/// The bell with the number of unread notifications. It swings once when the number grows.
-class BellButton extends StatefulWidget {
-  const BellButton({required this.unread, required this.onTap, super.key, this.color});
+/// The bell with the number of unread notifications. It swings once for every new [news].
+class BellButton extends StatelessWidget {
+  const BellButton({required this.unread, required this.onTap, super.key, this.news, this.color});
 
   final int unread;
+
+  /// Another value each time something has arrived.
+  final Object? news;
   final VoidCallback? onTap;
   final Color? color;
 
   @override
-  State<BellButton> createState() => _BellButtonState();
-}
-
-class _BellButtonState extends State<BellButton> {
-  int _news = 0;
-
-  @override
-  void didUpdateWidget(BellButton old) {
-    super.didUpdateWidget(old);
-    if (widget.unread > old.unread) _news++;
-  }
-
-  @override
   Widget build(BuildContext context) => Pressable(
-    onTap: widget.onTap,
-    label: switch (widget.unread) {
+    onTap: onTap,
+    label: switch (unread) {
       0 => 'Notifications',
       1 => 'Notifications, 1 unread',
       final count => 'Notifications, $count unread',
@@ -206,11 +196,11 @@ class _BellButtonState extends State<BellButton> {
         children: [
           Center(
             child: Swing(
-              signal: _news,
-              child: AppIcon(LucideIcons.bell, size: 22, color: widget.color),
+              signal: news,
+              child: AppIcon(LucideIcons.bell, size: 22, color: color),
             ),
           ),
-          if (widget.unread > 0) Positioned(top: 5, right: 4, child: CountBadge(widget.unread)),
+          if (unread > 0) Positioned(top: 5, right: 4, child: CountBadge(unread)),
         ],
       ),
     ),

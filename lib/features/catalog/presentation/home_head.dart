@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
+import 'package:imei_hub/app/ui/common/restore_button.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -23,10 +24,13 @@ import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/presentation/home_orders.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/wallet_rules.dart';
 
@@ -212,6 +216,8 @@ class _SmallRow extends ConsumerWidget {
                 child: OverflowBox(
                   maxHeight: 54,
                   child: OrderOrbit(
+                    // The ring of another order shows its stage at once.
+                    key: ValueKey(running.page),
                     size: 54,
                     stage: orderStage(running.status),
                     fills: running.art.fills,
@@ -317,6 +323,7 @@ class HomeHead extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bar = HomeStage.barOf(context);
     final balance = ref.watch(homeBalanceProvider);
+    final session = ref.watch(sessionControllerProvider);
     return Stack(
       key: stage.head,
       children: [
@@ -334,7 +341,10 @@ class HomeHead extends ConsumerWidget {
                   ready: balance != null,
                   waiting: const _BalanceBones(),
                   child: switch (balance) {
-                    HomeSignedOut() => const _Welcome(),
+                    HomeSignedOut() => switch (session) {
+                      SessionUnreachable(:final failure) => _Unreachable(failure),
+                      _ => const _Welcome(),
+                    },
                     HomeAvailable() => _LargeBalance(balance),
                     HomeNoWallet() || null => const SizedBox(width: double.infinity),
                   },
@@ -474,6 +484,26 @@ class _Welcome extends StatelessWidget {
             ),
           ],
         ),
+      ],
+    ),
+  );
+}
+
+/// In place of the balance while the account cannot be read. It is still on the phone, so nobody has to sign in again.
+class _Unreachable extends StatelessWidget {
+  const _Unreachable(this.failure);
+
+  final Failure failure;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: _headRoom,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(failureText(failure), style: AppType.subheading.copyWith(color: AppColors.onStage)),
+        const SizedBox(height: 14),
+        const RestoreButton(small: true),
       ],
     ),
   );

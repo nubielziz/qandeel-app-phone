@@ -82,7 +82,7 @@ class _StageViewState extends ConsumerState<_StageView> {
     final name = switch (stage) {
       LaunchStage() => 'IMEI-HUB',
       WelcomeStage() => 'Welcome',
-      UnreachableStage() => UnreachablePage.title,
+      UnreachableStage(:final failure) => UnreachablePage.titleOf(failure),
       ShopStage() => null,
     };
     return PageSwap(

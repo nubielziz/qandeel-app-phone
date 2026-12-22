@@ -10,18 +10,47 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/notifications/application/unread_count_controller.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
+/// The number of unread notifications that a bell of the account showed last. Every tab has a bell of its own, and one that was out
+/// of sight hears of a new number only when its tab is opened again: by then it can be told already.
+final class _ShownUnread {
+  int? _last;
+
+  /// Takes over the number that a bell shows now, and says whether it is news. The first one that is known is none.
+  bool growsTo(int? unread) {
+    final last = _last;
+    _last = unread;
+    return last != null && unread != null && unread > last;
+  }
+}
+
+final _shownUnreadProvider = Provider<_ShownUnread>((ref) {
+  ref.watch(accountScopeOrNullProvider);
+  return _ShownUnread();
+});
+
 /// The bell of the account's notifications. A visitor has none.
-class AccountBell extends ConsumerWidget {
+class AccountBell extends ConsumerStatefulWidget {
   const AccountBell({super.key, this.color});
 
   final Color? color;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AccountBell> createState() => _AccountBellState();
+}
+
+class _AccountBellState extends ConsumerState<AccountBell> {
+  int _news = 0;
+
+  @override
+  Widget build(BuildContext context) {
     if (ref.watch(accountScopeOrNullProvider) == null) return const SizedBox.shrink();
+    final unread = ref.watch(unreadCountProvider);
+    // Built again with the same number it is no news.
+    if (ref.read(_shownUnreadProvider).growsTo(unread)) _news++;
     return BellButton(
-      unread: ref.watch(unreadCountProvider) ?? 0,
-      color: color,
+      unread: unread ?? 0,
+      news: _news,
+      color: widget.color,
       onTap: () => Go.of(context).to(const AppDestination.notifications()),
     );
   }

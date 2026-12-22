@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
+import 'package:imei_hub/app/ui/orbit/orbit.dart';
+import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/cards.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
@@ -90,6 +92,15 @@ void main() {
           ),
         ],
       ),
+      page: homeInShell,
+    );
+
+    screenPictures(
+      'home_unreachable',
+      prepare: (screen) async {
+        answerShop(screen.api);
+        await leaveAccountUnread(screen);
+      },
       page: homeInShell,
     );
 
@@ -183,6 +194,30 @@ void main() {
       expect(find.bySemanticsLabel('Account'), findsOneWidget);
       expect(find.bySemanticsLabel('2 live orders'), findsNothing);
       semantics.dispose();
+    });
+
+    testScreen('the small ring shows the stage of another order at once', (screen) async {
+      answerShop(screen.api);
+      await signInMerchant(screen);
+      await screen.show(homeInShell());
+      await scrollBy(screen, 700);
+      double travelled() => screen.tester
+          .widget<Orbit>(find.descendant(of: find.byType(HomeBar), matching: find.byType(Orbit)))
+          .value
+          .value
+          .travelled;
+      expect(travelled(), OrbitStage.processing.travelled);
+
+      await signInMerchant(screen, orders: [merchantOrder(2482, 'Griffin-Unlocker', status: 'pending')]);
+      await screen.tester.runAsync(screen.container.read(orderDashboardProvider.notifier).refresh);
+      await screen.tester.pump(const Duration(milliseconds: 80));
+      expect(travelled(), OrbitStage.pending.travelled);
+
+      await signInMerchant(screen, orders: [merchantOrder(2482, 'Griffin-Unlocker')]);
+      await screen.tester.runAsync(screen.container.read(orderDashboardProvider.notifier).refresh);
+      await screen.tester.pump();
+      await screen.tester.pump(const Duration(milliseconds: 200));
+      expect(travelled(), inExclusiveRange(OrbitStage.pending.travelled, OrbitStage.processing.travelled));
     });
 
     testScreen('its ground keeps to its size on a page shorter than the screen', (screen) async {
@@ -371,6 +406,28 @@ void main() {
       await screen.tap(find.text('View all').last);
       expect(screen.routes.visited.last, const AppDestination.services(sort: 'newest'));
     }, size: const Size(412, 1400));
+
+    for (final (size, text) in [(designPhone, 1.0), (smallPhone, 1.0), (smallPhone, 2.0)]) {
+      testScreen(
+        'calls a kind of services as the staff does, on $size with text $text',
+        (screen) async {
+          answerShop(screen.api, names: {'imei': 'iPhone and iPad checks!!', 'server': 'Tools'});
+          await screen.show(homeInShell());
+          await Scrollable.ensureVisible(screen.tester.element(find.text('Tools')), alignment: 0.5);
+          await screen.pass();
+          expect(find.text('iPhone and iPad checks!!'), findsOneWidget);
+          expect(find.text('IMEI'), findsNothing);
+          expect(find.text('Server'), findsNothing);
+          expect(find.text('Remote'), findsOneWidget, reason: 'without a name of the staff the app has its own');
+          await press(screen, find.text('Tools'));
+          expect(screen.routes.visited, const [
+            AppDestination.services(types: ['server']),
+          ]);
+        },
+        size: size,
+        text: text,
+      );
+    }
 
     testScreen('a banner turns with a swipe and the dots follow', (screen) async {
       final semantics = screen.tester.ensureSemantics();

@@ -1,13 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/device/app_lock.dart';
+import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/notifications/application/notification_controllers.dart';
+import 'package:imei_hub/features/notifications/domain/notification_list.dart';
 import 'package:imei_hub/features/notifications/presentation/notifications_page.dart';
 import 'package:imei_hub/features/notifications/presentation/notifications_row.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../support/fake_api.dart';
 import '../support/live.dart';
@@ -136,6 +141,8 @@ void main() {
     int? unread,
   }) async {
     final streams = prepareInbox(screen, items: items, family: family, unread: unread);
+    // The lock stands over every page of the app, so it is there before the sign-in.
+    screen.container.listen(appLockProvider, (_, _) {});
     await screen.signIn(family);
     await screen.show(_page());
     return streams;
@@ -295,6 +302,41 @@ void main() {
     expect(find.text('4'), findsOneWidget);
     expect(screen.tester.takeAnnouncements().single.message, 'New notification: Invoice 91 is paid');
   });
+
+  for (final live in [true, false]) {
+    var now = testNow;
+    testScreen('locked, one that ${live ? 'arrives' : 'comes with the read after the return'} is not read out', (
+      screen,
+    ) async {
+      final streams = await open(screen, items: boardItems);
+      screen.container.read(phoneSettingsProvider);
+      await screen.pass();
+      screen.container.read(phoneSettingsProvider.notifier).change((settings) => settings.copyWith(unlock: true));
+      final activity = screen.container.read(appActiveProvider.notifier)..report(active: false);
+      now = now.add(const Duration(minutes: 5));
+      // The live stream comes back as well.
+      await screen.tester.runAsync(() async {
+        activity.report(active: true);
+        await pumpEventQueue();
+        streams.ready(resumed: true);
+      });
+      await screen.pass();
+      expect(screen.container.read(appLockProvider), LockState.locked);
+
+      final item = itemJson(46, title: 'Invoice 91 is paid', createdAt: '2026-11-09T17:44:00.000Z');
+      if (live) {
+        streams.created(item);
+      } else {
+        prepareInbox(screen, items: [item, ...boardItems]);
+        await screen.tester.runAsync(
+          screen.container.read(notificationListProvider(NotificationView.all).notifier).refresh,
+        );
+      }
+      await screen.pass();
+      expect(find.text('Invoice 91 is paid'), findsOneWidget);
+      expect(screen.tester.takeAnnouncements(), isEmpty);
+    }, clock: () => now);
+  }
 
   testScreen('without motion one that arrives is simply on top', (screen) async {
     final streams = await open(screen, items: boardItems);
