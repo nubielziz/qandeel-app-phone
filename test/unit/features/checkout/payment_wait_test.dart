@@ -125,18 +125,63 @@ void main() {
     });
   });
 
-  test('gives up after 2 minutes until "check again"', () {
+  test('says after 2 minutes that nothing came, and asks every 15 seconds from then on', () {
     _waiting((time, app) {
       time.elapse(const Duration(minutes: 2));
       expect((app.waiting as WaitTimedOut).reference, token.substring(0, 8));
+      expect(app.asked, hasLength(41));
+      time.elapse(const Duration(seconds: 14));
+      expect(app.asked, hasLength(41));
+      time.elapse(const Duration(seconds: 46));
+      expect(app.asked, hasLength(45));
+      expect(app.waiting, isA<WaitTimedOut>());
+    });
+  });
+
+  test('"check again" starts the 2 minutes again', () {
+    _waiting((time, app) {
+      time.elapse(const Duration(minutes: 2));
       final asked = app.asked.length;
-      expect(asked, 41);
-      time.elapse(const Duration(minutes: 1));
-      expect(app.asked, hasLength(asked));
       app.container.read(paymentWaitProvider(token).notifier).checkAgain();
+      expect(app.waiting, isA<WaitingForPayment>());
       time.elapse(const Duration(seconds: 3));
       expect(app.asked, hasLength(asked + 2));
+      time.elapse(const Duration(seconds: 114));
       expect(app.waiting, isA<WaitingForPayment>());
+      time.elapse(const Duration(seconds: 4));
+      expect(app.waiting, isA<WaitTimedOut>());
+    });
+  });
+
+  test('a payment that comes after the 2 minutes is shown, also to who never left the app', () {
+    _waiting((time, app) {
+      time.elapse(const Duration(minutes: 4));
+      expect(app.waiting, isA<WaitTimedOut>());
+      app.api.reply('GET', session, _paid);
+      time.elapse(const Duration(seconds: 15));
+      expect(app.waiting, isA<PaymentReceived>());
+      final asked = app.asked.length;
+      time.elapse(const Duration(minutes: 5));
+      expect(app.asked, hasLength(asked));
+    });
+  });
+
+  test('after the 2 minutes a failed read changes nothing, and a 429 is given its time', () {
+    _waiting((time, app) {
+      time.elapse(const Duration(minutes: 2));
+      final asked = app.asked.length;
+      app.api.problem('GET', session, 429, 'RATE_LIMITED', headers: {'retry-after': '40'});
+      time.elapse(const Duration(seconds: 15));
+      expect(app.waiting, isA<WaitTimedOut>());
+      expect(app.asked, hasLength(asked + 1));
+      app.api.problem('GET', session, 500, 'INTERNAL_ERROR');
+      time.elapse(const Duration(seconds: 39));
+      expect(app.asked, hasLength(asked + 1));
+      time.elapse(const Duration(seconds: 1));
+      expect(app.asked, hasLength(asked + 2));
+      expect(app.waiting, isA<WaitTimedOut>());
+      time.elapse(const Duration(seconds: 15));
+      expect(app.asked, hasLength(asked + 3));
     });
   });
 
@@ -161,7 +206,7 @@ void main() {
     });
   });
 
-  test('a live event starts a wait that ran out again, for a signed-in customer', () {
+  test('after the 2 minutes a live event asks at once, for a signed-in customer', () {
     fakeAsync((time) {
       final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
       app.api.reply('GET', session, checkoutJson());
@@ -174,13 +219,17 @@ void main() {
       app.container.read(liveBusProvider).add(const LiveNotice(category: 'ticket'));
       time.elapse(const Duration(seconds: 1));
       expect(app.asked, hasLength(asked));
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+      time.elapse(const Duration(seconds: 3));
+      expect(app.asked, hasLength(asked + 1));
+      expect(app.waiting, isA<WaitTimedOut>());
       app.api.reply('GET', session, _paid);
       app.container.read(liveBusProvider).add(const LiveNotice(category: 'payment'));
       time.elapse(const Duration(seconds: 1));
-      expect(app.asked, hasLength(asked + 1));
+      expect(app.asked, hasLength(asked + 2));
       expect(app.waiting, isA<PaymentReceived>());
       time.elapse(const Duration(seconds: 30));
-      expect(app.asked, hasLength(asked + 1));
+      expect(app.asked, hasLength(asked + 2));
     });
   });
 

@@ -227,16 +227,52 @@ void main() {
         expect(app.reads, hasLength(2));
       });
     });
+
+    test('a read that fails at the end of the price lock is made up for', () {
+      fakeAsync((time) {
+        final app = _shop(clock: time.getClock(beforeExpiry).now);
+        app.open().ignore();
+        time.elapse(const Duration(minutes: 29, seconds: 59));
+        app.api
+          ..problem('GET', session, 500, 'INTERNAL_ERROR')
+          ..reply('GET', session, checkoutJson({'status': 'expired'}));
+        time.elapse(const Duration(seconds: 2));
+        expect(app.reads, hasLength(2));
+        expect(app.state, isA<CheckoutOpen>());
+        time.elapse(const Duration(seconds: 5));
+        expect(app.reads, hasLength(3));
+        expect(app.state, isA<CheckoutExpired>());
+      });
+    });
   });
 
   group('a price lock that already ran out', () {
-    test('is read once more at once, and only once', () {
+    test('is asked about at once, and then less and less often while the API still says open', () {
       fakeAsync((time) {
         final app = _shop(clock: time.getClock(beforeExpiry.add(const Duration(hours: 1))).now);
         app.open().ignore();
-        time.elapse(const Duration(seconds: 30));
-        expect(app.reads, hasLength(2));
+        final reads = <int>[];
+        for (final seconds in [1, 5, 10, 20, 40, 60, 60]) {
+          time.elapse(Duration(seconds: seconds));
+          reads.add(app.reads.length);
+        }
+        expect(reads, [2, 3, 4, 5, 6, 7, 8]);
         expect(app.state, isA<CheckoutOpen>());
+        app.api.reply('GET', session, checkoutJson({'status': 'expired'}));
+        time.elapse(const Duration(minutes: 5));
+        expect(app.reads, hasLength(9));
+        expect(app.state, isA<CheckoutExpired>());
+      });
+    });
+
+    test('is not asked about while the app is away', () {
+      fakeAsync((time) {
+        final app = _shop(clock: time.getClock(beforeExpiry.add(const Duration(minutes: 29))).now);
+        app.open().ignore();
+        time.elapse(const Duration(milliseconds: 10));
+        app.container.read(appActiveProvider.notifier).report(active: false);
+        time.elapse(const Duration(minutes: 10));
+        expect(app.reads, hasLength(1));
       });
     });
   });
@@ -747,7 +783,7 @@ void main() {
     });
   });
 
-  test('when the app comes back after the phone slept past the price lock, it is read at once', () {
+  test('when the app comes back after the phone slept past the price lock, it is read once and has ended', () {
     fakeAsync((time) {
       var slept = Duration.zero;
       final clock = time.getClock(beforeExpiry);
@@ -759,7 +795,7 @@ void main() {
       // Timers stand still while the phone sleeps: only the clock moves.
       slept = const Duration(minutes: 31);
       app.container.read(appActiveProvider.notifier).report(active: true);
-      time.elapse(const Duration(milliseconds: 10));
+      time.elapse(const Duration(seconds: 1));
       expect(app.reads, hasLength(2));
       expect(app.state, isA<CheckoutExpired>());
     });
@@ -896,6 +932,36 @@ void main() {
       await app.open();
       expect(app.view.balance, isA<BalanceHidden>());
       expect(app.view.choice, const GatewayChoice('card'));
+    });
+
+    test('a wallet that could not be read before the checkout was opened is read again for it', () async {
+      final app = TestApp(clock: () => beforeExpiry);
+      app.api
+        ..problem('GET', '/store/v1/me/wallet', 500, 'INTERNAL_ERROR')
+        ..reply('GET', '/store/v1/me/wallet', walletJson())
+        ..reply('GET', session, checkoutJson({'balancePayable': true, 'paymentMethods': <Object>[]}));
+      await signInRetail(app);
+      app.watch(walletProvider);
+      await settle();
+      expect(app.container.read(walletProvider).error, isNotNull);
+      await app.open();
+      expect(app.view.balance, isA<BalanceReady>());
+      expect(app.view.choice, const BalanceChoice());
+      expect(app.walletReads, hasLength(2));
+    });
+
+    test('a wallet that still cannot be read then leaves the gateways working', () async {
+      final app = TestApp(clock: () => beforeExpiry);
+      app.api
+        ..problem('GET', '/store/v1/me/wallet', 500, 'INTERNAL_ERROR')
+        ..reply('GET', session, checkoutJson({'balancePayable': true}));
+      await signInRetail(app);
+      app.watch(walletProvider);
+      await settle();
+      await app.open();
+      expect(app.view.balance, isA<BalanceHidden>());
+      expect(app.view.choice, const GatewayChoice('card'));
+      expect(app.walletReads, hasLength(2));
     });
 
     test('no payment method at all is a state of its own', () async {

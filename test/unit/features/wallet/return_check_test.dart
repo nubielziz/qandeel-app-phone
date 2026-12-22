@@ -124,7 +124,7 @@ void main() {
     expect(reads(app), 2);
   });
 
-  _test('gives up after two minutes and says so', (app, time) {
+  _test('says after two minutes that nothing came, and asks every 15 seconds from then on', (app, time) {
     app.api.reply('GET', walletRoute, walletJson());
     app.watch(walletProvider);
     app.api.reply('GET', topUpRoute, _open());
@@ -134,9 +134,50 @@ void main() {
     pass(time, 1);
     expect(reads(app), 25);
     expect(state(app), isA<CheckTimedOut>());
-    pass(time, 300);
+    pass(time, 14);
     expect(reads(app), 25);
+    pass(time, 46);
+    expect(reads(app), 29);
+    expect(state(app), isA<CheckTimedOut>());
     expect(app.api.sent('GET', walletRoute), hasLength(2));
+  });
+
+  _test('money that arrives after the two minutes is shown, also to who never left the app', (app, time) {
+    app.api.reply('GET', walletRoute, walletJson());
+    app.watch(walletProvider);
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    pass(time, 200);
+    expect(state(app), isA<CheckTimedOut>());
+    app.api.reply('GET', topUpRoute, _open('credited'));
+    pass(time, 15);
+    expect(state(app), isA<PaymentCredited>());
+    expect(app.api.sent('GET', walletRoute), hasLength(3));
+    final all = reads(app);
+    pass(time, 300);
+    expect(reads(app), all);
+  });
+
+  _test('a payment that is confirmed after the two minutes is told, with two minutes of its own', (app, time) {
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    pass(time, 120);
+    expect(state(app), isA<CheckTimedOut>());
+    app.api.reply('GET', topUpRoute, _open('in_review'));
+    pass(time, 15);
+    expect(state(app), isA<PaymentInReview>());
+    pass(time, 119);
+    expect(state(app), isA<PaymentInReview>());
+    pass(time, 1);
+    expect(state(app), isA<CheckTimedOut>());
+    // The same answer again is no news.
+    pass(time, 60);
+    expect(state(app), isA<CheckTimedOut>());
+
+    setActive(app, time, active: false);
+    app.api.problem('GET', topUpRoute, 500, 'INTERNAL_ERROR');
+    setActive(app, time, active: true);
+    expect(state(app), isA<PaymentInReview>());
   });
 
   _test('a wait past the two minutes ends the check at once', (app, time) {
@@ -217,19 +258,23 @@ void main() {
     expect(state(app), isA<CheckTimedOut>());
   });
 
-  _test('a live event about money starts a check that ran out of time again', (app, time) {
+  _test('after the two minutes a live event about money asks at once', (app, time) {
     app.api.reply('GET', topUpRoute, _open());
     start(app, time);
     pass(time, 120);
     expect(state(app), isA<CheckTimedOut>());
+    app.container.read(liveBusProvider).add(const LiveNotice(category: 'wallet'));
+    pass(time, 3);
+    expect(reads(app), 26);
+    expect(state(app), isA<CheckTimedOut>());
     app.api.reply('GET', topUpRoute, _open('credited'));
     app.container.read(liveBusProvider).add(const LiveNotice(category: 'payment'));
     pass(time, 1);
-    expect(reads(app), 26);
+    expect(reads(app), 27);
     expect(state(app), isA<PaymentCredited>());
     app.container.read(liveBusProvider).add(const LiveNotice(category: 'wallet'));
     pass(time, 30);
-    expect(reads(app), 26);
+    expect(reads(app), 27);
   });
 
   _test('the time does not run out while the app is away', (app, time) {
@@ -254,8 +299,11 @@ void main() {
     setActive(app, time, active: false);
     setActive(app, time, active: true);
     expect(state(app), isA<CheckTimedOut>());
-    pass(time, 900);
+    pass(time, 599);
     expect(reads(app), 1);
+    pass(time, 1);
+    expect(reads(app), 2);
+    expect(state(app), isA<CheckTimedOut>());
   });
 
   _test('a sign-out on the way ends it', (app, time) {

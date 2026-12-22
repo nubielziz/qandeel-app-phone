@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/core_providers.dart';
@@ -60,7 +61,9 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
   CheckoutProblem? _problem;
   RequestCancellation? _reading;
   Timer? _expiry;
-  bool _expiryRead = false;
+
+  /// How often the checkout was read since its price lock ended, up to the number that no longer makes the pause longer.
+  int _lateReads = 0;
   bool _expired = false;
   late IdempotencyKeys _gatewayKeys;
   late IdempotencyKeys _balanceKeys;
@@ -81,7 +84,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     _problem = null;
     _reading = null;
     _expiry = null;
-    _expiryRead = false;
+    _lateReads = 0;
     _expired = false;
     _gatewayKeys = IdempotencyKeys();
     _balanceKeys = IdempotencyKeys();
@@ -97,22 +100,18 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     }
     if (buyer.accountId != null && !buyer.merchant) {
       _walletPending = true;
+      // A failure from before this checkout says nothing of now.
+      final failed = ref.read(walletProvider) is AsyncError;
       ref.listen(walletProvider, (_, next) {
         // A read that is under way changes nothing of what the last one said.
-        if (next is AsyncLoading) return;
-        _walletPending = false;
-        _wallet = next.value;
-        _emit();
-      }, fireImmediately: true);
+        if (next is! AsyncLoading) _walletIs(next);
+      }, fireImmediately: !failed);
+      if (failed) unawaited(_readWallet(ref));
     }
     final built = ref;
-    // The payment can be confirmed, or a lost answer turn out to be a success, while the checkout is on screen.
-    built
-      ..refreshOnLive({...moneyEvents, 'order'}, () => _readAgain(built))
-      // Timers stand still while the phone sleeps, so the end of the lock is measured again.
-      ..listen(appActiveProvider, (_, active) {
-        if (active) _wake(built);
-      });
+    // While the checkout is on screen, its payment can be confirmed, a lost answer turn out to be a success or, while the
+    // phone sleeps and timers stand still, its price lock end.
+    built.refreshOnLive({...moneyEvents, 'order'}, () => _readAgain(built));
     unawaited(_start(ref));
     return const CheckoutLoading();
   }
@@ -353,6 +352,18 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     await _read(ref);
   }
 
+  void _walletIs(AsyncValue<Wallet> wallet) {
+    _walletPending = false;
+    _wallet = wallet.value;
+    _emit();
+  }
+
+  Future<void> _readWallet(Ref ref) async {
+    await ref.read(walletProvider.notifier).refresh();
+    // The same failure once more is told to nobody.
+    if (!isOver(ref) && _walletPending) _walletIs(ref.read(walletProvider));
+  }
+
   /// Reads again what may have changed. A paid checkout with its order, and one that does not exist, stay as they are.
   void _readAgain(Ref ref) {
     if (isOver(ref)) return;
@@ -360,14 +371,8 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     // The first read is on its way anyway, after the record of this device.
     final starting = _checkout == null && state is CheckoutLoading;
     if (ended || starting || state is CheckoutNotFound) return;
+    _lateReads = 0;
     unawaited(_read(ref));
-  }
-
-  void _wake(Ref ref) {
-    if (isOver(ref)) return;
-    if (_checkout case Checkout(status: CheckoutStatus.open || CheckoutStatus.unknown, :final expiresAt)) {
-      _arm(ref, expiresAt);
-    }
   }
 
   /// Reads the checkout. A failure keeps what is on screen.
@@ -387,6 +392,8 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
         unawaited(ref.read(unfinishedCheckoutProvider.notifier).forget(token));
       } else if (_checkout == null) {
         state = CheckoutLoadFailed(failure);
+      } else if (_checkout case Checkout(status: CheckoutStatus.open || CheckoutStatus.unknown, :final expiresAt)) {
+        _arm(ref, expiresAt);
       }
     }
   }
@@ -410,13 +417,16 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     }
   }
 
-  /// Reads once more when the price lock ends; the API decides what that means.
+  /// Reads when the price lock ends; the API decides what that means. While it still says open, because the phone's clock is
+  /// ahead, or cannot be reached, it is asked again, less and less often.
   void _arm(Ref ref, DateTime expiresAt) {
-    if (_expiryRead) return;
     _expiry?.cancel();
     final left = expiresAt.difference(ref.read(clockProvider)());
-    _expiry = Timer(left.isNegative ? Duration.zero : left, () {
-      _expiryRead = true;
+    final pause = _lateReads == 0 ? Duration.zero : Duration(seconds: math.min(5 << (_lateReads - 1), 60));
+    _expiry = Timer(left > Duration.zero ? left : pause, () {
+      // Coming back reads it.
+      if (isOver(ref) || !ref.read(appActiveProvider)) return;
+      _lateReads = math.min(_lateReads + 1, 5);
       unawaited(_read(ref));
     });
   }

@@ -44,7 +44,7 @@ final class PaymentReceived extends PaymentWaitState {
   final Checkout checkout;
 }
 
-/// No confirmation in time. The order is not lost: `checkAgain` waits again.
+/// No confirmation in time. The order is not lost: it is still asked for now and then, and `checkAgain` waits again.
 final class WaitTimedOut extends PaymentWaitState {
   const WaitTimedOut(this.reference);
 
@@ -56,8 +56,9 @@ final class WaitNotFound extends PaymentWaitState {
   const WaitNotFound();
 }
 
-/// Reads a checkout until it is paid, one read at a time and only while the app is in front. A wait that ran out starts again
-/// when the app comes back and, for a signed-in customer, when the live stream speaks of orders or payments.
+/// Reads a checkout until it is paid, one read at a time and only while the app is in front. After two minutes it says so and
+/// asks less often, or at once when the live stream speaks of orders or payments. Coming back to the app starts the two
+/// minutes again; a payment page can also be a sheet over the app, which then never was away.
 final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildLife<PaymentWaitState> {
   PaymentWaitController(this.token);
 
@@ -94,7 +95,7 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
     if (buyer?.accountId != null) {
       // A wait that still runs asks every few seconds anyway.
       ref.refreshOnLive({'order', 'payment'}, () {
-        if (!isOver(built) && state is WaitTimedOut && built.read(appActiveProvider)) _resume(built);
+        if (!isOver(built) && state is WaitTimedOut && built.read(appActiveProvider)) unawaited(_ask(built));
       });
     }
     if (!restoring && ref.read(appActiveProvider)) {
@@ -132,6 +133,7 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
     _asking = true;
     final cancellation = _reading = RequestCancellation();
     var pause = waitInterval;
+    Failure? problem;
     try {
       final checkout = await ref.read(checkoutRepositoryProvider).read(token, cancellation: cancellation);
       if (isOver(ref)) return;
@@ -148,7 +150,6 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
         ref.invalidate(openCheckoutProvider(token));
         return;
       }
-      state = const WaitingForPayment();
     } on Failure catch (failure) {
       if (isOver(ref)) return;
       _asking = false;
@@ -157,17 +158,19 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
         unawaited(ref.read(unfinishedCheckoutProvider.notifier).forget(token));
         return;
       }
+      problem = failure;
       pause = failure is ApiFailure && failure.isRateLimited
           ? waitAfterRateLimit(failure.retryAfter)
           : waitAfterFailure;
-      state = WaitingForPayment(failure);
     }
-    if (!ref.read(appActiveProvider)) return;
-    if (ref.read(clockProvider)().add(pause).isAfter(_until)) {
-      state = WaitTimedOut(token.substring(0, math.min(8, token.length)));
+    final active = ref.read(appActiveProvider);
+    if (active && ref.read(clockProvider)().add(pause).isAfter(_until)) {
+      if (state is! WaitTimedOut) state = WaitTimedOut(token.substring(0, math.min(8, token.length)));
+      if (pause < waitAfterTimeOut) pause = waitAfterTimeOut;
     } else {
-      _next = Timer(pause, () => unawaited(_ask(ref)));
+      state = problem == null ? const WaitingForPayment() : WaitingForPayment(problem);
     }
+    if (active) _next = Timer(pause, () => unawaited(_ask(ref)));
   }
 }
 
