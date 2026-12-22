@@ -97,9 +97,6 @@ abstract class OpenOrderNotifier<T> extends RefreshableNotifier<T> {
       atDeadline = Timer(wait.isNegative ? Duration.zero : wait, readUnlessHeld);
     });
 
-    ref.listen(appActiveProvider, (_, active) {
-      if (active) unawaited(refresh());
-    });
     ref.onDispose(() {
       period.cancel();
       atDeadline?.cancel();

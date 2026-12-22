@@ -790,6 +790,20 @@ void main() {
       expect(readsBehind(), [2, 2]);
     });
 
+    formTest('reads them again when the form was closed while it waited for the first send', () {
+      behind();
+      app.api.reply('GET', _serviceRoute, serviceAnswer(fields: []));
+      final page = app.container.listen(orderFormProvider(42), (_, _) {});
+      settle();
+      form().proceed();
+      app.api.problem('POST', _orders, 409, ApiCodes.idempotencyInProgress);
+      place();
+      page.close();
+      time.elapse(second * 10);
+      expect(sends(), hasLength(1));
+      expect(readsBehind(), [2, 2]);
+    });
+
     formTest('is not an ordinary refusal, which reads nothing', () {
       behind();
       reachReview();

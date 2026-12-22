@@ -128,14 +128,14 @@ void main() {
       });
     });
 
-    test('waits while the app is away and is read at once when it returns', () {
+    test('waits while the app is away and is read once when it returns', () {
       run((time, app) {
         open(time, app, orderAnswer(changes: {'canCancel': true, 'cancelUntil': '2026-11-07T12:00:05.000Z'}));
         app.container.read(appActiveProvider.notifier).report(active: false);
         time.elapse(half * 3);
         expect(reads(app), 1);
         app.container.read(appActiveProvider.notifier).report(active: true);
-        time.elapse(Duration.zero);
+        time.elapse(second);
         expect(reads(app), 2);
       });
     });
@@ -269,7 +269,8 @@ void main() {
         expect(readsOfAll(app), [1, 1, 1, 1]);
         app.container.read(appActiveProvider.notifier).report(active: true);
         time.elapse(second);
-        expect(readsOfAll(app), [3, 2, 2, 2]);
+        expect(shown(app).status, OrderStatus.rejected);
+        expect(readsOfAll(app), [2, 2, 2, 2]);
       });
     });
 

@@ -136,7 +136,7 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
       }
     } on Failure catch (failure) {
       // The order may exist all the same, whether or not the form is still there to say so.
-      if (failure.isOutcomeUnknown) bus.add(ordersChanged);
+      if (failure.isOutcomeUnknown || failure is CancelledFailure) bus.add(ordersChanged);
       if (isOver(ref) || failure is CancelledFailure) return;
       if (_answers(failure)) _unanswered = null;
       await _refused(failure);
@@ -165,11 +165,8 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     return draft;
   }
 
-  /// Whether the API said what became of the order: not while its first send still runs, nor when it only asks to wait.
-  bool _answers(Failure failure) => switch (failure) {
-    final ApiFailure api => !api.isOutcomeUnknown && !api.isRateLimited && api.code != ApiCodes.idempotencyInProgress,
-    _ => false,
-  };
+  /// Whether the API said what became of the order. One that only asks to slow down says nothing of the send before.
+  bool _answers(Failure failure) => failure is ApiFailure && !failure.isOutcomeUnknown && !failure.isRateLimited;
 
   /// Sends the order, and again with the same key while the first send of it still runs.
   Future<MerchantOrder> _send(Ref ref, OrdersRepository repository, Map<String, Object?> body, String key) async {
