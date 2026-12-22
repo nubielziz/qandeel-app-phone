@@ -158,7 +158,7 @@ final class ApiFailure extends Failure {
   bool get isUnauthorized => status == 401;
 
   @override
-  bool get isOutcomeUnknown => status >= 500;
+  bool get isOutcomeUnknown => status >= 500 || code == ApiCodes.idempotencyInProgress;
 
   /// The first problem of a field, by its exact path.
   FieldFailure? field(String path) {
