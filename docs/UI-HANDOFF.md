@@ -168,6 +168,34 @@ Every amount here is in US dollars. The website may add an estimate in the shop'
 
 The providers of one family answer the other with `RANK_NOT_ALLOWED` and send nothing: choose the screen by `accountProvider`.
 
+## Checkout
+
+Customers buy here; visitors too, but only when the build (`GUEST_CHECKOUT`) and the shop both allow it. A merchant never does: every step leads to its own order form. The app watches `unfinishedCheckoutProvider` from its start, so that a record never waits for another account.
+
+| Need | Take | Notes |
+|---|---|---|
+| The form of a service | `checkoutFormProvider((slug: …, quantity: …))` | `quantity` null = the service's own; states below |
+| The checkout that is open | `openCheckoutProvider(token)` | also for `AppDestination.checkoutSession` and `checkoutResume`; states below |
+| The wait for the payment | `paymentWaitProvider(token)` | also for `checkoutReturn`. It asks every 3 s while the app is in front, for two minutes: `WaitingForPayment(note)`, `PaymentReceived(checkout)` = open the order by its `trackingToken`, `WaitTimedOut(reference)` with `checkAgain()`, `WaitNotFound` |
+| Time left of the price | `countdownProvider(checkout.expiresAt)` | seconds; `clockText` writes them |
+| "Continue your checkout" | `unfinishedCheckoutProvider` | null = none; else open its `token` |
+
+**The form** is `FormSignIn`, `FormMerchant(serviceId)` (open `orderFormProvider(serviceId)`), `FormClosed(gone)`, `FormClosed(file)` (lead to support: the team handles these), `FormUnavailable(failure)` with `retry()`, `FormReady`, or `FormOpened(token)`: go on with the token. `FormReady` has
+- the boxes: the email (`emailLocked` for an account), the country when `asksCountry` (from `offeredCountriesProvider`), a region when `regions` is not empty, `service.fields`, the quantity when `asksQuantity`. Set them with `setEmail`, `setCountry`, `setRegion`, `setInput(key, text)`, `setQuantity`; `submit()` opens the checkout.
+  Sentences stand in `errors` under `email`, `country`, `region`, `quantity` and `inputs.<key>`;
+- `estimatedNet`, `estimatedTax`, `estimatedTotal`: estimates, with tax once `isTaxKnown`. `pricing` = a new price is on its way. `quantityChanged` = say that the service sells other quantities now;
+- `problem`: a message for the whole form, with a `reference` for support and a `wayOut` (`signIn`, `support`, `reopen`, `addFunds`).
+
+**The open checkout**:
+- `CheckoutLoading`, `CheckoutLoadFailed(failure)` with `retry()`, `CheckoutNotFound`, `CheckoutForMerchant(checkout)` (open `orderFormProvider(checkout.service.id)`).
+- `CheckoutOpen`: the amounts are `checkout.display`; the balance pays `checkout.usd`. One box for each of `checkout.consent.requiredPurposes`, ticked by `accepted`, set with `accept(purpose, …)`; `unticked` are the forgotten ones; `marketing` is optional. The ways to pay are `balance` (with its `note(checkout.currency)`)
+  and `checkout.paymentMethods`; `choice` null = there is none. `choose(…)`, then `pay()`.
+- `payment`: `PaymentSending` = busy. `PaymentPage(opened: …)` = the payment page is open in a browser tab: show the wait, and offer the page again with `openPaymentPage()`, which never starts a second payment.
+- `problem` as in the form. `reopen` opens the form with `restart`.
+- `CheckoutPaid`: without a `trackingToken` the order is being made, so show the wait.
+- `CheckoutAwaitingPayment`: the price lock ended after a payment page was handed out. Show the wait, and offer `restart` only after `WaitTimedOut`: earlier it invites a second payment.
+- `CheckoutExpired`: offer `restart`; null = the service is not on sale, lead to the catalog.
+
 ## Orders
 
 **Merchants** order from their price list. The amounts are in US dollars.
