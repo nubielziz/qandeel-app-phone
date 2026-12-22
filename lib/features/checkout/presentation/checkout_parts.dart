@@ -384,11 +384,3 @@ class CheckoutNotFoundMessage extends StatelessWidget {
 /// Opens the next page of the purchase in place of the page of [context].
 void replaceWith(BuildContext context, Widget page) =>
     unawaited(Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => page)));
-
-/// Opens a merchant's order form in place of the page of [context].
-void toOrderForm(BuildContext context, int serviceId, {String? imei, int? quantity}) {
-  final navigator = Navigator.of(context);
-  final route = ModalRoute.of(context);
-  Go.of(context).orderAgain(serviceId, imei: imei, quantity: quantity);
-  if (route != null && route.isActive && !route.isCurrent) navigator.removeRoute(route);
-}

@@ -135,7 +135,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
     ),
     CheckoutNotFound() => const CheckoutNotFoundMessage(),
     CheckoutForMerchant(:final checkout) => MerchantMessage(
-      onOrder: () => toOrderForm(context, checkout.service.id, quantity: checkout.quantity),
+      onOrder: () => Go.of(context).orderAgain(checkout.service.id, quantity: checkout.quantity, replace: true),
     ),
     CheckoutExpired(:final restart) => StageMessage(
       icon: LucideIcons.timer,

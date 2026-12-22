@@ -9,26 +9,32 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/format/dates.dart';
-import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
-import 'package:imei_hub/features/wallet/domain/statement.dart';
 import 'package:intl/intl.dart';
+
+/// The first and the last day of what a list shows, as the API takes them (`YYYY-MM-DD`). Null leaves that end open.
+typedef Days = ({String? from, String? to});
+
+const Days allDays = (from: null, to: null);
 
 DateTime? _dayOf(String? text) => text == null ? null : DateTime.parse('${text}T00:00:00Z');
 
 /// "Nov 1, 2026 to Nov 9, 2026".
-String daysText(StatementRange range) => switch ((_dayOf(range.from), _dayOf(range.to))) {
+String daysText(Days days) => switch ((_dayOf(days.from), _dayOf(days.to))) {
   (null, null) => 'All days',
   (final from?, null) => 'From ${formatDate(from)}',
   (null, final to?) => 'Until ${formatDate(to)}',
   (final from?, final to?) => from == to ? formatDate(from) : '${formatDate(from)} to ${formatDate(to)}',
 };
 
-/// Asks for the days the statement shows. The days are those of UTC, as every date of the app.
-Future<void> showDaysSheet(BuildContext context) =>
-    showSheet<void>(context, label: 'Choose the days', builder: (_) => const _DaysSheet());
+/// Asks for the days a list shows, starting from the [chosen] ones; null when the sheet was only closed. The days are those of UTC,
+/// as every date of the app.
+Future<Days?> showDaysSheet(BuildContext context, Days chosen) =>
+    showSheet<Days>(context, label: 'Choose the days', builder: (_) => _DaysSheet(chosen));
 
 class _DaysSheet extends ConsumerStatefulWidget {
-  const _DaysSheet();
+  const _DaysSheet(this.chosen);
+
+  final Days chosen;
 
   @override
   ConsumerState<_DaysSheet> createState() => _DaysSheetState();
@@ -38,7 +44,6 @@ class _DaysSheetState extends ConsumerState<_DaysSheet> {
   static const _quick = [7, 30, 90];
 
   late final DateTime _today;
-  late final bool _narrowed;
   DateTime? _first;
 
   /// Null while only the first day is chosen, which then stands for itself.
@@ -50,10 +55,8 @@ class _DaysSheetState extends ConsumerState<_DaysSheet> {
     super.initState();
     final now = ref.read(clockProvider)().toUtc();
     _today = DateTime.utc(now.year, now.month, now.day);
-    final range = ref.read(statementRangeProvider);
-    _narrowed = range != const StatementRange.all();
-    _first = _dayOf(range.from);
-    _last = _dayOf(range.to);
+    _first = _dayOf(widget.chosen.from);
+    _last = _dayOf(widget.chosen.to);
     _show(_last ?? _today);
   }
 
@@ -77,11 +80,7 @@ class _DaysSheetState extends ConsumerState<_DaysSheet> {
 
   static String? _wire(DateTime? day) => day?.toIso8601String().substring(0, 10);
 
-  void _apply(DateTime? first, DateTime? last) {
-    // Never refused: the days are always in order here.
-    ref.read(statementRangeProvider.notifier).choose(from: _wire(first), to: _wire(last));
-    Navigator.pop(context);
-  }
+  static Days _days(DateTime? first, DateTime? last) => (from: _wire(first), to: _wire(last));
 
   @override
   Widget build(BuildContext context) {
@@ -90,12 +89,11 @@ class _DaysSheetState extends ConsumerState<_DaysSheet> {
     final length = first == null || last != _today ? null : _today.difference(first).inDays + 1;
     return SheetMessage(
       title: 'Choose the days',
-      text: first == null
-          ? 'Tap the first day and then the last one.'
-          : daysText(StatementRange(from: _wire(first), to: _wire(last))),
+      text: first == null ? 'Tap the first day and then the last one.' : daysText(_days(first, last)),
       actions: [
-        AppButton('Show', onTap: first == null ? null : () => _apply(first, last)),
-        if (_narrowed) AppButton('Clear dates', kind: ButtonKind.outline, onTap: () => _apply(null, null)),
+        AppButton('Show', onTap: first == null ? null : () => Navigator.pop(context, _days(first, last))),
+        if (widget.chosen != allDays)
+          AppButton('Clear dates', kind: ButtonKind.outline, onTap: () => Navigator.pop(context, allDays)),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

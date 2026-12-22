@@ -54,7 +54,7 @@ final class RecordingRoutes implements AppRoutes {
       orders.add((service: service, imei: imei, quantity: quantity));
 
   @override
-  void orderAgain(int serviceId, {String? imei, int? quantity}) =>
+  void orderAgain(int serviceId, {String? imei, int? quantity, bool replace = false}) =>
       ordersAgain.add((serviceId: serviceId, imei: imei, quantity: quantity));
 
   @override

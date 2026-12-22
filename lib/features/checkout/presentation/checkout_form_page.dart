@@ -99,7 +99,8 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
     if (box != null && (form.inputs[box.key] ?? '').isEmpty) _form.setInput(box.key, imei);
   }
 
-  void _toOrderForm(int serviceId) => toOrderForm(context, serviceId, imei: widget.imei, quantity: widget.quantity);
+  void _toOrderForm(int serviceId) =>
+      Go.of(context).orderAgain(serviceId, imei: widget.imei, quantity: widget.quantity, replace: true);
 
   void _toCheckout(String token) =>
       replaceWith(context, CheckoutPage(token, art: (_filled?.service.service ?? widget.known)?.art));

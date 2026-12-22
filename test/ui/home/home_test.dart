@@ -328,11 +328,13 @@ void main() {
       await screen.tap(find.bySemanticsLabel('SamsTool Online, one month access'));
       await screen.tap(find.bySemanticsLabel('OumseGsm ToolPro, HOT'));
       await screen.tap(find.text('View all').first);
+      await screen.settle();
+      await screen.tap(find.text('OumseGsm ToolPro').last);
       expect(screen.routes.visited, const [
         AppDestination.services(types: ['server']),
         AppDestination.services(types: ['server']),
         AppDestination.services(categories: ['3-group']),
-        AppDestination.services(),
+        AppDestination.services(categories: ['3-group']),
       ]);
 
       await scrollBy(screen, 700);

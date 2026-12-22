@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/days_sheet.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
@@ -30,7 +31,6 @@ import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/statement.dart';
-import 'package:imei_hub/features/wallet/presentation/wallet_days_sheet.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_head.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_rows.dart';
 
@@ -39,6 +39,13 @@ class WalletStatement extends ConsumerWidget {
   const WalletStatement(this.family, {super.key});
 
   final AccountFamily family;
+
+  static Future<void> _chooseDays(BuildContext context, WidgetRef ref, StatementRange range) async {
+    final controller = ref.read(statementRangeProvider.notifier);
+    final days = await showDaysSheet(context, (from: range.from, to: range.to));
+    // Never refused: the days of the sheet are always in order.
+    if (days != null) controller.choose(from: days.from, to: days.to);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,7 +67,7 @@ class WalletStatement extends ConsumerWidget {
                     label: 'Choose the days',
                     size: 21,
                     color: context.colors.accentInk,
-                    onTap: () => showDaysSheet(context),
+                    onTap: () => _chooseDays(context, ref, range),
                   ),
           ),
         ),
@@ -136,7 +143,10 @@ class _Narrowed extends ConsumerWidget {
         Expanded(
           child: Semantics(
             liveRegion: true,
-            child: Text(daysText(range), style: AppType.smallMedium.copyWith(color: context.colors.inkSoft)),
+            child: Text(
+              daysText((from: range.from, to: range.to)),
+              style: AppType.smallMedium.copyWith(color: context.colors.inkSoft),
+            ),
           ),
         ),
         Padding(

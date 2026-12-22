@@ -23,8 +23,10 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/application/home_controllers.dart';
+import 'package:imei_hub/features/catalog/domain/catalog_query.dart';
 import 'package:imei_hub/features/catalog/domain/chosen_categories.dart';
 import 'package:imei_hub/features/catalog/domain/home.dart';
+import 'package:imei_hub/features/catalog/presentation/categories_sheet.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
@@ -515,6 +517,12 @@ class HomeCategories extends ConsumerWidget {
   /// The distance to the banners.
   static const _above = 26.0;
 
+  static Future<void> _showAll(BuildContext context) async {
+    final routes = Go.of(context);
+    final choice = await showCategoriesSheet(context, CatalogQuery());
+    if (choice != null) routes.to(AppDestination.services(categories: [?choice.category?.slug]));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => Loaded(
     ref.watch(topCategoriesProvider),
@@ -527,7 +535,7 @@ class HomeCategories extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: _above),
-              HomeTitle('Top Categories', onAll: () => Go.of(context).to(const AppDestination.services())),
+              HomeTitle('Top Categories', onAll: () => _showAll(context)),
               SingleChildScrollView(
                 key: const PageStorageKey('home_categories'),
                 scrollDirection: Axis.horizontal,

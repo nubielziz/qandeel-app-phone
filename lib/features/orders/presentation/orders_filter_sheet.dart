@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/days_sheet.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
@@ -9,10 +10,6 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
-import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/core_providers.dart';
-import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
 import 'package:imei_hub/features/orders/domain/order_filters.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
@@ -42,9 +39,6 @@ class _OrderFilters extends ConsumerStatefulWidget {
 }
 
 class _OrderFiltersState extends ConsumerState<_OrderFilters> {
-  /// No order is older than this.
-  static final _firstDay = DateTime(2010);
-
   /// What the person set so far. The list follows with "Apply filters".
   late MerchantOrderFilter _draft = ref.read(merchantOrderFilterProvider);
 
@@ -70,50 +64,15 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
     if (answer != null && mounted) setState(() => _draft = change(answer.value));
   }
 
-  /// Lets the person take a day between [first] and [last]. The API counts its days in UTC, and so does the calendar.
-  Future<void> _pickDay(String chosen, {required bool isFrom}) async {
-    final now = ref.read(clockProvider)().toUtc();
-    final today = DateTime(now.year, now.month, now.day);
-    final last = DateTime.tryParse(isFrom ? _draft.to : '') ?? today;
-    final first = DateTime.tryParse(isFrom ? '' : _draft.from) ?? _firstDay;
-    final day = await showDatePicker(
-      context: context,
-      initialDate: DateTime.tryParse(chosen) ?? last,
-      currentDate: today,
-      firstDate: first,
-      lastDate: last,
-      initialEntryMode: DatePickerEntryMode.calendarOnly,
-      helpText: isFrom ? 'From' : 'To',
-      builder: _inColours,
-    );
-    if (day == null || !mounted) return;
-    final text = day.toIso8601String().substring(0, 10);
-    setState(() => _draft = isFrom ? _draft.copyWith(from: text) : _draft.copyWith(to: text));
+  Future<void> _chooseDays() async {
+    final days = await showDaysSheet(context, _days);
+    if (days == null || !mounted) return;
+    setState(() => _draft = _draft.copyWith(from: days.from ?? '', to: days.to ?? ''));
   }
 
-  /// The calendar in the colours and the letters of the app.
-  static Widget _inColours(BuildContext context, Widget? calendar) {
-    final colors = context.colors;
-    final button = TextButton.styleFrom(foregroundColor: colors.accentInk, textStyle: AppType.buttonSmall);
-    return DatePickerTheme(
-      data: DatePickerThemeData(
-        backgroundColor: colors.over,
-        dividerColor: colors.line,
-        headerForegroundColor: colors.ink,
-        headerHeadlineStyle: AppType.stageTitle,
-        headerHelpStyle: AppType.smallStrong,
-        subHeaderForegroundColor: colors.inkSoft,
-        toggleButtonTextStyle: AppType.bodyStrong,
-        weekdayStyle: AppType.smallStrong.copyWith(color: colors.inkFaint),
-        dayStyle: AppType.body,
-        yearStyle: AppType.body,
-        cancelButtonStyle: button,
-        confirmButtonStyle: button,
-      ),
-      // Its days have a fixed place, which larger digits do not fit into.
-      child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: calendar!),
-    );
-  }
+  Days get _days => (from: _dayOf(_draft.from), to: _dayOf(_draft.to));
+
+  static String? _dayOf(String day) => day.isEmpty ? null : day;
 
   Future<void> _export() async {
     // The file holds what the list shows, so both follow the same filters.
@@ -128,7 +87,7 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
   @override
   Widget build(BuildContext context) {
     final export = ref.watch(orderExportProvider);
-    final MerchantOrderFilter(:status, :type, :from, :to, :sort) = _draft;
+    final MerchantOrderFilter(:status, :type, :sort) = _draft;
     final statuses = {
       null: 'All',
       for (final status in OrderStatus.values)
@@ -145,10 +104,6 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
       OrderSort.totalDown: 'Highest total',
       OrderSort.totalUp: 'Lowest total',
     };
-    final days = [
-      ChoiceField(label: 'From', value: _dayText(from), hint: 'Any day', onTap: () => _pickDay(from, isFrom: true)),
-      ChoiceField(label: 'To', value: _dayText(to), hint: 'Any day', onTap: () => _pickDay(to, isFrom: false)),
-    ];
     return SheetMessage(
       title: 'Filters',
       actions: [
@@ -187,14 +142,7 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
             value: types[type],
             onTap: () => _choose('Type', types, type, (value) => _draft.copyWith(type: value)),
           ),
-          if (context.largeText)
-            ...days
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: [for (final day in days) Expanded(child: day)],
-            ),
+          ChoiceField(label: 'Days', value: daysText(_days), onTap: _chooseDays),
           ChoiceField(
             label: 'Sort by',
             value: sorts[sort],
@@ -213,6 +161,4 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
       ),
     );
   }
-
-  static String? _dayText(String day) => day.isEmpty ? null : formatDate(DateTime.parse('${day}T00:00:00Z'));
 }

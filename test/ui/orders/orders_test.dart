@@ -143,16 +143,11 @@ void main() {
       await screen.tap(find.text('Server'));
       await screen.tap(_field('Sort by'));
       await screen.tap(find.text('Oldest first'));
-      await screen.tap(_field('From'));
-      await screen.tap(find.text('3').last);
-      await screen.tap(find.text('OK'));
-      expect(_button('From, Nov 3, 2026'), findsOne);
-      await screen.tap(_field('To'));
-      // Nothing before the first day can be taken.
-      await screen.tap(find.text('2').last);
-      await screen.tap(find.text('7').last);
-      await screen.tap(find.text('OK'));
-      expect(_button('To, Nov 7, 2026'), findsOne);
+      await screen.tap(_field('Days'));
+      await screen.tap(find.bySemanticsLabel('Nov 3, 2026'));
+      await screen.tap(find.bySemanticsLabel('Nov 7, 2026'));
+      await screen.tap(find.text('Show'));
+      expect(_button('Days, Nov 3, 2026 to Nov 7, 2026'), findsOne);
       expect(screen.api.sent('GET', _merchantList), hasLength(1));
 
       await screen.tap(find.text('Apply filters'));

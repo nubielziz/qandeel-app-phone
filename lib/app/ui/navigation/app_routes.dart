@@ -148,8 +148,9 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
             _pushInstead(route, of: _link ?? _signIn);
             _link = route;
           case CheckoutSessionDestination() || CheckoutResumeDestination() || CheckoutReturnDestination():
-            _push(route, replace: replace);
-            _order ??= route;
+            // Two pages of one purchase would both follow its payment.
+            _order == null ? _push(route, replace: replace) : _pushInstead(route, of: _order);
+            _order = route;
           case _:
             _push(route, replace: replace);
             // It took the place of the first page of a sign-in or an order, but belongs to neither.
@@ -223,15 +224,16 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
   );
 
   @override
-  void orderAgain(int serviceId, {String? imei, int? quantity}) => _startOrder(
+  void orderAgain(int serviceId, {String? imei, int? quantity, bool replace = false}) => _startOrder(
     OwnPasswordGate(
       child: OrderFormPage(serviceId: serviceId, imei: imei, quantity: quantity),
     ),
+    replace: replace,
   );
 
-  void _startOrder(Widget page) {
+  void _startOrder(Widget page, {bool replace = false}) {
     final route = _pageRoute(page);
-    _push(route);
+    _push(route, replace: replace);
     _order ??= route;
   }
 
