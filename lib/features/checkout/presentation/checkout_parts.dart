@@ -1,11 +1,9 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
-import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
@@ -114,60 +112,21 @@ String deliverySentence(String time) => switch (time.trim()) {
   final time => 'Delivery time: $time',
 };
 
-/// The bar with the main button of a step. Why the step was refused opens over the button, and scrolls by itself when its text is
-/// large, so that the button never leaves the screen.
-class CheckoutBar extends StatelessWidget {
-  const CheckoutBar({required this.button, required this.problem, super.key, this.onReopen, this.note});
-
-  /// The most of the screen a refusal takes. The keyboard takes from it first, so that the box that is typed in keeps its room.
-  static const _share = 0.36;
-
-  final Widget button;
-  final CheckoutProblem? problem;
-
-  /// Starts a new checkout, for the refusals of an open one that ask for it.
-  final VoidCallback? onReopen;
-
-  /// Small words under the button.
-  final Widget? note;
-
-  @override
-  Widget build(BuildContext context) {
-    final room = MediaQuery.sizeOf(context).height * _share - MediaQuery.viewInsetsOf(context).bottom;
-    final problem = this.problem;
-    return BottomBar(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: math.max(0, room)),
-            child: SingleChildScrollView(
-              child: Refusal(
-                problem?.message,
-                reference: problem?.reference,
-                action: _wayOut(context, problem?.wayOut),
-                padding: const EdgeInsets.only(bottom: 12),
-              ),
-            ),
-          ),
-          button,
-          if (note case final note?) Padding(padding: const EdgeInsets.only(top: 9), child: note),
-        ],
-      ),
-    );
-  }
-
-  Widget? _wayOut(BuildContext context, CheckoutWayOut? wayOut) => switch (wayOut) {
-    null => null,
-    CheckoutWayOut.signIn => LinkButton('Sign in', onTap: () => Go.of(context).to(const AppDestination.signIn())),
-    CheckoutWayOut.support => LinkButton(
-      'Contact support',
-      onTap: () => Go.of(context).to(const AppDestination.support()),
-    ),
-    CheckoutWayOut.addFunds => LinkButton('Add funds', onTap: () => Go.of(context).to(const AppDestination.addFunds())),
-    CheckoutWayOut.reopen => LinkButton('Start a new checkout', onTap: onReopen),
-  };
+/// Why a step was refused, with what helps. [onReopen] starts a new checkout, for the refusals of an open one that ask for it.
+Refusal checkoutRefusal(BuildContext context, CheckoutProblem? problem, {VoidCallback? onReopen}) {
+  LinkButton lead(String label, AppDestination destination) =>
+      LinkButton(label, onTap: () => Go.of(context).to(destination));
+  return Refusal(
+    problem?.message,
+    reference: problem?.reference,
+    action: switch (problem?.wayOut) {
+      null => null,
+      CheckoutWayOut.signIn => lead('Sign in', const AppDestination.signIn()),
+      CheckoutWayOut.support => lead('Contact support', const AppDestination.support()),
+      CheckoutWayOut.addFunds => lead('Add funds', const AppDestination.addFunds()),
+      CheckoutWayOut.reopen => LinkButton('Start a new checkout', onTap: onReopen),
+    },
+  );
 }
 
 /// A message that stands in the middle of the page, and scrolls where it does not fit.
@@ -244,44 +203,6 @@ class InfoStrip extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-/// The boxes of a form by name, so that the first one that is wrong can be shown and focused.
-final class FormBoxes {
-  final Map<String, FocusNode> _boxes = {};
-  final Map<String, FocusNode> _fields = {};
-
-  /// Stands around one box. It takes no focus itself.
-  Widget box(String name, Widget child) => Focus(
-    key: ValueKey(name),
-    focusNode: _boxes.putIfAbsent(name, () => FocusNode(canRequestFocus: false, skipTraversal: true)),
-    child: child,
-  );
-
-  /// The focus of a text field that moves it by itself, as the box of an IMEI does.
-  FocusNode field(String name) => _fields.putIfAbsent(name, FocusNode.new);
-
-  /// Scrolls the box into view and gives the focus to the control in it.
-  void reveal(String name) {
-    final box = _boxes[name];
-    final context = box?.context;
-    if (box == null || context == null) return;
-    unawaited(
-      Scrollable.ensureVisible(
-        context,
-        alignment: 0.2,
-        duration: context.motion(Motion.change),
-        curve: Motion.changeCurve,
-      ),
-    );
-    box.traversalDescendants.firstOrNull?.requestFocus();
-  }
-
-  void dispose() {
-    for (final node in [..._fields.values, ..._boxes.values]) {
-      node.dispose();
-    }
   }
 }
 

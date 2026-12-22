@@ -3,11 +3,15 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/auth/application/auth_controllers.dart';
-import 'package:imei_hub/features/auth/presentation/sign_up_parts.dart';
+import 'package:imei_hub/features/auth/presentation/sign_in_form.dart';
 import 'package:imei_hub/features/auth/presentation/two_step_frame.dart';
 
 /// The step of a sign-in with a temporary password: the person chooses the password of the account. The app shows it
@@ -20,16 +24,13 @@ class NewPasswordPage extends ConsumerStatefulWidget {
 }
 
 class _NewPasswordPageState extends ConsumerState<NewPasswordPage> {
-  final _focus = {'password': FocusNode(), 'confirm': FocusNode()};
-  late final _answer = FormAnswer(_focus.keys);
+  final _boxes = FormBoxes(const ['password', 'confirm']);
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
 
   @override
   void dispose() {
-    for (final node in _focus.values) {
-      node.dispose();
-    }
+    _boxes.dispose();
     _password.dispose();
     _confirmation.dispose();
     super.dispose();
@@ -41,9 +42,8 @@ class _NewPasswordPageState extends ConsumerState<NewPasswordPage> {
   }
 
   void _answered(ActionState<void> state) {
-    setState(() => _answer.follow(state));
+    setState(() => _boxes.follow(state.failure));
     if (state is ActionDone) TextInput.finishAutofillContext();
-    if (state is ActionFailed) _answer.lead(_focus);
   }
 
   @override
@@ -51,11 +51,10 @@ class _NewPasswordPageState extends ConsumerState<NewPasswordPage> {
     ref.listen(newPasswordProvider, (_, state) => _answered(state));
     final busy = ref.watch(newPasswordProvider).isRunning;
     return SignInStepFrame(
-      bottom: FormBar(
-        refusal: _answer.refusal,
+      child: FormFrame(
+        padding: const EdgeInsets.fromLTRB(AppPage.side, 4, AppPage.side, 24),
+        refusal: Refusal.of(_boxes.refusal),
         button: AppButton('Save and continue', onTap: _submit, busy: busy),
-      ),
-      child: FormScroll(
         child: IgnorePointer(
           ignoring: busy,
           child: AutofillGroup(
@@ -67,38 +66,44 @@ class _NewPasswordPageState extends ConsumerState<NewPasswordPage> {
                   'Choose your own password',
                   'Our team gave you a temporary password. Choose a new one to continue.',
                 ),
-                AppField(
-                  label: 'New password',
-                  hint: '10 characters or more',
-                  controller: _password,
-                  focus: _focus['password'],
-                  error: _answer.errors['password'],
-                  attempt: _answer.attempt,
-                  note: passwordRules,
-                  secret: true,
-                  action: TextInputAction.next,
-                  autofill: const [AutofillHints.newPassword],
-                  // Whether both are alike is open again too.
-                  onChanged: (_) => setState(
-                    () => _answer
-                      ..changed('password')
-                      ..changed('confirm'),
+                _boxes.box(
+                  'password',
+                  AppField(
+                    label: 'New password',
+                    hint: '10 characters or more',
+                    controller: _password,
+                    focus: _boxes.focusOf('password'),
+                    error: _boxes['password'],
+                    attempt: _boxes.attempt,
+                    note: passwordRules,
+                    secret: true,
+                    action: TextInputAction.next,
+                    autofill: const [AutofillHints.newPassword],
+                    // Whether both are alike is open again too.
+                    onChanged: (_) => setState(
+                      () => _boxes
+                        ..changed('password')
+                        ..changed('confirm'),
+                    ),
+                    // The next stop of the keyboard would be the eye of this box.
+                    onSubmitted: (_) => _boxes.focusOf('confirm').requestFocus(),
                   ),
-                  // The next stop of the keyboard would be the eye of this box.
-                  onSubmitted: (_) => _focus['confirm']!.requestFocus(),
                 ),
                 const SizedBox(height: 14),
-                AppField(
-                  label: 'Confirm new password',
-                  controller: _confirmation,
-                  focus: _focus['confirm'],
-                  error: _answer.errors['confirm'],
-                  attempt: _answer.attempt,
-                  secret: true,
-                  action: TextInputAction.done,
-                  autofill: const [AutofillHints.newPassword],
-                  onChanged: (_) => setState(() => _answer.changed('confirm')),
-                  onSubmitted: (_) => _submit(),
+                _boxes.box(
+                  'confirm',
+                  AppField(
+                    label: 'Confirm new password',
+                    controller: _confirmation,
+                    focus: _boxes.focusOf('confirm'),
+                    error: _boxes['confirm'],
+                    attempt: _boxes.attempt,
+                    secret: true,
+                    action: TextInputAction.done,
+                    autofill: const [AutofillHints.newPassword],
+                    onChanged: (_) => setState(() => _boxes.changed('confirm')),
+                    onSubmitted: (_) => _submit(),
+                  ),
                 ),
               ],
             ),

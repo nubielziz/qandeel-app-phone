@@ -49,15 +49,21 @@ String dayOf(DateTime moment, {required DateTime now}) {
   return day == formatDate(now) ? 'Today' : day;
 }
 
+/// The sentence for a wrong field of a ticket. A message that is too long says how much fits: that of a new ticket is called
+/// `message` by the API, that of a reply `body`.
+String ticketFieldText(FieldFailure wrong) => switch (wrong) {
+  FieldFailure(field: 'message' || 'body', code: 'too_long') =>
+    'A message can have up to ${formatNumber(ticketMessageMax)} characters.',
+  _ => fieldText(wrong),
+};
+
 /// Why the last message was not sent, by its first wrong part when the failure names one; null when nothing is in its way.
 String? sendingProblem(TicketChat chat) => switch (chat.sendFailure) {
   null => null,
   ValidationFailure(:final fields) || ApiFailure(:final fields) when fields.isNotEmpty => switch (fields.first) {
     // Said only as long as it is true: the files finish by themselves.
     FieldFailure(code: 'uploads_running') when !chat.attachments.isUploading => null,
-    FieldFailure(field: 'body', code: 'too_long') =>
-      'A message can have up to ${formatNumber(ticketMessageMax)} characters.',
-    final field => fieldText(field),
+    final field => ticketFieldText(field),
   },
   final failure => failureText(failure),
 };

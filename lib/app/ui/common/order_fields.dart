@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
-import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
@@ -91,13 +90,6 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
     });
   }
 
-  /// A form moves the focus to its first wrong box, also when that one shows an IMEI and has nothing to type into.
-  void _comeIntoView(bool focused) {
-    if (focused) {
-      context.findRenderObject()!.showOnScreen(duration: context.motion(Motion.change), curve: Motion.enterCurve);
-    }
-  }
-
   Future<void> _choose() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final chosen = await showChoiceSheet(
@@ -171,11 +163,11 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
           ],
         ),
         const SizedBox(height: 11),
+        // A form moves the focus to its first wrong box, also to one that has nothing to type into.
         Focus(
           focusNode: _focus,
           skipTraversal: true,
           includeSemantics: false,
-          onFocusChange: _comeIntoView,
           child: ImeiBoxes(normalizeImei(widget.value)),
         ),
         Opening(

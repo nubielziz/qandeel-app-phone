@@ -17,6 +17,7 @@ import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_api.dart';
+import '../common/helpers.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 import 'account_support.dart';
@@ -51,7 +52,7 @@ void main() {
   screenPictures(
     'account_trouble',
     page: _page,
-    height: 1690,
+    height: 1800,
     prepare: (screen) async {
       shopAnswers(screen.api);
       await signInMerchant(screen, account: const {'emailVerifiedAt': null}, numbers: false);
@@ -409,14 +410,25 @@ void main() {
       await screen.show(_page());
     }
 
-    testScreen('gets a new email, and the way to the email app', (screen) async {
+    testScreen('gets a new email, and the way to the mail app', (screen) async {
       await show(screen);
       screen.api.reply('POST', _resend, null);
       await screen.tap(find.text('Send the email again'));
-      expect(find.text('A new email is on its way to ops@zainmobilehub.example. Open the link in it.'), findsOneWidget);
+      expect(
+        find.text('A new email is on its way to ops@zainmobilehub.example. Copy the link in it and paste it here.'),
+        findsOneWidget,
+      );
       expect(find.text('Send the email again'), findsNothing);
-      await screen.tap(find.text('Open the email app'));
+      await screen.tap(find.text('Open your mail app'));
       expect(screen.phone.mailAppOpened, 1);
+    });
+
+    testScreen('takes the copied link, after the warning about a browser', (screen) async {
+      fillClipboard(screen.tester, 'https://shop.example/en/verify-email?token=abc123');
+      await show(screen);
+      expect(find.textContaining('If you open the link in a browser, sign in there'), findsOneWidget);
+      await screen.tap(find.text('Paste the link'));
+      expect(screen.routes.visited, [const AppDestination.verifyEmailLink('abc123')]);
     });
 
     testScreen('is left alone once it was confirmed on the website', (screen) async {

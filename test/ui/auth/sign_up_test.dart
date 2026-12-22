@@ -2,14 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/common/security_check.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/core/antibot/turnstile_check.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
+import 'package:imei_hub/features/auth/presentation/sign_in_form.dart';
 import 'package:imei_hub/features/auth/presentation/sign_up_page.dart';
-import 'package:imei_hub/features/auth/presentation/sign_up_parts.dart';
 
 import '../../support/fake_api.dart';
 import '../support/live.dart';
@@ -247,12 +248,13 @@ void main() {
     final person = Completer<void>();
     screen.app.human.gate = person.future;
     await screen.tap(button);
-    await screen.tester.drag(find.byType(FormScroll), const Offset(0, 400));
+    await screen.tester.drag(find.byType(FormFrame), const Offset(0, 400));
     await screen.pass();
     expect(inView(screen, find.byType(SecurityCheckCard)), isFalse);
 
     screen.security.state.value = TurnstileState.needsPerson;
-    await screen.pass();
+    // It opens first and then comes into view.
+    await screen.pass(800);
     expect(inView(screen, find.byType(SecurityCheckCard)), isTrue);
     expect(inView(screen, find.byWidget(screen.security.view)), isTrue);
 

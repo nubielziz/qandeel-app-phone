@@ -1,6 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/app/ui/icons/app_icon.dart';
+import 'package:imei_hub/app/ui/common/emailed_link.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -8,8 +10,6 @@ import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
-import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/auth/application/auth_controllers.dart';
@@ -22,22 +22,30 @@ import 'package:imei_hub/features/session/domain/account_profile.dart';
 ///
 /// Whoever confirms without being signed in proves the mailbox only: the API then ends the account's password and mails a link to
 /// choose a new one. A visitor reads that before the tap and after it.
-class VerifyEmailPage extends ConsumerWidget {
+class VerifyEmailPage extends ConsumerStatefulWidget {
   const VerifyEmailPage({required this.token, super.key});
 
   /// Works once: never shown.
   final String token;
 
+  @override
+  ConsumerState<VerifyEmailPage> createState() => _VerifyEmailPageState();
+}
+
+class _VerifyEmailPageState extends ConsumerState<VerifyEmailPage> {
   static const _over = EdgeInsets.only(bottom: 12);
 
+  /// Whether the new link was asked for here. The account page sends the same email, and its answer says nothing on this page.
+  bool _asked = false;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     ref
       ..listen(verifyEmailProvider, (_, now) {
         if (now.failure?.isSpentLink ?? false) Haptics.refusal();
       })
       ..listen(resendVerificationProvider, (_, now) {
-        if (now case ActionDone(:final value) when context.isOpenPage) {
+        if (now case ActionDone(:final value) when _asked && context.isOpenPage) {
           NoticeHost.of(context).done(switch (value) {
             VerificationMail.sent => 'A new link is on its way to your email',
             VerificationMail.alreadyVerified => 'Your email is verified',
@@ -64,19 +72,24 @@ class VerifyEmailPage extends ConsumerWidget {
               : AppButton('Continue', onTap: context.leavePage),
         ],
       ),
-      ActionFailed(:final failure) when failure.isSpentLink => _expired(context, ref, account),
+      ActionFailed(:final failure) when failure.isSpentLink => _expired(account),
       _ => LinkOutcome(
         stage: OrbitStage.paid,
         icon: LucideIcons.mail,
         title: 'Confirm your email',
         text: const TextSpan(text: 'Confirm your email address for your IMEI-HUB account. This does not sign you in.'),
-        body: visits ? const _PasswordEnds() : null,
+        body: visits
+            ? const InfoLine(
+                'You are not signed in on this phone. If you confirm now, your password stops working, two-step verification is '
+                'turned off, and we email you a link to choose a new password. Sign in first to keep them.',
+              )
+            : null,
         refusal: Refusal.of(state.failure, padding: _over),
         actions: [
           AppButton(
             'Verify my email',
             busy: state.isRunning,
-            onTap: () => ref.read(verifyEmailProvider.notifier).submit(token),
+            onTap: () => ref.read(verifyEmailProvider.notifier).submit(widget.token),
           ),
           if (visits)
             AppButton(
@@ -91,19 +104,22 @@ class VerifyEmailPage extends ConsumerWidget {
   }
 
   /// Only a merchant can ask for a new link here. A link that was used before may have done its work already.
-  Widget _expired(BuildContext context, WidgetRef ref, AccountProfile? account) {
+  Widget _expired(AccountProfile? account) {
     final resend = ref.watch(resendVerificationProvider);
     // Stays busy while the page leaves.
-    final resent = resend is ActionDone;
+    final resent = _asked && resend is ActionDone;
+    final resends = resent || ref.watch(verificationResendOfferedProvider);
     final (hint, actions) = switch (account) {
-      _ when ref.watch(verificationResendOfferedProvider) || resent => (
-        // Opened there without a session, the link does what it does here for a visitor.
-        'We can email you a new one. If it opens in a browser, sign in there before you confirm, or your password stops working.',
+      _ when resends => (
+        'We can email you a new one. Copy the link in it and paste it on your account page.',
         [
           AppButton(
             'Send a new link',
             busy: resend.isRunning || resent,
-            onTap: () => ref.read(resendVerificationProvider.notifier).submit(),
+            onTap: () {
+              setState(() => _asked = true);
+              unawaited(ref.read(resendVerificationProvider.notifier).submit());
+            },
           ),
         ],
       ),
@@ -128,35 +144,9 @@ class VerifyEmailPage extends ConsumerWidget {
       icon: LucideIcons.mail,
       title: 'This link has expired',
       text: TextSpan(text: 'Verification links work once and last 1 hour. $hint'),
-      refusal: Refusal.of(resend.failure, padding: _over),
+      body: resends ? const LinkWarning() : null,
+      refusal: Refusal.of(_asked ? resend.failure : null, padding: _over),
       actions: actions,
     );
   }
-}
-
-/// What confirming costs somebody who is not signed in.
-class _PasswordEnds extends StatelessWidget {
-  const _PasswordEnds();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 4),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: AppIcon(LucideIcons.info, size: 17, color: context.colors.inkFaint),
-        ),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Text(
-            'You are not signed in on this phone. If you confirm now, your password stops working, two-step verification is '
-            'turned off, and we email you a link to choose a new password. Sign in first to keep them.',
-            style: AppType.small.copyWith(color: context.colors.inkSoft),
-          ),
-        ),
-      ],
-    ),
-  );
 }

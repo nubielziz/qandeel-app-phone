@@ -77,7 +77,7 @@ class _TwoFactorSetUpState extends ConsumerState<TwoFactorSetUp> {
       failure: setup == null ? null : action.failure,
       onSend: (code) => unawaited(ref.read(twoFactorProvider.notifier).enable(code)),
       hasButton: possible && failure == null,
-      builder: (context, codeField) => SingleChildScrollView(
+      builder: (context, codeField) => Padding(
         padding: const EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, AppPage.side),
         child: !possible
             ? _NotPossible(account)

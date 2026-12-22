@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
@@ -58,64 +59,48 @@ class OrderReviewStep extends ConsumerWidget {
         : asksOwner && !stale
         ? 'Confirm with your fingerprint or screen lock'
         : null;
-    return OrderStepFrame(
-      form: form,
-      button: Column(
+    return FormFrame(
+      padding: orderStepPadding,
+      refusal: orderRefusal(context, ref, form),
+      button: HandoverSource(
+        key: payButton,
+        child: AppButton(
+          stale ? 'Reload price' : 'Pay $total',
+          icon: stale ? LucideIcons.refreshCw : (asksOwner ? LucideIcons.fingerprintPattern : null),
+          height: 56,
+          busy: busy,
+          onTap: onPay,
+        ),
+      ),
+      last: hint == null ? null : Semantics(liveRegion: form.isWaiting, child: Text(hint)),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HandoverSource(
-            key: payButton,
-            child: AppButton(
-              stale ? 'Reload price' : 'Pay $total',
-              icon: stale ? LucideIcons.refreshCw : (asksOwner ? LucideIcons.fingerprintPattern : null),
-              height: 56,
-              busy: busy,
-              onTap: onPay,
-            ),
-          ),
-          Opening(
-            child: hint == null
-                ? null
-                : Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.only(top: 9),
-                    child: Semantics(
-                      liveRegion: form.isWaiting,
-                      child: Text(
-                        hint,
-                        textAlign: TextAlign.center,
-                        style: AppType.caption.copyWith(color: colors.inkFaint),
-                      ),
-                    ),
+          _Ticket(head: head, rows: _rows(ref), total: total),
+          const SizedBox(height: 14),
+          _WalletCard(form, onAddFunds: busy ? null : () => Go.of(context).to(const AppDestination.addFunds())),
+          Opening(child: form.isLowBalance ? const _LowBalance() : null),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: AppIcon(LucideIcons.shieldCheck, size: 18, color: colors.success),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'The amount is held when you place the order, and returned if the order is cancelled or rejected.',
+                    style: AppType.small.copyWith(color: colors.inkSoft),
                   ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
-      children: [
-        _Ticket(head: head, rows: _rows(ref), total: total),
-        const SizedBox(height: 14),
-        _WalletCard(form, onAddFunds: busy ? null : () => Go.of(context).to(const AppDestination.addFunds())),
-        Opening(child: form.isLowBalance ? const _LowBalance() : null),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: AppIcon(LucideIcons.shieldCheck, size: 18, color: colors.success),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'The amount is held when you place the order, and returned if the order is cancelled or rejected.',
-                  style: AppType.small.copyWith(color: colors.inkSoft),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 

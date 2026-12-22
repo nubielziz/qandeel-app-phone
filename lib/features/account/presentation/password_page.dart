@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
@@ -14,8 +16,6 @@ import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/error/failure.dart';
-import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/account/application/security_controllers.dart';
 import 'package:imei_hub/features/account/presentation/security_cards.dart';
@@ -51,18 +51,14 @@ enum _Box {
 
 class _PasswordPageState extends ConsumerState<PasswordPage> {
   final _typed = {for (final box in _Box.values) box: TextEditingController()};
-  final _focus = {for (final box in _Box.values) box: FocusNode()};
-  int _attempt = 0;
-
-  /// Typed into since the last answer: what it said about these boxes is old.
-  final _edited = <_Box>{};
+  final _boxes = FormBoxes([for (final box in _Box.values) box.field]);
 
   @override
   void dispose() {
-    for (final box in _Box.values) {
-      _typed[box]!.dispose();
-      _focus[box]!.dispose();
+    for (final text in _typed.values) {
+      text.dispose();
     }
+    _boxes.dispose();
     super.dispose();
   }
 
@@ -72,100 +68,58 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
 
   /// The keyboard's "done" comes here too, before every rule is met.
   Future<void> _change() async {
-    if (!_rules.isGood) return _focus[_Box.next]!.requestFocus();
+    if (!_rules.isGood) return _boxes.leadTo(_Box.next.field);
     final change = ref.read(passwordChangeProvider.notifier);
     await change.change(current: _text(_Box.current), next: _text(_Box.next), confirmation: _text(_Box.again));
     if (!mounted) return;
-    switch (ref.read(passwordChangeProvider)) {
-      case ActionDone():
-        // The phone may keep the new password now, while the boxes still hold it.
-        TextInput.finishAutofillContext();
-        FocusScope.of(context).unfocus();
-        setState(() {
-          for (final box in _Box.values) {
-            _typed[box]!.clear();
-          }
-        });
-        change.reset();
-        Haptics.success();
-        NoticeHost.of(context).done('Password changed. You were signed out on your other devices.');
-      case ActionFailed(:final failure):
-        final wrong = _wrong(failure);
-        setState(() {
-          _attempt++;
-          _edited.clear();
-        });
-        // The first wrong box, or none: without the keyboard there is room to read the refusal.
-        final first = _Box.values.where(wrong.containsKey).firstOrNull;
-        first == null ? FocusScope.of(context).unfocus() : _focus[first]!.requestFocus();
-      case ActionIdle() || ActionRunning():
-    }
+    final state = ref.read(passwordChangeProvider);
+    setState(() => _boxes.follow(state.failure));
+    if (state is! ActionDone) return;
+    // The phone may keep the new password now, while the boxes still hold it.
+    TextInput.finishAutofillContext();
+    FocusScope.of(context).unfocus();
+    setState(() {
+      for (final text in _typed.values) {
+        text.clear();
+      }
+    });
+    change.reset();
+    Haptics.success();
+    NoticeHost.of(context).done('Password changed. You were signed out on your other devices.');
   }
 
   void _typedInto(_Box box) => setState(() {
-    _edited.add(box);
+    _boxes.changed(box.field);
     // Whether the two new passwords match changes with either of them.
-    if (box == _Box.next) _edited.add(_Box.again);
+    if (box == _Box.next) _boxes.changed(_Box.again.field);
   });
-
-  static Map<_Box, String> _wrong(Failure? failure) {
-    final fields = switch (failure) {
-      ApiFailure(:final fields) || ValidationFailure(:final fields) => fields,
-      _ => const <FieldFailure>[],
-    };
-    return {
-      for (final box in _Box.values)
-        if (fields.where((field) => field.field == box.field).firstOrNull case final field?) box: fieldText(field),
-    };
-  }
 
   @override
   Widget build(BuildContext context) {
     final hasPassword = ref.watch(accountProvider.select((account) => account?.hasPassword));
-    final state = ref.watch(passwordChangeProvider);
-    final wrong = _wrong(state.failure);
     final rules = _rules;
     return AppPage(
       bar: const TopBar('Password'),
-      bottom: hasPassword ?? false
-          ? BottomBar(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _refusal(wrong.isEmpty ? state.failure : null),
-                  AppButton(
-                    'Change password',
-                    busy: state.isRunning,
-                    onTap: rules.areMet && _text(_Box.current).isNotEmpty ? _change : null,
-                  ),
-                ],
-              ),
-            )
-          : null,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, MediaQuery.paddingOf(context).bottom + 24),
-        child: switch (hasPassword) {
-          null => const SizedBox.shrink(),
-          false => const NoPasswordCard(),
-          true => _form(context, wrong, rules),
-        },
-      ),
+      child: switch (hasPassword) {
+        null => const SizedBox.shrink(),
+        false => SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, MediaQuery.paddingOf(context).bottom + 24),
+          child: const NoPasswordCard(),
+        ),
+        true => FormFrame(
+          refusal: Refusal.of(_boxes.refusal),
+          button: AppButton(
+            'Change password',
+            busy: ref.watch(passwordChangeProvider).isRunning,
+            onTap: rules.areMet && _text(_Box.current).isNotEmpty ? _change : null,
+          ),
+          child: _form(context, rules),
+        ),
+      },
     );
   }
 
-  /// Why the whole form was refused. Over an open keyboard the room belongs to the box that is typed into.
-  Widget _refusal(Failure? failure) => ListenableBuilder(
-    listenable: Listenable.merge(_focus.values),
-    builder: (context, refusal) => Visibility(
-      visible: MediaQuery.viewInsetsOf(context).bottom == 0 || !_focus.values.any((focus) => focus.hasFocus),
-      maintainState: true,
-      child: refusal!,
-    ),
-    child: Refusal.of(failure, padding: const EdgeInsets.only(bottom: 12)),
-  );
-
-  Widget _form(BuildContext context, Map<_Box, String> wrong, _Rules rules) => AutofillGroup(
+  Widget _form(BuildContext context, _Rules rules) => AutofillGroup(
     // Leaving without a change keeps nothing.
     onDisposeAction: AutofillContextAction.cancel,
     child: Column(
@@ -182,22 +136,25 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
         ),
         const SizedBox(height: 18),
         for (final box in _Box.values) ...[
-          AppField(
-            label: box.label,
-            controller: _typed[box]!,
-            focus: _focus[box],
-            error: _edited.contains(box) ? null : wrong[box],
-            attempt: _attempt,
-            secret: true,
-            autofill: [box.hint],
-            action: box == _Box.again ? TextInputAction.done : TextInputAction.next,
-            onChanged: (_) => _typedInto(box),
-            // By itself "next" would stop at the eye behind the box.
-            onSubmitted: (_) => switch (box) {
-              _Box.current => _focus[_Box.next]!.requestFocus(),
-              _Box.next => _focus[_Box.again]!.requestFocus(),
-              _Box.again => unawaited(_change()),
-            },
+          _boxes.box(
+            box.field,
+            AppField(
+              label: box.label,
+              controller: _typed[box]!,
+              focus: _boxes.focusOf(box.field),
+              error: _boxes[box.field],
+              attempt: _boxes.attempt,
+              secret: true,
+              autofill: [box.hint],
+              action: box == _Box.again ? TextInputAction.done : TextInputAction.next,
+              onChanged: (_) => _typedInto(box),
+              // By itself "next" would stop at the eye behind the box.
+              onSubmitted: (_) => switch (box) {
+                _Box.current => _boxes.focusOf(_Box.next.field).requestFocus(),
+                _Box.next => _boxes.focusOf(_Box.again.field).requestFocus(),
+                _Box.again => unawaited(_change()),
+              },
+            ),
           ),
           SizedBox(height: box == _Box.again ? 18 : 16),
         ],
