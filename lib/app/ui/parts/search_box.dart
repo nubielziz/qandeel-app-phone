@@ -1,0 +1,84 @@
+import 'package:imei_hub/app/ui/icons/app_icon.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/app/ui/theme/app_type.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The box that finds an entry of a list on the same page. The search of the shop has a page of its own.
+class SearchBox extends StatelessWidget {
+  const SearchBox({
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    super.key,
+    this.autofocus = false,
+  });
+
+  final TextEditingController controller;
+
+  /// Also its name for a screen reader.
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.only(left: 14),
+      decoration: BoxDecoration(
+        color: colors.over,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [BoxShadow(color: colors.lineStrong, spreadRadius: 1)],
+      ),
+      child: Row(
+        children: [
+          AppIcon(LucideIcons.search, size: 19, color: colors.inkFaint),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Material(
+              type: MaterialType.transparency,
+              child: Semantics(
+                label: hint,
+                child: TextField(
+                  controller: controller,
+                  autofocus: autofocus,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.search,
+                  style: AppType.input.copyWith(color: colors.ink, fontWeight: FontWeight.w400),
+                  cursorWidth: 2,
+                  onChanged: onChanged,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                    hintText: hint,
+                    hintStyle: AppType.input.copyWith(color: colors.inkFaint, fontWeight: FontWeight.w400),
+                    hintMaxLines: 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => controller.text.isEmpty
+                ? const SizedBox(width: 14)
+                : AppIconButton(
+                    LucideIcons.x,
+                    label: 'Clear',
+                    size: 19,
+                    color: colors.inkFaint,
+                    onTap: () {
+                      controller.clear();
+                      onChanged('');
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}

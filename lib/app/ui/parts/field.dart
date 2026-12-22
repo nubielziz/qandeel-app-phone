@@ -4,6 +4,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
+import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -19,6 +20,7 @@ class AppField extends StatefulWidget {
     this.name,
     this.hint,
     this.icon,
+    this.start,
     this.focus,
     this.error,
     this.attempt = 0,
@@ -46,6 +48,9 @@ class AppField extends StatefulWidget {
   final String? name;
   final String? hint;
   final LucideIcon? icon;
+
+  /// A button at the start of the field, in place of [icon]. It keeps its own distance to the edge.
+  final Widget? start;
   final FocusNode? focus;
 
   /// What is wrong, as a sentence. It opens under the field, which shakes once.
@@ -124,7 +129,12 @@ class _AppFieldState extends State<AppField> {
                 duration: Motion.touch,
                 builder: (context, focused, child) => Container(
                   constraints: const BoxConstraints(minHeight: 52),
-                  padding: EdgeInsets.fromLTRB(15, 1, widget.secret || widget.end != null ? 3 : 15, 1),
+                  padding: EdgeInsets.fromLTRB(
+                    widget.start == null ? 15 : 1,
+                    1,
+                    widget.secret || widget.end != null ? 3 : 15,
+                    1,
+                  ),
                   decoration: BoxDecoration(
                     color: enabled ? colors.over : colors.disabled,
                     borderRadius: BorderRadius.circular(14),
@@ -148,6 +158,7 @@ class _AppFieldState extends State<AppField> {
               child: Row(
                 crossAxisAlignment: several ? CrossAxisAlignment.start : CrossAxisAlignment.center,
                 children: [
+                  ?widget.start,
                   if (widget.icon case final icon?) ...[
                     Padding(
                       padding: EdgeInsets.only(top: several ? 15 : 0),
@@ -205,6 +216,92 @@ class _AppFieldState extends State<AppField> {
             ),
           ),
           Remark(error: error, note: widget.note, padding: const EdgeInsets.only(top: 7)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A field that is not typed into: a tap opens the choice of its value.
+class ChoiceField extends StatelessWidget {
+  const ChoiceField({
+    required this.label,
+    required this.value,
+    required this.onTap,
+    super.key,
+    this.hint = 'Choose',
+    this.leading,
+    this.error,
+    this.attempt = 0,
+    this.note,
+  });
+
+  final String label;
+
+  /// Null while nothing is chosen: the [hint] stands there then.
+  final String? value;
+  final String hint;
+  final Widget? leading;
+
+  /// Null while it cannot be changed.
+  final VoidCallback? onTap;
+  final String? error;
+  final int attempt;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final enabled = onTap != null;
+    final corners = BorderRadius.circular(14);
+    return Shake(
+      signal: error == null ? null : (error, attempt),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(child: Text(label, style: AppType.smallStrong)),
+          const SizedBox(height: 7),
+          Pressable(
+            onTap: onTap,
+            radius: corners,
+            label: [label, value ?? hint, ?error].join(', '),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(color: enabled ? colors.over : colors.disabled, borderRadius: corners),
+              foregroundDecoration: BoxDecoration(
+                borderRadius: corners,
+                border: Border.all(
+                  color: !enabled
+                      ? colors.disabledLine
+                      : error == null
+                      ? colors.control
+                      : colors.danger,
+                  width: error == null ? 1 : 2,
+                ),
+              ),
+              child: Row(
+                children: [
+                  if (leading case final leading?) ...[leading, const SizedBox(width: 10)],
+                  Expanded(
+                    child: Text(
+                      value ?? hint,
+                      style: AppType.input.copyWith(
+                        color: !enabled
+                            ? colors.disabledInk
+                            : value == null
+                            ? colors.inkFaint
+                            : colors.ink,
+                      ),
+                    ),
+                  ),
+                  if (enabled) AppIcon(LucideIcons.chevronDown, size: 19, color: colors.inkSoft),
+                ],
+              ),
+            ),
+          ),
+          Remark(error: error, note: note, padding: const EdgeInsets.only(top: 7)),
         ],
       ),
     );

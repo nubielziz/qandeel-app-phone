@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Compares a screen with its stored picture in `test/ui/goldens`.
 ///
@@ -13,6 +14,20 @@ Future<void> expectScreenshot(WidgetTester tester, Finder finder, String name) a
   goldenFileComparator = _ScreenshotComparator(Uri.directory('${Directory.current.path}/test/ui/'));
   addTearDown(() => goldenFileComparator = previous);
   await expectLater(finder, matchesGoldenFile('goldens/$name.png'));
+}
+
+/// Takes the picture of the whole app as it is now, with real shadows where a test normally draws hard edges.
+Future<void> shoot(WidgetTester tester, String name) async {
+  debugDisableShadows = false;
+  try {
+    for (final object in tester.allRenderObjects) {
+      object.markNeedsPaint();
+    }
+    await tester.pump();
+    await expectScreenshot(tester, find.byType(MaterialApp), name);
+  } finally {
+    debugDisableShadows = true;
+  }
 }
 
 class _ScreenshotComparator extends LocalFileComparator {

@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/semantics.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/take_back.dart';
+import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -12,14 +14,21 @@ import 'package:material_ui/material_ui.dart';
 
 /// Opens a sheet from the lower edge. It follows the finger, settles on a spring and closes with a fling; the back gesture and a
 /// tap beside it close it too.
-Future<T?> showSheet<T>(BuildContext context, {required WidgetBuilder builder, String label = 'Sheet'}) =>
-    Navigator.of(context, rootNavigator: true).push<T>(_SheetRoute<T>(builder, label));
+///
+/// [list] is a tall sheet with rows of its own cards: it takes the ground of a page and the height it can get.
+Future<T?> showSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  String label = 'Sheet',
+  bool list = false,
+}) => Navigator.of(context, rootNavigator: true).push<T>(_SheetRoute<T>(builder, label, list: list));
 
 class _SheetRoute<T> extends PopupRoute<T> {
-  _SheetRoute(this.builder, this.label);
+  _SheetRoute(this.builder, this.label, {required this.list});
 
   final WidgetBuilder builder;
   final String label;
+  final bool list;
 
   /// The speed of the finger that let go, in sheets per second.
   double _speed = 0;
@@ -98,7 +107,7 @@ class _SheetRoute<T> extends PopupRoute<T> {
   ) => Align(
     alignment: Alignment.bottomCenter,
     child: Padding(
-      padding: EdgeInsets.only(top: MediaQuery.viewPaddingOf(context).top + 24),
+      padding: EdgeInsets.only(top: MediaQuery.viewPaddingOf(context).top + (list ? 12 : 24)),
       child: _still
           ? FadeTransition(opacity: animation, child: child)
           : SlideTransition(
@@ -166,8 +175,15 @@ class _SheetState extends State<_Sheet> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final view = MediaQuery.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final list = widget.route.list;
+    final ground = !list
+        ? colors.over
+        : dark
+        ? colors.surface
+        : colors.page;
     return AnnotatedRegion(
-      value: systemBars(context, overDark: Theme.of(context).brightness == Brightness.dark, ground: colors.over),
+      value: systemBars(context, overDark: dark, ground: ground),
       sized: true,
       child: RawGestureDetector(
         excludeFromSemantics: true,
@@ -191,13 +207,16 @@ class _SheetState extends State<_Sheet> {
             width: double.infinity,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: colors.over,
+              color: ground,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             ),
             padding: EdgeInsets.only(
               top: 10,
-              // The larger of both: a keyboard on its way up is lower than the system bar at first.
-              bottom: math.max(view.viewInsets.bottom + 16, view.viewPadding.bottom + 10),
+              // The larger of both: a keyboard on its way up is lower than the system bar at first. A list runs under the bar
+              // and has the room at its end.
+              bottom: list
+                  ? view.viewInsets.bottom
+                  : math.max(view.viewInsets.bottom + 16, view.viewPadding.bottom + 10),
             ),
             child: Material(
               type: MaterialType.transparency,
@@ -263,5 +282,42 @@ class SheetMessage extends StatelessWidget {
         for (final (index, action) in actions.indexed) ...[if (index > 0) const SizedBox(height: 10), action],
       ],
     ),
+  );
+}
+
+/// The head of a sheet with a list: its title, a button to close it, and a box to find an entry.
+class ListSheet extends StatelessWidget {
+  const ListSheet({required this.title, required this.child, super.key, this.search});
+
+  final String title;
+  final Widget? search;
+
+  /// A list; the room at its end is [endOf].
+  final Widget child;
+
+  /// The free room under the last row.
+  static double endOf(BuildContext context) => MediaQuery.viewPaddingOf(context).bottom + 12;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 4, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Semantics(header: true, child: Text(title, style: AppType.title)),
+            ),
+            AppIconButton(LucideIcons.x, label: 'Close', onTap: () => Navigator.maybePop(context)),
+          ],
+        ),
+      ),
+      if (search case final search?)
+        Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 12), child: search)
+      else
+        const SizedBox(height: 8),
+      Expanded(child: child),
+    ],
   );
 }

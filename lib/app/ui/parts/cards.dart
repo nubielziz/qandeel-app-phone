@@ -3,6 +3,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
+import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -54,7 +55,9 @@ class ServiceCard extends StatelessWidget {
       (ServiceRow.columnsOf(context) == 1 ? 2 : 3) * context.lineOf(AppType.service);
 
   final String name;
-  final String price;
+
+  /// Null while it is still being read: a grey shape stands there.
+  final String? price;
   final String? time;
   final Widget picture;
 
@@ -130,11 +133,14 @@ class ServiceCard extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(price, style: AppType.price.tabular),
-                        ),
+                        child: switch (price) {
+                          final price? => FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(price, style: AppType.price.tabular),
+                          ),
+                          null => const Align(alignment: Alignment.centerLeft, child: Bone(width: 58, height: 16)),
+                        },
                       ),
                       const SizedBox(width: 8),
                       Container(

@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- AppCompat, because the fingerprint dialog of Android 8 and older is one of its dialogs. -->
     <!-- While the process starts, until Flutter draws its first frame. The launch screen is dark in both themes. -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+    <style name="LaunchTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@drawable/launch_background</item>
         <item name="android:statusBarColor">@color/launch</item>
         <item name="android:navigationBarColor">@color/launch</item>
     </style>
     <!-- Behind the Flutter view while the app runs. -->
-    <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+    <style name="NormalTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@color/page</item>
     </style>
 </resources>
