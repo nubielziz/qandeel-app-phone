@@ -15,6 +15,7 @@ import 'package:imei_hub/app/ui/navigation/site_address.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/links/app_link.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/account/presentation/password_page.dart';
 import 'package:imei_hub/features/account/presentation/profile_page.dart';
 import 'package:imei_hub/features/auth/presentation/new_password_page.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_link_page.dart';
@@ -97,6 +98,11 @@ void main() {
     expect(destinationFor(AccountFamily.client, const AppDestination.topUp(7)), const AppDestination.wallet());
     expect(destinationFor(AccountFamily.client, const AppDestination.invoice(7)), const AppDestination.invoice(7));
     expect(destinationFor(AccountFamily.store, const AppDestination.apiKeys()), const AppDestination.account());
+    expect(destinationFor(AccountFamily.store, const AppDestination.order('2481')), const AppDestination.orders());
+    expect(
+      destinationFor(AccountFamily.store, const AppDestination.order('order-token')),
+      const AppDestination.order('order-token'),
+    );
   });
 
   late TestApp app;
@@ -112,9 +118,10 @@ void main() {
         securityWidgetProvider.overrideWithValue(FakeSecurityWidget()),
       ],
     );
-    // Whatever a page reads is answered with the contract's own example.
+    // Whatever a page reads is answered with the contract's own example. The account itself comes with the sign-in.
     for (final route in contractRoutes) {
-      if (route.method == 'GET' && route.example != null) app.api.example(route.method, route.path);
+      if (route.method == 'GET' && route.example != null && !route.path.endsWith('/me'))
+        app.api.example(route.method, route.path);
     }
   });
 
@@ -236,6 +243,28 @@ void main() {
     expect(find.byType(NewPasswordPage), findsNothing);
     expect(find.byType(SignInPage), findsNothing);
     expect(find.byType(ProfilePage), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a temporary password comes before every page of the account, and only before those', (tester) async {
+    await open(tester);
+    await tester.runAsync(() => app.signIn(AccountFamily.client, account: {'mustChangePassword': true}));
+    await pass(tester);
+    for (final (destination, asks) in const [
+      (AppDestination.invoices(), true),
+      (AppDestination.security(), true),
+      (AppDestination.order('2481'), true),
+      (AppDestination.account(), false),
+      (AppDestination.support(), false),
+    ]) {
+      await go(tester, destination);
+      expect(find.byType(PasswordPage), asks ? findsOneWidget : findsNothing, reason: '$destination');
+      await go(tester, const AppDestination.home());
+    }
+    await go(tester, const AppDestination.wallet());
+    await tester.tap(find.text('Set your password'));
+    await pass(tester);
+    expect(find.byType(PasswordPage), findsOneWidget);
     await close(tester);
   });
 

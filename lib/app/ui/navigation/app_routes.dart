@@ -12,6 +12,7 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/account/presentation/account_page.dart';
 import 'package:imei_hub/features/account/presentation/api_keys_page.dart';
 import 'package:imei_hub/features/account/presentation/become_merchant_page.dart';
+import 'package:imei_hub/features/account/presentation/own_password_gate.dart';
 import 'package:imei_hub/features/account/presentation/privacy_page.dart';
 import 'package:imei_hub/features/account/presentation/profile_page.dart';
 import 'package:imei_hub/features/account/presentation/security_page.dart';
@@ -138,7 +139,7 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
       case _OnSite(:final address):
         unawaited(_ref.read(externalLauncherProvider).openInBrowserTab(address));
       case _OnPage(:final page):
-        final route = _pageRoute(page, allowed);
+        final route = _pageRoute(needsAccount(allowed) ? OwnPasswordGate(child: page) : page, allowed);
         switch (allowed) {
           case SignInDestination() || SignUpDestination() || ForgotPasswordDestination():
             _push(route, replace: replace);
@@ -166,7 +167,7 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
           : _OnPage(ServicesPage(start: destination)),
     OrdersDestination() => const _OnTab(AppTab.orders),
     WalletDestination(:final returnedTopUp) =>
-      returnedTopUp == null ? const _OnTab(AppTab.wallet) : _OnPage(TopUpPage(returnedTopUp)),
+      returnedTopUp == null ? const _OnTab(AppTab.wallet) : _OnPage(TopUpPage(returnedTopUp, returned: true)),
     ServiceDestination(:final slug, :final quantity) => _OnPage(ServicePage(slug: slug, quantity: quantity)),
     HelpCentreDestination() ||
     HelpArticleDestination() ||
@@ -215,13 +216,18 @@ final class AppRouter extends NavigatorObserver implements AppRoutes {
   @override
   void order(Service service, {String? imei, int? quantity}) => _startOrder(
     _ref.read(accountProvider)?.family.isMerchant ?? false
-        ? OrderFormPage(serviceId: service.id, known: service, imei: imei, quantity: quantity)
+        ? OwnPasswordGate(
+            child: OrderFormPage(serviceId: service.id, known: service, imei: imei, quantity: quantity),
+          )
         : CheckoutFormPage(slug: service.slug, known: service, imei: imei, quantity: quantity),
   );
 
   @override
-  void orderAgain(int serviceId, {String? imei, int? quantity}) =>
-      _startOrder(OrderFormPage(serviceId: serviceId, imei: imei, quantity: quantity));
+  void orderAgain(int serviceId, {String? imei, int? quantity}) => _startOrder(
+    OwnPasswordGate(
+      child: OrderFormPage(serviceId: serviceId, imei: imei, quantity: quantity),
+    ),
+  );
 
   void _startOrder(Widget page) {
     final route = _pageRoute(page);

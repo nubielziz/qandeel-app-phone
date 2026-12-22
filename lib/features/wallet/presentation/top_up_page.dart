@@ -37,9 +37,12 @@ enum _Stage { transfer, online, unpayable, review, credited, rejected, cancelled
 
 /// One top-up of a customer: how to pay it, and what the shop says about the payment.
 class TopUpPage extends ConsumerStatefulWidget {
-  const TopUpPage(this.id, {super.key});
+  const TopUpPage(this.id, {super.key, this.returned = false});
 
   final int id;
+
+  /// Whether the person has just come back from the payment page, so that the payment is followed at once.
+  final bool returned;
 
   @override
   ConsumerState<TopUpPage> createState() => _TopUpPageState();
@@ -63,7 +66,7 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
   @override
   void initState() {
     super.initState();
-    _follows = ref.read(returnCheckProvider(widget.id).exists);
+    _follows = widget.returned || ref.read(returnCheckProvider(widget.id).exists);
   }
 
   @override

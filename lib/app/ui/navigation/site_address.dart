@@ -1,5 +1,6 @@
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/orders/domain/merchant_order.dart';
 
 /// The address on the website of a page the app has no screen for: the help centre and the pages of the shop.
 Uri siteAddress(String shopOrigin, AppDestination destination) {
@@ -33,6 +34,8 @@ bool needsAccount(AppDestination destination) => switch (destination) {
   ApiKeysDestination() ||
   PrivacyDestination() ||
   TelegramDestination() => true,
+  // The number of a merchant's order; a tracking token opens its order for anybody.
+  OrderDestination(:final id) => merchantOrderId(id) != null,
   _ => false,
 };
 
@@ -44,5 +47,6 @@ AppDestination destinationFor(AccountFamily family, AppDestination destination) 
   InvoicesDestination() || InvoiceDestination() when !family.isMerchant => const AppDestination.wallet(),
   ApiKeysDestination() when !family.isMerchant => const AppDestination.account(),
   NotificationPreferencesDestination() when !family.isMerchant => const AppDestination.notifications(),
+  OrderDestination(:final id) when !family.isMerchant && merchantOrderId(id) != null => const AppDestination.orders(),
   _ => destination,
 };

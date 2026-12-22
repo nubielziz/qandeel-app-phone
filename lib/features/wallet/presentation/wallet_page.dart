@@ -21,21 +21,17 @@ import 'package:imei_hub/features/wallet/application/top_up_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_head.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_notices.dart';
-import 'package:imei_hub/features/wallet/presentation/wallet_return.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_statement.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_top_ups.dart';
 
 /// The Wallet tab: the balance on the dark stage and, under it, everything that moved it. The shell draws the bar of the tabs.
 class WalletPage extends ConsumerWidget {
-  const WalletPage({super.key, this.returnedTopUp});
-
-  /// The top-up whose online payment the person has just come back from. The page follows it until its end is known.
-  final int? returnedTopUp;
+  const WalletPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
       switch (ref.watch(accountProvider.select((account) => account?.family))) {
-        final family? => _AccountWallet(family, returnedTopUp: returnedTopUp),
+        final family? => _AccountWallet(family),
         null => const _Visitor(),
       };
 }
@@ -69,19 +65,14 @@ class _Visitor extends StatelessWidget {
 }
 
 class _AccountWallet extends ConsumerStatefulWidget {
-  const _AccountWallet(this.family, {required this.returnedTopUp});
+  const _AccountWallet(this.family);
 
   final AccountFamily family;
-  final int? returnedTopUp;
-
   @override
   ConsumerState<_AccountWallet> createState() => _AccountWalletState();
 }
 
 class _AccountWalletState extends ConsumerState<_AccountWallet> {
-  /// The returned top-up whose card the person closed.
-  int? _closed;
-
   bool get _merchant => widget.family.isMerchant;
 
   /// Reads again what is on screen.
@@ -103,26 +94,13 @@ class _AccountWalletState extends ConsumerState<_AccountWallet> {
     final wallet = ref.watch(walletProvider);
     final allows = ref.watch(walletCapabilitiesProvider);
     final unreadable = wallet.hasError && !wallet.hasValue;
-    final returned = _merchant || widget.returnedTopUp == _closed ? null : widget.returnedTopUp;
     return _Frame(
       onRefresh: () => refreshOrTell(context, _refresh),
       onMore: _more,
       head: WalletHead(widget.family),
       slivers: [
         if (!unreadable) ...[
-          SliverToBoxAdapter(
-            child: Column(
-              children: [
-                if (returned != null)
-                  WalletReturnCard(
-                    returned,
-                    key: ValueKey(returned),
-                    onClose: () => setState(() => _closed = returned),
-                  ),
-                if (allows != null && allows.show) WalletNotices(allows),
-              ],
-            ),
-          ),
+          if (allows != null && allows.show) SliverToBoxAdapter(child: WalletNotices(allows)),
           // Switched off and empty: the head says so, and there is nothing else to see.
           if (allows?.show ?? true) ...[
             if (!_merchant) const SliverToBoxAdapter(child: LatestTopUps()),

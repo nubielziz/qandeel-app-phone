@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/account/presentation/own_password_gate.dart';
 import 'package:imei_hub/features/account/presentation/password_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -80,6 +82,37 @@ void main() {
       await screen.tap(_button);
     },
   );
+
+  Future<void> signInTemporary(LiveScreen screen) =>
+      screen.signIn(AccountFamily.client, account: {'mustChangePassword': true});
+
+  screenPictures(
+    'security_password_temporary',
+    prepare: signInTemporary,
+    page: () => const OwnPasswordGate(child: SizedBox()),
+  );
+
+  screenPictures(
+    'tab_password_temporary',
+    prepare: signInTemporary,
+    page: () => const AppPage(child: OwnPasswordGate.tab('Wallet', child: SizedBox())),
+  );
+
+  testScreen('a temporary password gives way to what was asked for once it is changed', (screen) async {
+    await signInTemporary(screen);
+    await screen.show(const OwnPasswordGate(child: Text('What was asked for')));
+    expect(find.text('What was asked for'), findsNothing);
+    screen.api
+      ..reply('POST', _route, null)
+      ..reply('GET', '/client/auth/me', {
+        ...contractRoute('GET', '/client/auth/me').example! as Map<String, Object?>,
+        'mustChangePassword': false,
+      });
+    await _fill(screen);
+    await screen.tap(_button);
+    expect(find.text('What was asked for'), findsOneWidget);
+    expect(find.text('Password changed. You were signed out on your other devices.'), findsOneWidget);
+  });
 
   for (final (family, route) in [(AccountFamily.client, _route), (AccountFamily.store, '/store/v1/me/password')]) {
     testScreen('changes the password of ${family.name}, tells it, and forgets what was typed', (screen) async {

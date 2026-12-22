@@ -14,6 +14,7 @@ import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/theme_choice.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
+import 'package:imei_hub/features/account/presentation/own_password_gate.dart';
 import 'package:imei_hub/features/catalog/presentation/home_page.dart';
 import 'package:imei_hub/features/catalog/presentation/services_page.dart';
 import 'package:imei_hub/features/notifications/presentation/notification_toasts.dart';
@@ -110,7 +111,7 @@ class _StageViewState extends ConsumerState<_StageView> {
   static Widget _pageOf(AppTab tab) => switch (tab) {
     AppTab.home => const HomePage(),
     AppTab.services => const ServicesPage(),
-    AppTab.orders => const OrdersPage(),
-    AppTab.wallet => const WalletPage(),
+    AppTab.orders => const OwnPasswordGate.tab('Orders', child: OrdersPage()),
+    AppTab.wallet => const OwnPasswordGate.tab('Wallet', child: WalletPage()),
   };
 }

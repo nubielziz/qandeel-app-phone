@@ -59,26 +59,12 @@ class WalletNotices extends StatelessWidget {
 
 /// A card of the wallet that tells one thing: a picture, a title with a text, and what to do about it.
 class WalletCard extends StatelessWidget {
-  const WalletCard({
-    required this.leading,
-    required this.title,
-    required this.text,
-    super.key,
-    this.action,
-    this.end,
-    this.live = false,
-  });
+  const WalletCard({required this.leading, required this.title, required this.text, super.key, this.action});
 
   final Widget leading;
   final String title;
   final String text;
   final Widget? action;
-
-  /// A button at the upper corner, to close the card.
-  final Widget? end;
-
-  /// Whether the text changes by itself and is read out then.
-  final bool live;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -90,13 +76,12 @@ class WalletCard extends StatelessWidget {
           Padding(padding: const EdgeInsets.fromLTRB(14, 14, 12, 14), child: leading),
           Expanded(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(0, 12, end == null ? 14 : 0, action == null ? 14 : 2),
+              padding: EdgeInsets.fromLTRB(0, 12, 14, action == null ? 14 : 2),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Semantics(
                     container: true,
-                    liveRegion: live,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -111,7 +96,6 @@ class WalletCard extends StatelessWidget {
               ),
             ),
           ),
-          ?end,
         ],
       ),
     ),

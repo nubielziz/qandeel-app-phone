@@ -24,7 +24,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// Changes the password. An account that has none yet is led to the email that sets one.
 class PasswordPage extends ConsumerStatefulWidget {
-  const PasswordPage({super.key});
+  const PasswordPage({super.key, this.temporary = false});
+
+  /// Whether the account has a temporary password of the shop's team, which it has to change before anything else.
+  final bool temporary;
+
+  static const temporaryTitle = 'Choose a new password';
+  static const temporaryText = 'Support gave you a temporary password. Set your own to keep using your account.';
 
   @override
   ConsumerState<PasswordPage> createState() => _PasswordPageState();
@@ -167,10 +173,12 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Text(
-            'Change your password. You will be signed out on your other devices.',
-            style: AppType.body.copyWith(color: context.colors.inkSoft),
-          ),
+          child: widget.temporary
+              ? const _TemporaryNote()
+              : Text(
+                  'Change your password. You will be signed out on your other devices.',
+                  style: AppType.body.copyWith(color: context.colors.inkSoft),
+                ),
         ),
         const SizedBox(height: 18),
         for (final box in _Box.values) ...[
@@ -197,6 +205,42 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
       ],
     ),
   );
+}
+
+/// Why the form stands in place of the page that was asked for.
+class _TemporaryNote extends StatelessWidget {
+  const _TemporaryNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: colors.warningSoft, borderRadius: BorderRadius.circular(16)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: AppIcon(LucideIcons.keyRound, size: 18, color: colors.warning),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(PasswordPage.temporaryTitle, style: AppType.smallStrong.copyWith(color: colors.warning)),
+                  const SizedBox(height: 2),
+                  Text(PasswordPage.temporaryText, style: AppType.small.copyWith(color: colors.inkSoft)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// How far the new password meets what the shop asks for. The shop decides in the end: it also refuses common words.

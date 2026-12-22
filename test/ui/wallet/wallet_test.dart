@@ -6,7 +6,6 @@ import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
-import 'package:imei_hub/features/wallet/domain/return_check.dart';
 import 'package:imei_hub/features/wallet/presentation/wallet_top_ups.dart';
 
 import '../../support/contract.dart';
@@ -37,7 +36,7 @@ void main() {
   );
 
   screenPictures(
-    'wallet_returned',
+    'wallet_on_hold',
     prepare: (screen) async {
       await screen.customer(
         wallet: {
@@ -48,9 +47,8 @@ void main() {
         topUpRows: [],
         lines: [],
       );
-      screen.api.reply('GET', topUp, {...screen.detail('rejected'), 'rejectionReason': 'The amount did not match.'});
     },
-    page: () => const WalletTab(returnedTopUp: 42),
+    page: () => const WalletTab(),
     height: 1240,
   );
 
@@ -119,7 +117,7 @@ void main() {
 
     testScreen('asks for nothing that only customers have', (screen) async {
       await screen.merchant();
-      await screen.show(const WalletTab(returnedTopUp: 42));
+      await screen.show(const WalletTab());
       expect(screen.api.requests.where((request) => request.path.startsWith('/store/v1/me')), isEmpty);
       expect(find.text('Top-ups'), findsNothing);
       expect(find.bySemanticsLabel('Choose the days'), findsNothing);
@@ -330,54 +328,6 @@ void main() {
       await screen.settle();
       await screen.tap(find.text('INV-2026-0040'));
       expect(screen.routes.visited, const [AppDestination.topUp(42), AppDestination.topUp(40)]);
-    });
-
-    testScreen('follows a returned top-up until the money is there', (screen) async {
-      await screen.customer();
-      screen.api
-        ..reply('GET', topUp, screen.detail('awaiting_payment'))
-        ..reply('GET', topUp, screen.detail('in_review'))
-        ..reply('GET', topUp, screen.detail('credited'));
-      await screen.show(const WalletTab(returnedTopUp: 42));
-      expect(find.text('Waiting for your payment to be confirmed'), findsOneWidget);
-      expect(find.bySemanticsLabel('Close'), findsNothing);
-      await screen.pass(5000);
-      expect(find.text('Payment received'), findsOneWidget);
-      screen.api.reply('GET', customerWallet, customerWalletJson({'balance': '100.0000', 'available': '100.0000'}));
-      await screen.pass(15000);
-      await screen.settle();
-      expect(find.text('Top-up credited'), findsOneWidget);
-      expect(find.text(r'$50.00 was added to your wallet.'), findsOneWidget);
-      expect(find.text(r'$100.00'), findsWidgets);
-      await screen.tap(find.text('View top-up'));
-      expect(screen.routes.visited, const [AppDestination.topUp(42)]);
-      await screen.tap(find.bySemanticsLabel('Close'));
-      expect(find.text('Top-up credited'), findsNothing);
-    });
-
-    testScreen('says when a returned top-up is not theirs', (screen) async {
-      await screen.customer();
-      screen.api.problem('GET', topUp, 404, 'NOT_FOUND');
-      await screen.show(const WalletTab(returnedTopUp: 42));
-      await screen.settle();
-      expect(find.text('We could not find this top-up'), findsOneWidget);
-      expect(find.text('View top-up'), findsNothing);
-      expect(find.bySemanticsLabel('Close'), findsOneWidget);
-    });
-
-    var now = testNow;
-    testScreen('stops waiting for a payment that is not confirmed', clock: () => now, (screen) async {
-      await screen.customer();
-      screen.api.reply('GET', topUp, screen.detail('awaiting_payment'));
-      await screen.show(const WalletTab(returnedTopUp: 42));
-      expect(find.text('Waiting for your payment to be confirmed'), findsOneWidget);
-      now = now.add(returnCheckWindow);
-      await screen.pass(5000);
-      expect(find.text('Still waiting for confirmation'), findsOneWidget);
-      expect(find.bySemanticsLabel('Close'), findsOneWidget);
-      final asked = screen.api.sent('GET', topUp).length;
-      await screen.pass(30000);
-      expect(screen.api.sent('GET', topUp), hasLength(asked));
     });
 
     testScreen('a store balance that is switched off and empty says only that', (screen) async {

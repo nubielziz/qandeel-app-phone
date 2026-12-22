@@ -19,15 +19,13 @@ const customerOrders = '/store/v1/me/orders';
 
 /// The Wallet tab in the frame the shell gives it, with the bar of the tabs over its end.
 class WalletTab extends StatelessWidget {
-  const WalletTab({super.key, this.returnedTopUp});
-
-  final int? returnedTopUp;
+  const WalletTab({super.key});
 
   @override
   Widget build(BuildContext context) => AppPage(
     child: Stack(
       children: [
-        WalletPage(returnedTopUp: returnedTopUp),
+        const WalletPage(),
         Align(
           alignment: Alignment.bottomCenter,
           child: AppNavigationBar(tab: AppTab.wallet, onTab: (_) {}, runningOrders: 2),
