@@ -27,7 +27,10 @@ void main() {
         final paths = {for (final half in OrbitHalf.values) half: shape.band(value, half)};
         for (var along = 0.5; along < travelled; along++) {
           final side = shape.halfAt(along, turn: turn);
+          final change = shape.halfAt(along - 2, turn: turn) != shape.halfAt(along + 2, turn: turn);
           for (final MapEntry(key: half, value: path) in paths.entries) {
+            // Where the sides change, the half behind reaches a little under the front one, so that no line shows between them.
+            if (change && half == OrbitHalf.behind) continue;
             expect(path.contains(shape.at(along, turn: turn)), half == side, reason: '$half, $along of $value');
           }
         }
@@ -289,7 +292,13 @@ void main() {
       await _pay(tester);
       await tester.pump(const Duration(milliseconds: 200));
       expect(_shape(tester), isNotNull);
+      expect(_strength(tester), 1);
       Navigator.pop(tester.element(find.byType(_Placed)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      // It fades with the page, because the button is back.
+      expect(_buttonIsThere(tester), isTrue);
+      expect(_strength(tester), lessThan(0.9));
       await tester.pumpAndSettle();
       expect(find.byType(_Placed), findsNothing);
     });
@@ -453,6 +462,9 @@ Future<Rect> _pay(WidgetTester tester) async {
   await tester.pump();
   return from;
 }
+
+double _strength(WidgetTester tester) =>
+    tester.widget<Opacity>(find.descendant(of: find.byType(PayHandover), matching: find.byType(Opacity))).opacity;
 
 class _Placed extends StatelessWidget {
   const _Placed(this.from);

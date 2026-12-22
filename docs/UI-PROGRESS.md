@@ -8,7 +8,8 @@ Branch `feat/ui`. The logic has its own file, `PROGRESS.md`. The design is the s
 | 2 Gallery of every part and motion | done, waits for the owner |
 | 3 Screens: sign-in and sign-up; home, services and search; service, review and checkout; orders, live order and result; wallet, add funds and invoices; notifications and support; account and security | not started: begins when the gallery is approved, one feature at a time, only features that are on `main` |
 
-**Next step:** the owner looks at the gallery. Then sign-in and sign-up, which is on `main`.
+**Next step:** the owner looks at the gallery. Then sign-in and sign-up. That feature is on `main`, and so are home, services and search, orders,
+and the wallet.
 
 ## Where things are
 
@@ -53,6 +54,7 @@ flutter test --update-goldens test/ui/screenshots_test.dart
 - The approval of the gallery.
 - Texts that the design leaves open: `[YOUR API ADDRESS]` on API keys, `[ACCOUNT NAME]` and `[YOUR INSTAPAY ADDRESS]` on the invoice.
 
-## Not proven yet, because it was not run
+## Proven and not proven
 
-An Android build with these resources, the app on a phone, the frame times in profile mode, TalkBack on a real device.
+The Android build works with these resources, for the app and for the gallery (profile, arm64). Not run yet: the app on a phone, the frame times
+in profile mode, TalkBack on a real device.

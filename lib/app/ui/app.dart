@@ -63,19 +63,20 @@ class _StageViewState extends ConsumerState<_StageView> {
       });
     final entrance = ref.read(entranceProvider.notifier);
     final stage = ref.watch(appStageProvider);
+    // The areas share one route, so each says its own name to a screen reader. In the shop the open tab does that.
+    final name = switch (stage) {
+      LaunchStage() => 'IMEI-HUB',
+      WelcomeStage() => 'Welcome',
+      UnreachableStage() => UnreachablePage.title,
+      ShopStage() => null,
+    };
     return PageSwap(
-      // The areas share one route, so each says its own name to a screen reader.
       child: Semantics(
         key: ValueKey(stage.runtimeType),
         scopesRoute: true,
-        namesRoute: true,
+        namesRoute: name != null,
         explicitChildNodes: true,
-        label: switch (stage) {
-          LaunchStage() => 'IMEI-HUB',
-          WelcomeStage() => 'Welcome',
-          UnreachableStage() => 'No connection',
-          ShopStage() => 'Shop',
-        },
+        label: name,
         child: switch (stage) {
           LaunchStage() => LaunchPage(onDrawn: entrance.drawn),
           WelcomeStage() => WelcomePage(onBrowse: entrance.browse),

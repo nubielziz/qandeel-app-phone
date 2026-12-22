@@ -78,7 +78,9 @@ class _LoopState extends State<Loop> with SingleTickerProviderStateMixin {
     final box = context.findRenderObject();
     final view = list.mounted ? list.notificationContext?.findRenderObject() : null;
     if (box is! RenderBox || view is! RenderBox || !box.hasSize || !view.hasSize) return true;
-    return (box.localToGlobal(Offset.zero, ancestor: view) & box.size).overlaps(Offset.zero & view.size);
+    final place = box.localToGlobal(Offset.zero, ancestor: view);
+    // A row that the list keeps although it is far away has no place at all.
+    return place.isFinite && (place & box.size).overlaps(Offset.zero & view.size);
   }
 
   void _update() {

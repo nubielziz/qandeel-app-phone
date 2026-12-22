@@ -17,7 +17,7 @@ class _OpeningState extends State<Opening> with SingleTickerProviderStateMixin {
     duration: Motion.change,
     reverseDuration: Motion.exit,
     value: widget.child == null ? 0 : 1,
-  );
+  )..addStatusListener(_forget);
   late final CurvedAnimation _shown = CurvedAnimation(
     parent: _open,
     curve: Motion.enterCurve,
@@ -26,6 +26,11 @@ class _OpeningState extends State<Opening> with SingleTickerProviderStateMixin {
 
   /// Stays readable while its room closes.
   late Widget? _last = widget.child;
+
+  /// Once the room is closed its content is gone: the next one must not start from it.
+  void _forget(AnimationStatus status) {
+    if (status.isDismissed && widget.child == null && _last != null) setState(() => _last = null);
+  }
 
   @override
   void didUpdateWidget(Opening old) {

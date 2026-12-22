@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/semantics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
@@ -54,7 +55,10 @@ class _SheetRoute<T> extends PopupRoute<T> {
     );
   }
 
-  void drag(double part) => controller!.value += part;
+  /// Nothing that a finger still does may bring a sheet back that is on its way out.
+  void drag(double part) {
+    if (isCurrent) controller!.value += part;
+  }
 
   /// The finger let go with [speed], upwards positive.
   void release(double speed) {
@@ -68,6 +72,7 @@ class _SheetRoute<T> extends PopupRoute<T> {
   }
 
   void settle(double speed) {
+    if (!isCurrent) return;
     if (_still) {
       controller!.value = 1;
     } else {
@@ -118,13 +123,16 @@ class _Sheet extends StatefulWidget {
 class _SheetState extends State<_Sheet> {
   /// Whether the finger on a list inside the sheet moves the sheet.
   bool _pulled = false;
-  bool _moved = false;
 
   double get _height => context.size!.height;
 
-  void _drag(double down) {
-    _moved = true;
-    widget.route.drag(-down / _height);
+  void _drag(double down) => widget.route.drag(-down / _height);
+
+  /// Lifts a sheet that was pulled down, by [up] at most, and tells how much of it that took.
+  double _lift(double up) {
+    final lifted = math.min(up, (1 - widget.route.animation!.value) * _height);
+    _drag(-lifted);
+    return lifted;
   }
 
   void _release(DragEndDetails end) => widget.route.release(-(end.primaryVelocity ?? 0) / _height);
@@ -138,9 +146,10 @@ class _SheetState extends State<_Sheet> {
         _pulled = true;
         _drag(-overscroll);
       case ScrollUpdateNotification(:final scrollDelta?, dragDetails: _?) when _pulled && scrollDelta > 0:
-        final lifted = math.min(scrollDelta, (1 - widget.route.animation!.value) * _height);
-        _drag(-lifted);
-        note.takeBack(lifted);
+        note.takeBack(_lift(scrollDelta));
+      // A list that has nowhere to go.
+      case OverscrollNotification(:final overscroll, dragDetails: _?) when _pulled:
+        _lift(overscroll);
       case ScrollEndNotification(:final dragDetails?) when _pulled:
         _pulled = false;
         _release(dragDetails);
@@ -160,11 +169,18 @@ class _SheetState extends State<_Sheet> {
     return AnnotatedRegion(
       value: systemBars(context, overDark: Theme.of(context).brightness == Brightness.dark, ground: colors.over),
       sized: true,
-      child: GestureDetector(
-        onVerticalDragStart: (_) => _moved = false,
-        onVerticalDragUpdate: (details) => _drag(details.delta.dy),
-        // A tap is a drag that never moved: the sheet goes on with what it does.
-        onVerticalDragEnd: (end) => _moved ? _release(end) : null,
+      child: RawGestureDetector(
+        excludeFromSemantics: true,
+        gestures: {
+          VerticalDragGestureRecognizer: GestureRecognizerFactoryWithHandlers<VerticalDragGestureRecognizer>(
+            // A tap or a finger that trembles is no drag: the sheet goes on with what it does.
+            () => VerticalDragGestureRecognizer()..onlyAcceptDragOnThreshold = true,
+            (drag) => drag
+              ..onUpdate = ((details) => _drag(details.delta.dy))
+              ..onEnd = _release
+              ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context),
+          ),
+        },
         child: Semantics(
           scopesRoute: true,
           namesRoute: true,
@@ -185,27 +201,31 @@ class _SheetState extends State<_Sheet> {
             ),
             child: Material(
               type: MaterialType.transparency,
-              child: DefaultTextStyle.merge(
-                style: AppType.body.copyWith(color: colors.ink),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 4,
-                      decoration: BoxDecoration(color: colors.lineStrong, borderRadius: BorderRadius.circular(2)),
-                    ),
-                    Flexible(
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: _onScroll,
-                        child: ScrollConfiguration(
-                          behavior: ScrollConfiguration.of(context)
-                              .copyWith(overscroll: false, physics: const ClampingScrollPhysics()),
-                          child: widget.child,
+              child: SafeArea(
+                top: false,
+                bottom: false,
+                child: DefaultTextStyle.merge(
+                  style: AppType.body.copyWith(color: colors.ink),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 4,
+                        decoration: BoxDecoration(color: colors.lineStrong, borderRadius: BorderRadius.circular(2)),
+                      ),
+                      Flexible(
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _onScroll,
+                          child: ScrollConfiguration(
+                            behavior: ScrollConfiguration.of(context)
+                                .copyWith(overscroll: false, physics: const ClampingScrollPhysics()),
+                            child: widget.child,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

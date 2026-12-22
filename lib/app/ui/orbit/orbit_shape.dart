@@ -56,6 +56,9 @@ final class OrbitShape {
   /// Degrees between two points of the outline: less than a tenth of a pixel off the true curve.
   static const _detail = 3.0;
 
+  /// How far the half behind reaches under the front one: two smoothed edges side by side would leave a thin line between them.
+  static const _lap = 2.0;
+
   final Offset centre;
   final double radius;
   final double tilt;
@@ -104,7 +107,10 @@ final class OrbitShape {
       final rest = (_start + value.turn - from) % 180;
       var to = from + (rest < 1e-6 ? 180 : rest);
       if (to > value.travelled) to = value.travelled;
-      if (halfAt((from + to) / 2, turn: value.turn) == half) _piece(path, value, from, to, grow);
+      if (halfAt((from + to) / 2, turn: value.turn) == half) {
+        final lap = half == OrbitHalf.behind ? _lap : 0.0;
+        _piece(path, value, math.max(0, from - lap), math.min(value.travelled, to + lap), grow);
+      }
       from = to;
     }
     return path;

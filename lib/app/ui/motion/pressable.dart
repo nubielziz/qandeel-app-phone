@@ -97,47 +97,57 @@ class _PressableState extends State<Pressable> with SingleTickerProviderStateMix
     final enabled = onTap != null;
     final ground = context.colors.pressed;
     return Semantics(
+      // One part for a screen reader, which also holds the keyboard's focus.
       container: true,
-      button: widget.button,
-      enabled: enabled,
-      selected: widget.selected,
-      checked: widget.checked,
-      toggled: widget.toggled,
-      inMutuallyExclusiveGroup: widget.choice ? true : null,
-      liveRegion: widget.busy,
-      label: widget.label,
-      excludeSemantics: widget.label != null && !widget.readsChild,
-      onTap: widget.label == null ? null : onTap,
       child: FocusableActionDetector(
         enabled: enabled || widget.busy,
         onShowFocusHighlight: (focused) => setState(() => _focused = focused),
         actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onTap?.call())},
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: enabled ? _down : null,
-          onTapUp: enabled ? (_) => _up() : null,
-          onTapCancel: enabled ? _up : null,
-          onTap: onTap,
-          child: AnimatedBuilder(
-            animation: _press,
-            builder: (context, child) => widget.row
-                ? ColoredBox(
-                    color: ground.withValues(alpha: ground.a * _press.value.clamp(0, 1)),
-                    child: child,
-                  )
-                : Transform.scale(scale: 1 - (1 - Motion.pressed) * _press.value, child: child),
-            child: CustomPaint(
-              foregroundPainter: _focused
-                  // Around the control; a row reaches the edge of its card, which would cut the ring off.
-                  ? _FocusRing(widget.radius, context.colors.accent, out: widget.row ? -2 : 3)
-                  : null,
-              child: widget.child,
+        child: _named(
+          onTap,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            // Its tap is named once, by [_named].
+            excludeFromSemantics: true,
+            onTapDown: enabled ? _down : null,
+            onTapUp: enabled ? (_) => _up() : null,
+            onTapCancel: enabled ? _up : null,
+            onTap: onTap,
+            child: AnimatedBuilder(
+              animation: _press,
+              builder: (context, child) => widget.row
+                  ? ColoredBox(
+                      color: ground.withValues(alpha: ground.a * _press.value.clamp(0, 1)),
+                      child: child,
+                    )
+                  : Transform.scale(scale: 1 - (1 - Motion.pressed) * _press.value, child: child),
+              child: CustomPaint(
+                foregroundPainter: _focused
+                    // Around the control; a row reaches the edge of its card, which would cut the ring off.
+                    ? _FocusRing(widget.radius, context.colors.accent, out: widget.row ? -2 : 3)
+                    : null,
+                child: widget.child,
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _named(VoidCallback? onTap, Widget child) => Semantics(
+    button: widget.button,
+    enabled: onTap != null,
+    selected: widget.selected,
+    checked: widget.checked,
+    toggled: widget.toggled,
+    inMutuallyExclusiveGroup: widget.choice ? true : null,
+    liveRegion: widget.busy,
+    label: widget.label,
+    excludeSemantics: widget.label != null && !widget.readsChild,
+    onTap: onTap,
+    child: child,
+  );
 }
 
 class _FocusRing extends CustomPainter {

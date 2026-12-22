@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,6 +148,23 @@ void main() {
       await tester.tap(find.text('Create an account'));
       await tester.tap(find.text('Sign in'));
       expect(opened, ['up', 'in']);
+    });
+
+    testWidgets('each area says one name, and in the shop the open tab says its own', (tester) async {
+      usePhone(tester);
+      final semantics = tester.ensureSemantics();
+      List<String> names() => [
+        for (final node in find.semantics.byFlag(SemanticsFlag.namesRoute).evaluate()) node.label,
+      ];
+      await open(tester);
+      expect(names(), ['Welcome']);
+      await tester.tap(find.text('Browse services'));
+      await pass(tester, 1000);
+      expect(names(), ['Home']);
+      await tester.tap(find.bySemanticsLabel('Orders'));
+      await pass(tester, 400);
+      expect(names(), ['Orders']);
+      semantics.dispose();
     });
 
     for (final (name, page, answer) in [

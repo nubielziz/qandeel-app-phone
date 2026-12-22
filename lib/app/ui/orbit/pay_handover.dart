@@ -104,18 +104,30 @@ class _PayHandoverState extends State<PayHandover> with SingleTickerProviderStat
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    key: _self,
-    fit: StackFit.expand,
-    children: [
-      FadeTransition(
-        opacity: ModalRoute.of(context)!.animation!.drive(CurveTween(curve: Motion.enterCurve)),
-        child: widget.builder(context, _ring, landed: _landed),
-      ),
-      if (!_landed)
-        IgnorePointer(child: CustomPaint(painter: _ButtonToBall(_way, widget.from!, _target, context.colors.primary))),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final page = ModalRoute.of(context)!.animation!;
+    final shown = page.drive(CurveTween(curve: Motion.enterCurve));
+    return Stack(
+      key: _self,
+      fit: StackFit.expand,
+      children: [
+        FadeTransition(
+          opacity: shown,
+          child: widget.builder(context, _ring, landed: _landed),
+        ),
+        if (!_landed)
+          IgnorePointer(
+            child: AnimatedBuilder(
+              animation: page,
+              // The button itself does not fade in, but the ball leaves with a page that is closed again.
+              builder: (context, child) =>
+                  Opacity(opacity: page.status == AnimationStatus.reverse ? shown.value : 1, child: child),
+              child: CustomPaint(painter: _ButtonToBall(_way, widget.from!, _target, context.colors.primary)),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class _ButtonToBall extends CustomPainter {

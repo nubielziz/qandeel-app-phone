@@ -145,12 +145,14 @@ class ServiceCard extends StatelessWidget {
                           color: available ? colors.primary : colors.sunken,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: AppIcon(
-                          LucideIcons.shoppingCart,
+                        child: Semantics(
                           label: available ? null : 'Not available',
-                          size: 17,
-                          stroke: 2.2,
-                          color: available ? AppColors.onPrimary : colors.inkFaint,
+                          child: AppIcon(
+                            LucideIcons.shoppingCart,
+                            size: 17,
+                            stroke: 2.2,
+                            color: available ? AppColors.onPrimary : colors.inkFaint,
+                          ),
                         ),
                       ),
                     ],

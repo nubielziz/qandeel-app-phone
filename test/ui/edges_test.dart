@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
@@ -15,7 +16,9 @@ import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
+import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -37,8 +40,9 @@ extension on WidgetTester {
   void keyboard(double height) => view.viewInsets = FakeViewPadding(bottom: height);
 }
 
-Widget _list({int count = 40}) => ListView(
+Widget _list({int count = 40, bool shrinks = false}) => ListView(
   padding: EdgeInsets.zero,
+  shrinkWrap: shrinks,
   children: [for (var i = 0; i < count; i++) SizedBox(height: 50, child: Text('row $i'))],
 );
 
@@ -100,9 +104,70 @@ void main() {
         ),
       );
       await tester.pass(80);
-      await tester.tapAt(Offset(200, designPhone.height - 4));
+      // A finger never holds quite still.
+      final finger = await tester.startGesture(Offset(200, designPhone.height - 4));
+      await finger.moveBy(const Offset(0, -1));
+      await tester.pass(32);
+      await finger.up();
       await tester.pass(700);
       expect(find.text('Sign out?'), findsOneWidget);
+    });
+
+    testWidgets('goes up with a finger that turns round on a list that has nowhere to go', (tester) async {
+      usePhone(tester);
+      await open(tester, _list(count: 8, shrinks: true));
+      double place() => tester.getTopLeft(find.text('row 0')).dy;
+      final rest = place();
+      final finger = await tester.startGesture(tester.getCenter(find.text('row 3')));
+      await finger.moveBy(const Offset(0, kTouchSlop + 1));
+      await finger.moveBy(const Offset(0, 80));
+      await tester.pump();
+      expect(place(), closeTo(rest + 80, kTouchSlop + 2));
+      for (var i = 0; i < 10; i++) {
+        await finger.moveBy(const Offset(0, -10));
+        await tester.pump(_frame);
+      }
+      expect(place(), closeTo(rest, 0.1));
+      await finger.up();
+      await tester.pass(700);
+      expect(place(), closeTo(rest, 0.1));
+    });
+
+    testWidgets('stays closed when it is closed under a finger that scrolls in it', (tester) async {
+      usePhone(tester);
+      await open(tester, _list());
+      final finger = await tester.startGesture(tester.getCenter(find.text('row 3')));
+      await finger.moveBy(const Offset(0, kTouchSlop + 5));
+      await tester.pump(_frame);
+      for (var i = 1; i <= 8; i++) {
+        await finger.moveBy(const Offset(0, -10), timeStamp: _frame * i);
+        await tester.pump(_frame);
+      }
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pass(1500);
+      expect(find.byType(ListView), findsNothing);
+    });
+
+    testWidgets('and a notice keep clear of the bars of a phone on its side', (tester) async {
+      usePhone(tester, size: const Size(800, 360));
+      tester.view
+        ..padding = const FakeViewPadding(left: 44, right: 48)
+        ..viewPadding = const FakeViewPadding(left: 44, right: 48);
+      await tester.pumpWidget(themed(const NoticeHost(child: SizedBox.expand())));
+      final page = tester.element(find.byType(SizedBox).first);
+      NoticeHost.of(page).done('Copied');
+      await tester.pass(400);
+      final notice = tester.getRect(find.byType(Notice));
+      expect((notice.left, notice.right), (60, 736));
+      unawaited(
+        showSheet<void>(
+          page,
+          builder: (_) => const SizedBox(width: double.infinity, child: Text('Sign out?')),
+        ),
+      );
+      await tester.pass(700);
+      final text = tester.getRect(find.text('Sign out?'));
+      expect((text.left, text.right), (44, 752));
     });
   });
 
@@ -139,6 +204,53 @@ void main() {
       expect(widest, lessThan(6));
       await tester.pass(1500);
       expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('never lets the ball jump when a finger catches it on its way out', (tester) async {
+      for (final wait in [32, 64, 96, 160]) {
+        usePhone(tester);
+        final answer = Completer<void>();
+        await tester.pumpWidget(themed(PullToRefresh(onRefresh: () => answer.future, child: _list())));
+        final first = await tester.startGesture(const Offset(200, 200));
+        for (var i = 0; i < 22; i++) {
+          await first.moveBy(const Offset(0, 10));
+          await tester.pump(_frame);
+        }
+        await first.up();
+        await tester.pass(700);
+        final second = await tester.startGesture(const Offset(200, 200));
+        for (var i = 0; i < 4; i++) {
+          await second.moveBy(const Offset(0, 10));
+          await tester.pump(_frame);
+        }
+        answer.complete();
+        await tester.pass(wait);
+        var before = ball(tester);
+        for (var i = 0; i < 30; i++) {
+          await second.moveBy(Offset(0, i < 20 ? 4 : -4));
+          await tester.pump(_frame);
+          expect((ball(tester) - before).distance, lessThan(6), reason: 'caught after $wait ms, step $i');
+          before = ball(tester);
+        }
+        await second.up();
+        await tester.pass(2000);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('is given up by a finger that goes back on a list that has nowhere to go', (tester) async {
+      usePhone(tester);
+      var read = 0;
+      await tester.pumpWidget(themed(PullToRefresh(onRefresh: () async => read++, child: _list(count: 3))));
+      final finger = await tester.startGesture(const Offset(200, 200));
+      for (var i = 0; i < 40; i++) {
+        await finger.moveBy(Offset(0, i < 20 ? 10 : -10));
+        await tester.pump(_frame);
+      }
+      expect(tester.getTopLeft(find.text('row 0')).dy, lessThan(1));
+      await finger.up();
+      await tester.pass(900);
+      expect(read, 0);
     });
 
     testWidgets('keeps the rows under a finger that turns round', (tester) async {
@@ -257,6 +369,52 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a loop rests in a row that its list keeps far away', (tester) async {
+    usePhone(tester);
+    final page = ScrollController();
+    final typed = TextEditingController();
+    addTearDown(page.dispose);
+    addTearDown(typed.dispose);
+    await tester.pumpWidget(
+      themed(
+        ListView.builder(
+          controller: page,
+          itemCount: 60,
+          itemBuilder: (_, index) => index > 0
+              ? const SizedBox(height: 100)
+              : Column(
+                  children: [
+                    AppField(label: 'Email address', controller: typed),
+                    const OrbitSpinner(size: 40),
+                  ],
+                ),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(TextField));
+    await tester.pass(300);
+    page.jumpTo(3000);
+    await tester.pass(300);
+    expect(find.byType(OrbitSpinner, skipOffstage: false), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an area that leaves is no longer read out', (tester) async {
+    usePhone(tester);
+    final semantics = tester.ensureSemantics();
+    Widget area(String name) => themed(PageSwap(child: Text(name, key: ValueKey(name))));
+    await tester.pumpWidget(area('Welcome'));
+    expect(find.semantics.byLabel('Welcome'), findsOne);
+    await tester.pumpWidget(area('Home'));
+    await tester.pass(48);
+    expect(find.text('Welcome'), findsOneWidget);
+    expect(find.semantics.byLabel('Welcome'), findsNothing);
+    expect(find.semantics.byLabel('Home'), findsOne);
+    await tester.pass(600);
+    semantics.dispose();
+  });
+
   testWidgets('a loop in a row that scrolls sideways rests when the row is out of sight', (tester) async {
     usePhone(tester);
     final page = ScrollController();
@@ -301,6 +459,107 @@ void main() {
     await tester.pumpWidget(field(2));
     expect(place(), before);
     await tester.pass(400);
+  });
+
+  testWidgets('a new error does not begin with the old one', (tester) async {
+    usePhone(tester);
+    Widget remark(String? error) => themed(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Remark(error: error),
+          const Text('below'),
+        ],
+      ),
+    );
+    await tester.pumpWidget(remark('The old error'));
+    await tester.pumpWidget(remark(null));
+    await tester.pass(600);
+    await tester.pumpWidget(remark('The new error'));
+    await tester.pump();
+    expect(find.text('The old error'), findsNothing);
+    await tester.pass(600);
+    expect(find.text('The new error'), findsOneWidget);
+  });
+
+  testWidgets('what lies below follows a longer error smoothly', (tester) async {
+    usePhone(tester, size: smallPhone, text: 2);
+    Widget remark(String? error) => themed(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Remark(error: error, note: 'At least 12 characters'),
+          const Text('below'),
+        ],
+      ),
+    );
+    double place() => tester.getTopLeft(find.text('below')).dy;
+    await tester.pumpWidget(remark(null));
+    for (final error in ['This password has been seen in a data leak. Choose another one.', null]) {
+      await tester.pumpWidget(remark(error));
+      final from = place();
+      var before = from;
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect((place() - before).abs(), lessThan(24));
+        before = place();
+      }
+      expect((before - from).abs(), greaterThan(40));
+    }
+  });
+
+  testWidgets('a row with a link in it is one box and one link for a screen reader', (tester) async {
+    usePhone(tester);
+    final semantics = tester.ensureSemantics();
+    final link = TapGestureRecognizer()..onTap = () {};
+    addTearDown(link.dispose);
+    await tester.pumpWidget(
+      themed(
+        CheckRow(
+          sentence: TextSpan(
+            text: 'I have read the ',
+            children: [TextSpan(text: 'terms', recognizer: link)],
+          ),
+          on: false,
+          onChanged: (_) {},
+        ),
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    expect(
+      tester.getSemantics(find.byType(CheckPicture)),
+      isSemantics(hasCheckedState: true, isFocusable: true, isFocused: true, hasTapAction: true),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('a tap beside the text opens the keyboard again', (tester) async {
+    usePhone(tester);
+    final typed = TextEditingController();
+    addTearDown(typed.dispose);
+    await tester.pumpWidget(themed(AppField(label: 'Email address', controller: typed, icon: LucideIcons.mail)));
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    tester.testTextInput.hide();
+    await tester.tapAt(tester.getTopLeft(find.byType(TextField)) - const Offset(15, -20));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  test('the plate in a ring has the size of the design', () {
+    double size(double ring) => Plate.inRing(ring, child: const SizedBox()).size;
+    expect(
+      [
+        for (final ring in [84.0, 138.0, 214.0, 300.0]) size(ring),
+      ],
+      [38, 66, 88, 116],
+    );
+    expect(size(151), 69);
+    expect(size(42), 19);
+    expect(size(600), 232);
   });
 
   testWidgets('a balance in the largest text stays whole on the smallest phone', (tester) async {

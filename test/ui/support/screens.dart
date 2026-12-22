@@ -28,7 +28,7 @@ final Map<String, WidgetBuilder> screens = {
 
 /// The shared parts, each page as tall as it is.
 const Map<String, (Widget, double)> parts = {
-  'controls': (ControlsPage(), 2050),
+  'controls': (ControlsPage(), 2170),
   'cards': (CardsPage(), 2230),
   'messages': (MessagesPage(), 1420),
   'look': (LookPage(), 1660),

@@ -121,32 +121,35 @@ class ValueRow extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 43),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(name, style: AppType.body.copyWith(color: colors.inkSoft)),
-              ),
-              const SizedBox(width: 16),
-              Flexible(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (icon case final icon?) ...[
-                      AppIcon(icon, size: 16, stroke: 2.2, color: ink),
-                      const SizedBox(width: 6),
-                    ],
-                    Flexible(
-                      child: Text(
-                        value,
-                        textAlign: TextAlign.end,
-                        style: AppType.bodyStrong.tabular.copyWith(color: ink),
-                      ),
-                    ),
-                  ],
+          child: LayoutBuilder(
+            builder: (context, room) => Row(
+              children: [
+                Expanded(
+                  child: Text(name, style: AppType.body.copyWith(color: colors.inkSoft)),
                 ),
-              ),
-            ],
+                const SizedBox(width: 16),
+                // A short value leaves its room to the name, a long one leaves the name a third.
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: room.maxWidth * 0.62),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon case final icon?) ...[
+                        AppIcon(icon, size: 16, stroke: 2.2, color: ink),
+                        const SizedBox(width: 6),
+                      ],
+                      Flexible(
+                        child: Text(
+                          value,
+                          textAlign: TextAlign.end,
+                          style: AppType.bodyStrong.tabular.copyWith(color: ink),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

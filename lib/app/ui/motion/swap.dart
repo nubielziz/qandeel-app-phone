@@ -81,7 +81,14 @@ class PageSwap extends StatelessWidget {
     duration: context.motion(Motion.enter),
     switchInCurve: Motion.enterCurve,
     transitionBuilder: _over,
-    layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+    layoutBuilder: (current, previous) => Stack(
+      fit: StackFit.expand,
+      children: [
+        // A page that leaves is no longer read out.
+        for (final page in [...previous, ?current])
+          ExcludeSemantics(key: page.key, excluding: page != current, child: page),
+      ],
+    ),
     child: child,
   );
 }

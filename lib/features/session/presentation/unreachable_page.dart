@@ -14,6 +14,8 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 class UnreachablePage extends ConsumerStatefulWidget {
   const UnreachablePage({required this.failure, required this.onBrowse, super.key});
 
+  static const title = 'We cannot reach the shop';
+
   final Failure failure;
   final VoidCallback onBrowse;
 
@@ -44,7 +46,7 @@ class _UnreachablePageState extends ConsumerState<UnreachablePage> {
                 child: StageMessage(
                   card: false,
                   icon: LucideIcons.wifiOff,
-                  title: 'We cannot reach the shop',
+                  title: UnreachablePage.title,
                   text: failureText(widget.failure),
                   reference: failureReference(widget.failure),
                   actions: [

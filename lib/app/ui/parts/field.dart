@@ -85,6 +85,9 @@ class _AppFieldState extends State<AppField> {
 
   FocusNode get _focus => widget.focus ?? (_own ??= FocusNode());
 
+  /// Opens the keyboard too when the field still has the focus and only the keyboard was closed.
+  void _type() => _focus.context?.findAncestorStateOfType<EditableTextState>()?.requestKeyboard();
+
   @override
   void dispose() {
     _own?.dispose();
@@ -113,7 +116,7 @@ class _AppFieldState extends State<AppField> {
             // The icon and the margins belong to the field.
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onTap: enabled ? _focus.requestFocus : null,
+            onTap: enabled ? _type : null,
             child: ListenableBuilder(
               listenable: _focus,
               builder: (context, child) => Between(

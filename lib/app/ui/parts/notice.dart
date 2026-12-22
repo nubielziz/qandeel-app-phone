@@ -67,8 +67,8 @@ class NoticeHostState extends State<NoticeHost> {
         children: [
           widget.child,
           Positioned(
-            left: 16,
-            right: 16,
+            left: 16 + view.viewPadding.left,
+            right: 16 + view.viewPadding.right,
             // Over the navigation of the tabs and the main button of a page.
             bottom: math.max(view.viewInsets.bottom + 12, view.viewPadding.bottom + 80),
             child: AnimatedSwitcher(
