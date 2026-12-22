@@ -36,7 +36,7 @@ class _RefusalState extends State<Refusal> {
   @override
   void didUpdateWidget(Refusal old) {
     super.didUpdateWidget(old);
-    if (old.sentence == null && widget.sentence != null) Haptics.refusal();
+    if (widget.sentence != null && widget.sentence != old.sentence) Haptics.refusal();
   }
 
   @override

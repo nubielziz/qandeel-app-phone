@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/device/owner_check.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
@@ -64,22 +65,48 @@ final class AppLock extends Notifier<LockState> {
     return settings == null ? LockState.unknown : LockState.locked;
   }
 
+  /// The owner was confirmed. The question itself can send the app to the back for a while, which is no reason to ask again.
   void unlock() {
     _passed = true;
+    _awaySince = null;
     _decide();
   }
 }
 
 final appLockProvider = NotifierProvider<AppLock, LockState>(AppLock.new);
 
-/// Covers every page while the app is locked, and asks for the fingerprint by itself.
-class AppLockGate extends ConsumerWidget {
+/// Covers every page while the app is locked, and asks for the fingerprint by itself. It belongs into the builder of the app, over
+/// the navigator and the notices.
+class AppLockGate extends ConsumerStatefulWidget {
   const AppLockGate({required this.child, super.key});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppLockGate> createState() => _AppLockGateState();
+}
+
+class _AppLockGateState extends ConsumerState<AppLockGate> {
+  /// Whether the pages have something to go back to, as they told last.
+  bool _canGoBack = false;
+
+  bool get _covered => ref.read(appLockProvider) != LockState.open;
+
+  /// While the app is locked, "back" is Android's own and leaves the app: it would close a page that nobody sees.
+  bool _hold(NavigationNotification note) {
+    _canGoBack = note.canHandlePop;
+    return _covered;
+  }
+
+  void _tellAndroid() {
+    if (mounted) NavigationNotification(canHandlePop: _canGoBack && !_covered).dispatch(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(appLockProvider, (before, now) {
+      if ((before == LockState.open) != (now == LockState.open)) _tellAndroid();
+    });
     final lock = ref.watch(appLockProvider);
     final covered = lock != LockState.open;
     return Stack(
@@ -87,17 +114,58 @@ class AppLockGate extends ConsumerWidget {
       children: [
         ExcludeFocus(
           excluding: covered,
-          child: ExcludeSemantics(excluding: covered, child: child),
+          child: ExcludeSemantics(
+            excluding: covered,
+            child: NotificationListener(onNotification: _hold, child: widget.child),
+          ),
         ),
         // It covers at once and leaves softly.
         AnimatedSwitcher(
           duration: Duration.zero,
           reverseDuration: context.motion(Motion.change),
-          child: covered ? LockPage(asks: lock == LockState.locked) : const SizedBox.shrink(),
+          // Without a key Flutter takes both for the same child, and the page would not fade.
+          child: covered
+              ? LockPage(key: const ValueKey('lock'), asks: lock == LockState.locked)
+              : const SizedBox.shrink(),
         ),
       ],
     );
   }
+}
+
+/// Leaves the app when "back" is pressed while it is locked. It stands over the app widget, which would close the page below the
+/// lock: up to Android 12 the press comes to Flutter whatever [AppLockGate] says.
+class AppLockBack extends ConsumerStatefulWidget {
+  const AppLockBack({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  ConsumerState<AppLockBack> createState() => _AppLockBackState();
+}
+
+class _AppLockBackState extends ConsumerState<AppLockBack> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (ref.read(appLockProvider) == LockState.open) return false;
+    await SystemNavigator.pop();
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The dark page over a locked app.
@@ -113,6 +181,7 @@ class LockPage extends ConsumerStatefulWidget {
 
 class _LockPageState extends ConsumerState<LockPage> {
   bool _busy = false;
+  bool _leaving = false;
   String? _problem;
 
   @override
@@ -132,7 +201,8 @@ class _LockPageState extends ConsumerState<LockPage> {
   });
 
   Future<void> _ask() async {
-    if (_busy) return;
+    // The page can still be on its way out, or the account on its own.
+    if (_busy || _leaving || ref.read(appLockProvider) == LockState.open) return;
     setState(() {
       _busy = true;
       _problem = null;
@@ -146,10 +216,18 @@ class _LockPageState extends ConsumerState<LockPage> {
     if (answer == OwnerAnswer.confirmed) ref.read(appLockProvider.notifier).unlock();
   }
 
+  /// The shop is told first, which can take a while.
+  Future<void> _signOut() async {
+    setState(() => _leaving = true);
+    await ref.read(sessionControllerProvider.notifier).signOut();
+    if (mounted) setState(() => _leaving = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final view = MediaQuery.viewPaddingOf(context);
+    final edge = EdgeInsets.fromLTRB(28, view.top + 24, 28, view.bottom + 24);
     return AnnotatedRegion(
       value: systemBars(context, overDark: true, ground: colors.stage),
       child: Material(
@@ -161,13 +239,13 @@ class _LockPageState extends ConsumerState<LockPage> {
           label: 'Locked',
           child: Stage(
             radius: BorderRadius.zero,
-            padding: EdgeInsets.fromLTRB(28, view.top + 24, 28, view.bottom + 24),
             child: !widget.asks
                 ? const SizedBox.expand()
                 : LayoutBuilder(
                     builder: (context, room) => SingleChildScrollView(
+                      padding: edge,
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: room.maxHeight),
+                        constraints: BoxConstraints(minHeight: room.maxHeight - edge.vertical),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -192,10 +270,13 @@ class _LockPageState extends ConsumerState<LockPage> {
                             const SizedBox(height: 22),
                             const Text('IMEI-HUB is locked', textAlign: TextAlign.center, style: AppType.stageTitle),
                             const SizedBox(height: 8),
-                            Text(
-                              _problem ?? 'Use your fingerprint or your screen lock to open it.',
-                              textAlign: TextAlign.center,
-                              style: AppType.body.copyWith(color: colors.stageInkSoft),
+                            Semantics(
+                              liveRegion: _problem != null,
+                              child: Text(
+                                _problem ?? 'Use your fingerprint or screen lock to open it.',
+                                textAlign: TextAlign.center,
+                                style: AppType.body.copyWith(color: colors.stageInkSoft),
+                              ),
                             ),
                             const SizedBox(height: 26),
                             AppButton('Unlock', kind: ButtonKind.stage, busy: _busy, onTap: _ask),
@@ -204,7 +285,8 @@ class _LockPageState extends ConsumerState<LockPage> {
                               'Sign out',
                               kind: ButtonKind.text,
                               color: AppColors.onStage,
-                              onTap: () => ref.read(sessionControllerProvider.notifier).signOut(),
+                              busy: _leaving,
+                              onTap: _signOut,
                             ),
                           ],
                         ),
@@ -230,7 +312,11 @@ Future<bool> confirmPayment(BuildContext context, WidgetRef ref, {required Strin
   final settings = ref.read(phoneSettingsProvider);
   if (settings != null && !settings.confirmPayments) return true;
   final notices = NoticeHost.of(context);
+  final lock = ref.read(appLockProvider.notifier);
   final answer = await ref.read(ownerCheckProvider).ask('Pay $amount');
   if (ownerProblem(answer) case final problem?) notices.problem(problem);
-  return answer == OwnerAnswer.confirmed;
+  if (answer != OwnerAnswer.confirmed) return false;
+  // The screen lock of the phone can cover the app for a while. It asked for the same proof.
+  lock.unlock();
+  return true;
 }

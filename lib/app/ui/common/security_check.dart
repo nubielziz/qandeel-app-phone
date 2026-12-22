@@ -58,6 +58,12 @@ class _SecurityCheckCardState extends ConsumerState<SecurityCheckCard> {
   bool _holds = false;
   Timer? _take;
 
+  /// Brings the box into view once the card is open.
+  Timer? _reveal;
+
+  /// The way of the page in and out.
+  Animation<double>? _transition;
+
   @override
   void initState() {
     super.initState();
@@ -67,11 +73,13 @@ class _SecurityCheckCardState extends ConsumerState<SecurityCheckCard> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final current = ModalRoute.isCurrentOf(context) ?? true;
-    if (!current) {
-      _take?.cancel();
-      _take = null;
-      _holds = false;
+    final route = ModalRoute.of(context);
+    if (route?.animation != _transition) {
+      _transition?.removeStatusListener(_leave);
+      _transition = route?.animation?..addStatusListener(_leave);
+    }
+    if (route != null && !route.isCurrent) {
+      _letGo();
     } else if (!_holds) {
       _take ??= Timer(Motion.enter, () {
         setState(() => _holds = true);
@@ -80,13 +88,42 @@ class _SecurityCheckCardState extends ConsumerState<SecurityCheckCard> {
     }
   }
 
+  void _letGo() {
+    _take?.cancel();
+    _take = null;
+    _holds = false;
+  }
+
+  /// A page that is closed is not told that it is no longer the current one, and its way out can take longer than the form under
+  /// it waits.
+  void _leave(AnimationStatus status) {
+    if (status == AnimationStatus.reverse) setState(_letGo);
+  }
+
   void _changed() {
-    if (_holds && _check.state.value == TurnstileState.idle) _check.prepare();
+    _reveal?.cancel();
+    switch (_check.state.value) {
+      case TurnstileState.idle when _holds:
+        _check.prepare();
+      case TurnstileState.needsPerson:
+        _reveal = Timer(Motion.change, _show);
+      default:
+    }
+  }
+
+  /// The button of a long form can stand below while the card is out of sight: the form would wait for a tap nobody knows of. A
+  /// person who is typing is not moved away from the field.
+  void _show() {
+    final typing = FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
+    if (!_holds || typing) return;
+    context.findRenderObject()!.showOnScreen(duration: context.motion(Motion.change), curve: Motion.enterCurve);
   }
 
   @override
   void dispose() {
     _take?.cancel();
+    _reveal?.cancel();
+    _transition?.removeStatusListener(_leave);
     _check.state.removeListener(_changed);
     super.dispose();
   }
@@ -156,11 +193,30 @@ class _SecurityCheckCardState extends ConsumerState<SecurityCheckCard> {
           const SizedBox(width: 8),
           AnimatedSwitcher(
             duration: context.motion(Motion.change),
-            child: KeyedSubtree(key: ValueKey(state), child: _end(colors, state)),
+            transitionBuilder: _fade,
+            layoutBuilder: _onlyNew,
+            // It starts by itself, so nothing changes between these two.
+            child: KeyedSubtree(
+              key: ValueKey(state == TurnstileState.idle ? TurnstileState.solving : state),
+              child: _end(colors, state),
+            ),
           ),
         ],
       ),
     ),
+  );
+
+  /// The news is read out at once, not when it can be seen.
+  static Widget _fade(Widget child, Animation<double> opacity) =>
+      FadeTransition(opacity: opacity, alwaysIncludeSemantics: true, child: child);
+
+  /// What leaves is no longer read out: the card would say that it runs and that it passed.
+  static Widget _onlyNew(Widget? current, List<Widget> previous) => Stack(
+    alignment: Alignment.centerRight,
+    children: [
+      for (final end in previous) ExcludeSemantics(key: end.key, child: end),
+      ?current,
+    ],
   );
 
   Widget _end(AppColors colors, TurnstileState state) => switch (state) {

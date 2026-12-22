@@ -45,14 +45,22 @@ final class MediaImage extends ImageProvider<MediaImage> {
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
     try {
       final file = File('${(await _folder).path}/${address.pathSegments.last}');
-      final bytes = file.existsSync() ? await file.readAsBytes() : await _download(file);
-      return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+      if (!file.existsSync()) return await _decode(await _download(file), decode);
+      try {
+        return await _decode(await file.readAsBytes(), decode);
+      } on Object {
+        // A damaged copy would hide the picture for good.
+        return await _decode(await _download(file), decode);
+      }
     } on Object {
       // A failed picture is not remembered: the next look at it tries again.
       scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(this));
       rethrow;
     }
   }
+
+  static Future<ui.Codec> _decode(Uint8List bytes, ImageDecoderCallback decode) async =>
+      decode(await ui.ImmutableBuffer.fromUint8List(bytes));
 
   Future<Uint8List> _download(File file) async {
     final request = await _client.getUrl(address);

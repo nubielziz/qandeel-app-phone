@@ -54,9 +54,15 @@ class SearchBox extends StatelessWidget {
                     isDense: true,
                     border: InputBorder.none,
                     contentPadding: const EdgeInsets.symmetric(vertical: 13),
-                    hintText: hint,
-                    hintStyle: AppType.input.copyWith(color: colors.inkFaint, fontWeight: FontWeight.w400),
-                    hintMaxLines: 1,
+                    // The name of the box says it already.
+                    hint: ExcludeSemantics(
+                      child: Text(
+                        hint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.input.copyWith(color: colors.inkFaint, fontWeight: FontWeight.w400),
+                      ),
+                    ),
                   ),
                 ),
               ),

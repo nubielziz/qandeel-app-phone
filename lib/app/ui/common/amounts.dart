@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/motion/rolling_text.dart';
 import 'package:imei_hub/core/format/money_format.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/money/money.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 
 /// An amount with as many decimals as the shop gives its currency.
@@ -15,10 +16,11 @@ String moneyText(WidgetRef ref, Money amount) {
   return formatMoney(amount, decimals: known?.decimals);
 }
 
-/// Whether a hidden balance is shown for the moment. The next time the app comes back it is hidden again.
+/// Whether a hidden balance is shown for the moment. The next time the app comes back, or another account does, it is hidden again.
 final class BalanceShown extends Notifier<bool> {
   @override
   bool build() {
+    ref.watch(accountScopeOrNullProvider);
     ref.listen(appActiveProvider, (_, active) {
       if (!active) state = false;
     });
@@ -41,14 +43,15 @@ class BalanceText extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final text = RollingText(moneyText(ref, amount), style: style);
+    final money = moneyText(ref, amount);
+    final text = RollingText(money, style: style);
     final settings = ref.watch(phoneSettingsProvider);
     // Until the settings are read nobody knows whether it may be seen.
     if (settings != null && !settings.hideBalance) return text;
     final shown = settings != null && ref.watch(balanceShownProvider);
     return Pressable(
       onTap: settings == null ? null : ref.read(balanceShownProvider.notifier).toggle,
-      label: shown ? null : 'Balance hidden. Show it',
+      label: shown ? '$money. Hide it' : 'Balance hidden. Show it',
       radius: BorderRadius.circular(12),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48, minWidth: 48),

@@ -106,6 +106,8 @@ class NoticeHostState extends State<NoticeHost> {
                           (:final label, :final onTap) => (
                             label: label,
                             onTap: () {
+                              // While it fades out a second tap would do it again.
+                              if (!identical(notice, _notice)) return;
                               _hide();
                               onTap();
                             },
@@ -142,48 +144,62 @@ class Notice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final row = Row(
+      children: [
+        AppIcon(icon, size: 20, color: colors.noticeIcon),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(
+              text,
+              style: AppType.bodyStrong.copyWith(color: colors.onNotice, decoration: TextDecoration.none),
+            ),
+          ),
+        ),
+        if (action case final action? when !context.largeText) ...[const SizedBox(width: 8), _button(colors, action)],
+      ],
+    );
     return Semantics(
       liveRegion: true,
       container: true,
       child: Container(
         constraints: const BoxConstraints(minHeight: 50),
-        padding: action == null
-            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
-            : const EdgeInsets.fromLTRB(16, 2, 4, 2),
+        padding: EdgeInsets.fromLTRB(16, 2, action == null ? 16 : 4, 2),
         decoration: BoxDecoration(
           color: colors.notice,
           borderRadius: BorderRadius.circular(12),
           boxShadow: colors.floatShadow,
         ),
-        child: Row(
-          children: [
-            AppIcon(icon, size: 20, color: colors.noticeIcon),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                text,
-                style: AppType.bodyStrong.copyWith(color: colors.onNotice, decoration: TextDecoration.none),
-              ),
-            ),
-            if (action case (:final label, :final onTap)) ...[
-              const SizedBox(width: 8),
-              Pressable(
-                onTap: onTap,
-                radius: BorderRadius.circular(12),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  alignment: Alignment.center,
-                  child: Text(
-                    label,
-                    style: AppType.buttonSmall.copyWith(color: colors.noticeIcon, decoration: TextDecoration.none),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
+        // A large text needs the whole width for itself.
+        child: switch (action) {
+          final action? when context.largeText => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [row, _button(colors, action)],
+          ),
+          _ => row,
+        },
       ),
     );
   }
+
+  static Widget _button(AppColors colors, NoticeAction action) => Pressable(
+    onTap: action.onTap,
+    radius: BorderRadius.circular(12),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            action.label,
+            style: AppType.buttonSmall.copyWith(color: colors.noticeIcon, decoration: TextDecoration.none),
+          ),
+        ),
+      ),
+    ),
+  );
 }
