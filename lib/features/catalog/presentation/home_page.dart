@@ -56,6 +56,11 @@ class _HomePageState extends ConsumerState<HomePage> {
       case ScrollUpdateNotification(:final metrics, depth: 0) || ScrollMetricsNotification(:final metrics, depth: 0)
           when metrics.axis == Axis.vertical:
         _stage.follow(metrics, bar: bar);
+      // A page that is shorter than the screen says nothing when its head grows or shrinks.
+      case SizeChangedLayoutNotification():
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _stage.measure(bar: bar);
+        });
       case _:
     }
     return false;

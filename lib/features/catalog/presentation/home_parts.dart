@@ -21,6 +21,7 @@ import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
+import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/application/home_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/chosen_categories.dart';
 import 'package:imei_hub/features/catalog/domain/home.dart';
@@ -31,8 +32,11 @@ import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:imei_hub/features/shop/domain/shop_label.dart';
 import 'package:imei_hub/features/shop/domain/shop_menu.dart';
 
-/// Between two parts of the home page.
-const homeGap = 26.0;
+/// Between two sections of the home page.
+const homeGap = 22.0;
+
+/// How dark the theme is, from 0 to 1, so that both looks fade into each other while it changes.
+double nightOf(AppColors colors) => colors.stageEdge.a / AppColors.dark.stageEdge.a;
 
 /// The title of a part of the home page, with the staff's label and the way to all of it.
 class HomeTitle extends StatelessWidget {
@@ -193,7 +197,7 @@ class _TypeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     // The bright pictures sink into the cards of the dark theme.
-    final night = colors.stageEdge.a / AppColors.dark.stageEdge.a;
+    final night = nightOf(colors);
     final picture = switch (type) {
       ServiceType.rent ||
       ServiceType.unknown => Center(child: AppIcon(iconOfType(type), size: 32, stroke: 1.8, color: colors.accentInk)),
@@ -337,8 +341,8 @@ class _BannersState extends State<_Banners> {
 
   void _turn(ScrollMetrics row, double step) {
     final last = widget.banners.length - 1;
-    // The last ones may not reach the start of the row.
-    final page = row.extentAfter < 1 ? last : (row.pixels / step).round().clamp(0, last);
+    // The last ones may not reach the start of the row; a row that fits as a whole stays at its first.
+    final page = row.extentBefore > 0 && row.extentAfter < 1 ? last : (row.pixels / step).round().clamp(0, last);
     if (page != _shown) setState(() => _shown = page);
   }
 
@@ -508,18 +512,21 @@ class HomeCategories extends ConsumerWidget {
 
   static const _width = 84.0;
 
+  /// The distance to the banners.
+  static const _above = 26.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => Loaded(
     ref.watch(topCategoriesProvider),
     waiting: const _CategoryBones(),
-    onRetry: () {},
+    onRetry: ref.read(catalogCategoriesProvider.notifier).refresh,
     failure: (_) => const SizedBox.shrink(),
     builder: (categories) => categories.isEmpty
         ? const SizedBox.shrink()
         : Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: homeGap),
+              const SizedBox(height: _above),
               HomeTitle('Top Categories', onAll: () => Go.of(context).to(const AppDestination.services())),
               SingleChildScrollView(
                 key: const PageStorageKey('home_categories'),
@@ -620,7 +627,7 @@ class _CategoryBones extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: homeGap),
+        const SizedBox(height: HomeCategories._above),
         const HomeTitleBones(),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
