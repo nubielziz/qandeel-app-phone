@@ -71,6 +71,7 @@ class PhoneField extends StatefulWidget {
     super.key,
     this.country,
     this.label = 'Phone number',
+    this.optional = false,
     this.focus,
     this.error,
     this.attempt = 0,
@@ -86,6 +87,7 @@ class PhoneField extends StatefulWidget {
   /// The country of the form: it decides between countries that share a calling code.
   final String? country;
   final String label;
+  final bool optional;
   final FocusNode? focus;
   final String? error;
   final int attempt;
@@ -146,8 +148,9 @@ class _PhoneFieldState extends State<PhoneField> {
     super.didUpdateWidget(old);
     final PhoneField(:value, :country) = widget;
     if (value != old.value && value != _sent) {
+      // Set back from outside: neither what was typed nor the country that was picked counts any more.
       _sent = null;
-      _read(value, [country, _flag]);
+      _read(value, [country]);
     } else if (country != null &&
         country != old.country &&
         country != _flag &&
@@ -224,6 +227,7 @@ class _PhoneFieldState extends State<PhoneField> {
     final dial = _country == null ? null : dialLabel(_country!);
     return AppField(
       label: widget.label,
+      optional: widget.optional,
       controller: _number,
       focus: _focus,
       error: widget.error,
@@ -239,7 +243,7 @@ class _PhoneFieldState extends State<PhoneField> {
         null => '+962 7 9000 0000',
         _ => null,
       },
-      tabular: true,
+      style: AppType.input.tabular,
       onChanged: _type,
       onSubmitted: widget.onSubmitted,
       start: Row(

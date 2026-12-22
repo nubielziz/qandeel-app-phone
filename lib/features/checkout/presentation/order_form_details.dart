@@ -226,7 +226,7 @@ class _QuantityBoxState extends State<_QuantityBox> {
       action: TextInputAction.next,
       // The largest quantity the shop takes has six digits.
       formatters: [LengthLimitingTextInputFormatter(6)],
-      tabular: true,
+      style: AppType.input.tabular,
       onChanged: widget.onChanged,
     );
   }

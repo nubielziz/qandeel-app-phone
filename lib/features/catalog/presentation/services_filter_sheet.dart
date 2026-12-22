@@ -187,7 +187,7 @@ class _FilterFormState extends ConsumerState<_FilterForm> {
           label: '$label$unit',
           keyboard: TextInputType.number,
           action: action,
-          tabular: true,
+          style: AppType.input.tabular,
           formatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669\u06f0-\u06f9]')),
             LengthLimitingTextInputFormatter(9),

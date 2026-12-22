@@ -499,31 +499,28 @@ class _AgreementsState extends State<_Agreements> {
     super.dispose();
   }
 
-  /// A sentence whose box is [missed] turns red.
-  TextSpan _sentence(ConsentPurpose purpose, {required bool missed}) {
-    final colors = context.colors;
-    final style = missed ? TextStyle(color: colors.danger) : null;
+  TextSpan _sentence(ConsentPurpose purpose) {
     TextSpan linked(String before, String name, TapGestureRecognizer link) => TextSpan(
       text: before,
-      style: style,
       children: [
         TextSpan(
           text: name,
-          style: TextStyle(color: colors.accentInk, fontWeight: FontWeight.w600),
+          style: TextStyle(color: context.colors.accentInk, fontWeight: FontWeight.w600),
           recognizer: link,
         ),
         const TextSpan(text: '.'),
       ],
     );
-    TextSpan plain(String text) => TextSpan(text: text, style: style);
     return switch (purpose) {
       ConsentPurpose.terms => linked('I have read and accept the ', 'Terms of service', _terms),
       ConsentPurpose.privacy => linked('I have read the ', 'Privacy policy', _privacy),
       ConsentPurpose.refundPolicy => linked('I accept the ', 'Refund policy', _refund),
-      ConsentPurpose.withdrawalWaiver => plain(
-        'I want the service to start immediately, and I understand that I lose my right to withdraw once it has started.',
+      ConsentPurpose.withdrawalWaiver => const TextSpan(
+        text:
+            'I want the service to start immediately, and I understand that I lose my right to withdraw once it has '
+            'started.',
       ),
-      ConsentPurpose.marketing || ConsentPurpose.unknown => plain('Send me offers and news by email.'),
+      ConsentPurpose.marketing || ConsentPurpose.unknown => const TextSpan(text: 'Send me offers and news by email.'),
     };
   }
 
@@ -537,7 +534,7 @@ class _AgreementsState extends State<_Agreements> {
           widget.boxes.box(
             purpose.name,
             CheckRow(
-              sentence: _sentence(purpose, missed: unticked.contains(purpose)),
+              sentence: _sentence(purpose),
               on: accepted.contains(purpose),
               // What the shop has already recorded is not taken back here.
               onChanged: granted.contains(purpose) ? null : (on) => widget.onAccept(purpose, on),

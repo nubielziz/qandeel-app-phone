@@ -118,12 +118,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
               }),
               choices: [
                 const Choice(NotificationView.all, 'All'),
-                Choice(
-                  NotificationView.unread,
-                  // The API stops counting at a hundred, and that is no number to show.
-                  unread > 99 ? 'Unread ${unreadBadge(unread)}' : 'Unread',
-                  count: unread > 99 ? null : unread,
-                ),
+                Choice(NotificationView.unread, 'Unread', count: unread == 0 ? null : unreadBadge(unread)),
               ],
             ),
           ),

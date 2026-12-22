@@ -246,12 +246,11 @@ class _AppStepState extends ConsumerState<_AppStep> {
         const SizedBox(height: 9),
         Semantics(
           liveRegion: _copied,
-          child: IntrinsicWidth(
-            child: SoftButton(
-              _copied ? 'Copied' : 'Copy',
-              icon: _copied ? LucideIcons.check : LucideIcons.copy,
-              onTap: _copy,
-            ),
+          child: SoftButton(
+            _copied ? 'Copied' : 'Copy',
+            icon: _copied ? LucideIcons.check : LucideIcons.copy,
+            compact: true,
+            onTap: _copy,
           ),
         ),
       ],

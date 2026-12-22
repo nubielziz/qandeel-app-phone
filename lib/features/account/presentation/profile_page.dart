@@ -330,21 +330,23 @@ class _ProfileState extends ConsumerState<_Profile> {
     _between,
     _text(
       _Box.company,
-      'Company (optional)',
+      'Company',
+      optional: true,
       next: _Box.phone,
       capitals: TextCapitalization.words,
       autofill: AutofillHints.organizationName,
     ),
     _between,
-    _phoneBox('Phone number (optional)', next: _Box.taxId),
+    _phoneBox('Phone number', next: _Box.taxId),
     _between,
     _countryBox('Country / Region'),
     _between,
-    _text(_Box.taxId, 'Tax ID (optional)', next: _Box.address),
+    _text(_Box.taxId, 'Tax ID', optional: true, next: _Box.address),
     _between,
     _text(
       _Box.address,
-      'Address (optional)',
+      'Address',
+      optional: true,
       lines: 3,
       capitals: TextCapitalization.sentences,
       autofill: AutofillHints.fullStreetAddress,
@@ -357,7 +359,7 @@ class _ProfileState extends ConsumerState<_Profile> {
   List<Widget> _customer(AsyncValue<PreferencesForm?> preferences) => [
     _name(),
     _between,
-    _phoneBox('Phone (optional)'),
+    _phoneBox('Phone'),
     _between,
     _countryBox('Country', note: 'Changing it can change the currency of the shop prices.'),
     _between,
@@ -384,6 +386,7 @@ class _ProfileState extends ConsumerState<_Profile> {
   Widget _text(
     _Box box,
     String label, {
+    bool optional = false,
     _Box? next,
     int lines = 1,
     TextCapitalization capitals = TextCapitalization.none,
@@ -391,6 +394,7 @@ class _ProfileState extends ConsumerState<_Profile> {
   }) => AppField(
     key: _places[box],
     label: label,
+    optional: optional,
     controller: _texts[box]!,
     focus: _focus[box],
     error: _errors[box],
@@ -400,13 +404,14 @@ class _ProfileState extends ConsumerState<_Profile> {
     autofill: autofill == null ? null : [autofill],
     action: next == null ? null : TextInputAction.next,
     onChanged: (_) => _change(box),
-    // Not to the button at the start of the telephone number.
+    // Past what is not typed: the country, and the button under an address that is not verified yet.
     onSubmitted: next == null ? null : (_) => _focus[next]!.requestFocus(),
   );
 
   Widget _phoneBox(String label, {_Box? next}) => PhoneField(
     key: _places[_Box.phone],
     label: label,
+    optional: true,
     value: _phone,
     country: _country,
     focus: _focus[_Box.phone],

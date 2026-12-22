@@ -163,7 +163,8 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
   Widget _emailField({required bool optional}) => box(
     'email',
     AppField(
-      label: optional ? 'Email (optional)' : 'Email',
+      label: 'Email',
+      optional: optional,
       controller: _email,
       focus: focusOf('email'),
       hint: 'name@example.com',
@@ -182,7 +183,8 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
   Widget _nameField() => box(
     'name',
     AppField(
-      label: 'Your name (optional)',
+      label: 'Your name',
+      optional: true,
       controller: _name,
       focus: focusOf('name'),
       error: problemOf('name'),
@@ -200,7 +202,8 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
 
   /// The orders this phone knows, by the name of their service.
   Widget _orderField(List<({_Order value, String label})> choices) => ChoiceField(
-    label: 'Related order (optional)',
+    label: 'Related order',
+    optional: true,
     value: _order == _noOrder ? null : choices.where((choice) => choice.value == _order).firstOrNull?.label,
     hint: 'No related order',
     error: _order.typed ? null : problemOf('orderToken'),
@@ -209,7 +212,8 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
   );
 
   Widget _linkField() => AppField(
-    label: 'Order link or tracking code (optional)',
+    label: 'Order link or tracking code',
+    optional: true,
     controller: _link,
     focus: focusOf('orderToken'),
     note: 'Paste the link of your order page or its tracking code. It attaches this ticket to your order.',

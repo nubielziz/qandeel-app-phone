@@ -84,8 +84,6 @@ class _NewPasswordPageState extends ConsumerState<NewPasswordPage> {
                       ..changed('password')
                       ..changed('confirm'),
                   ),
-                  // The next stop of the keyboard would be the eye of this box.
-                  onSubmitted: (_) => _focus['confirm']!.requestFocus(),
                 ),
                 const SizedBox(height: 14),
                 AppField(

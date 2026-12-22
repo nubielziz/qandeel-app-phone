@@ -233,6 +233,25 @@ void main() {
       expect(form.sent, ['+962 78'], reason: 'what comes from outside is not sent back');
     });
 
+    testScreen('a value from outside forgets the country that was picked', (screen) async {
+      final form = _Form('+1 ');
+      await screen.show(form.page);
+      await choose(screen, 'canada', 'Canada');
+      await screen.type(_box, '4');
+      expectShown(screen.tester, country: 'CA', code: '+1', number: '4');
+      // The person takes the changes back.
+      form.phone.value = '+1 ';
+      await screen.pass();
+      expectShown(screen.tester, country: 'US', code: '+1', number: '');
+
+      await choose(screen, 'jord', 'Jordan');
+      form.phone.value = '';
+      await screen.pass();
+      expectShown(screen.tester, country: null, number: '');
+      await screen.type(_box, '0791234567');
+      expect(form.sent.last, '0791234567', reason: 'no calling code is left from before');
+    });
+
     testScreen('typing in the middle leaves the cursor where it is', (screen) async {
       final form = _Form('+962 7 9123 4567');
       await screen.show(form.page);

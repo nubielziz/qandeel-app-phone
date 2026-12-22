@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/common/person_fields.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/icons/svg_path.dart';
@@ -260,6 +261,93 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('one eye shows several passwords', (tester) async {
+      usePhone(tester);
+      text.text = 'secret';
+      var shown = false;
+      await tester.pumpWidget(
+        StatefulBuilder(
+          builder: (context, setState) => _column([
+            AppField(
+              controller: text,
+              label: 'New password',
+              secret: true,
+              shown: shown,
+              end: SecretEye(shown: shown, several: true, onTap: () => setState(() => shown = !shown)),
+            ),
+            AppField(controller: text, label: 'Confirm new password', secret: true, shown: shown),
+          ]),
+        ),
+      );
+      expect(_spoken(tester), ['New password', 'Show the passwords', 'Confirm new password']);
+      for (final box in ['New password', 'Confirm new password']) {
+        expect(_stop(box), isSemantics(isObscured: true));
+      }
+      tester.semantics.tap(_stop('Show the passwords'));
+      await tester.pump();
+      for (final box in ['New password', 'Confirm new password']) {
+        expect(_stop(box), isSemantics(isObscured: false, value: 'secret'));
+      }
+      expect(_stop('Hide the passwords'), findsOne);
+    });
+
+    testWidgets('"next" on the keyboard goes past the buttons of a box to the next box', (tester) async {
+      usePhone(tester);
+      const next = TextInputAction.next;
+      final boxes = [for (var i = 0; i < 4; i++) FocusNode()];
+      addTearDown(() {
+        for (final box in boxes) {
+          box.dispose();
+        }
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          child: _column([
+            AppField(controller: text, focus: boxes[0], label: 'Password', secret: true, action: next),
+            PhoneField(value: '+962 7', focus: boxes[1], onChanged: (_) {}),
+            AppField(
+              controller: text,
+              focus: boxes[2],
+              label: 'Quantity',
+              action: next,
+              end: AppIconButton(LucideIcons.plus, label: 'One more', onTap: () {}),
+            ),
+            AppField(controller: text, focus: boxes[3], label: 'Email address'),
+          ]),
+        ),
+      );
+      await tester.showKeyboard(find.byType(EditableText).first);
+      for (final box in boxes) {
+        expect(box.hasFocus, isTrue);
+        await tester.testTextInput.receiveAction(next);
+        await tester.pump();
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a box that may stay empty says so in a quieter ink', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(
+        _column([
+          AppField(controller: text, label: 'Company', optional: true, error: _problem),
+          ChoiceField(label: 'Related order', optional: true, value: null, onTap: () {}),
+          PhoneField(value: '', optional: true, onChanged: (_) {}),
+        ]),
+      );
+      expect(_spoken(tester), [
+        'Company (optional), $_problem',
+        _problem,
+        'Related order (optional), Choose',
+        'Choose the calling code',
+        'Phone number (optional), +962 7 9000 0000',
+      ]);
+      for (final label in ['Company (optional)', 'Related order (optional)', 'Phone number (optional)']) {
+        final end = (tester.widget<Text>(find.text(label)).textSpan! as TextSpan).children!.single as TextSpan;
+        expect(end.text, ' (optional)');
+        expect(end.style!.color, AppColors.light.inkFaint);
+      }
+    });
+
     testWidgets('a field that cannot be used says so', (tester) async {
       usePhone(tester);
       await tester.pumpWidget(_column([AppField(controller: text, label: 'Email address', enabled: false)]));
@@ -324,6 +412,34 @@ void main() {
       expect(taps, ['terms', 'ticked true']);
     });
 
+    testWidgets('a checkbox that was left out turns red until it is ticked', (tester) async {
+      usePhone(tester);
+      Color outline() {
+        final box = tester.widget<Container>(
+          find.descendant(of: find.byType(CheckPicture), matching: find.byType(Container)),
+        );
+        return ((box.decoration! as BoxDecoration).border! as Border).top.color;
+      }
+
+      Color? ink() => tester.widget<Text>(find.text(title)).style!.color;
+      Widget page({bool on = false, String? error}) => _column([
+        CheckRow(
+          sentence: const TextSpan(text: title),
+          on: on,
+          error: error,
+          onChanged: (_) {},
+        ),
+      ]);
+      final colors = AppColors.light;
+      await tester.pumpWidget(page());
+      expect((outline(), ink()), (colors.control, null));
+      await tester.pumpWidget(page(error: 'Tick this box to continue.'));
+      expect((outline(), ink()), (colors.danger, colors.danger));
+      await tester.pumpWidget(page(on: true));
+      await _run(tester, Motion.change);
+      expect((outline(), ink()), (colors.primary, null));
+    });
+
     testWidgets('the tick turns round where it is', (tester) async {
       usePhone(tester);
       double drawn() => tester.widget<AppIcon>(find.byType(AppIcon)).progress!.value;
@@ -355,15 +471,18 @@ void main() {
         _column([
           ConnectedButtons(
             label: 'Notifications',
-            choices: const [Choice('all', 'All'), Choice('unread', 'Unread', count: 3)],
+            choices: const [
+              Choice('all', 'All'),
+              Choice('unread', 'Unread', count: '99+'),
+            ],
             value: 'all',
             onChanged: chosen.add,
           ),
         ]),
       );
-      expect(_spoken(tester), ['Notifications', 'All', 'Unread, 3']);
+      expect(_spoken(tester), ['Notifications', 'All', 'Unread, 99+']);
       expect(_stop('All'), isSemantics(isButton: true, isSelected: true));
-      expect(_stop('Unread, 3'), isSemantics(isButton: true, hasSelectedState: true, isSelected: false));
+      expect(_stop('Unread, 99+'), isSemantics(isButton: true, hasSelectedState: true, isSelected: false));
       await tester.tap(find.text('Unread'));
       expect(chosen, ['unread']);
       await tester.pumpWidget(const SizedBox());
