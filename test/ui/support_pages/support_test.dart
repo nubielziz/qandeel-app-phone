@@ -117,6 +117,9 @@ void main() {
       await screen.show(const SupportPage());
       expect(find.text('Your tickets could not be loaded'), findsOneWidget);
       expect(find.text('Order delay'), findsOneWidget);
+      final told = find.textContaining('connection').evaluate().length;
+      await screen.tap(find.text('Try again'));
+      expect(find.textContaining('connection'), findsNWidgets(told + 1));
       screen.answerTickets(boardTickets);
       await screen.tap(find.text('Try again'));
       expect(find.text('Payment not in wallet'), findsOneWidget);
@@ -170,7 +173,7 @@ void main() {
     testScreen('finds the tickets of this phone without their tokens', (screen) async {
       await screen.visit(tickets: {secretToken: 'T-1042'});
       await screen.show(const SupportPage());
-      expect(find.text('Opened just now'), findsOneWidget);
+      expect(find.text('Opened on Nov 9, 2026'), findsOneWidget);
       expect(find.textContaining(secretToken), findsNothing);
       await screen.tap(find.text('Ticket T-1042'));
       expect(screen.routes.visited, [const AppDestination.guestTicket(secretToken)]);

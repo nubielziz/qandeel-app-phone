@@ -105,32 +105,25 @@ class _Contact extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    padding: const EdgeInsets.only(top: 24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context, WidgetRef ref) => SupportSection(
+    'Contact us',
+    child: RowGroup(
       children: [
-        Semantics(header: true, child: const Text('Contact us', style: AppType.heading)),
-        const SizedBox(height: 10),
-        RowGroup(
-          children: [
-            for (final (:kind, :address, :text) in links)
-              LinkRow(
-                icon: switch (kind) {
-                  ContactKind.telegram => LucideIcons.send,
-                  ContactKind.facebook => LucideIcons.globe,
-                  ContactKind.email => LucideIcons.mail,
-                  ContactKind.phone => LucideIcons.smartphone,
-                },
-                title: switch (kind) {
-                  ContactKind.telegram => 'Telegram',
-                  ContactKind.facebook => 'Facebook',
-                  ContactKind.email || ContactKind.phone => text,
-                },
-                onTap: () => unawaited(_open(context, ref, address)),
-              ),
-          ],
-        ),
+        for (final (:kind, :address, :text) in links)
+          LinkRow(
+            icon: switch (kind) {
+              ContactKind.telegram => LucideIcons.send,
+              ContactKind.facebook => LucideIcons.globe,
+              ContactKind.email => LucideIcons.mail,
+              ContactKind.phone => LucideIcons.smartphone,
+            },
+            title: switch (kind) {
+              ContactKind.telegram => 'Telegram',
+              ContactKind.facebook => 'Facebook',
+              ContactKind.email || ContactKind.phone => text,
+            },
+            onTap: () => unawaited(_open(context, ref, address)),
+          ),
       ],
     ),
   );

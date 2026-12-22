@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
@@ -75,34 +76,33 @@ mixin TicketFormState<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   }
 
   /// Runs [request] and leads to the first box that is wrong when it was refused.
-  Future<SentTicket?> send(Future<SentTicket?> Function() request) async {
-    if (sending.isRunning) return null;
+  Future<void> send(Future<SentTicket?> Function() request) async {
+    if (isSending) return;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       attempt++;
       _changed.clear();
     });
-    final sent = await request();
-    if (sent == null && mounted) {
-      final wrong = boxes.where((field) => problemOf(field) != null).firstOrNull;
-      if (wrong != null) unawaited(_show(wrong));
-    }
-    return sent;
+    await request();
+    if (!mounted) return;
+    final wrong = boxes.where((field) => problemOf(field) != null).firstOrNull;
+    if (wrong != null) await leadTo(wrong);
   }
 
-  Future<void> _show(String field) async {
+  /// Opens the new ticket in place of its form, also of one that was opened again while the ticket was on its way.
+  void openSent(ActionState<SentTicket> state) {
+    if (state case ActionDone(value: SentTicket(:final page?))) Go.of(context).to(page, replace: true);
+  }
+
+  /// Scrolls to a [box] and gives it the focus when it can be typed into.
+  Future<void> leadTo(String field, {Duration duration = Motion.change}) async {
     // A box that is not shown now has no place for its focus.
     if (_focuses[field] case final focus? when focus.context != null) focus.requestFocus();
     // The focus first scrolls just far enough for the caret; the sentence under the box is to be seen too.
     await WidgetsBinding.instance.endOfFrame;
     final box = _keys[field]?.currentContext;
     if (box == null || !box.mounted) return;
-    await Scrollable.ensureVisible(
-      box,
-      alignment: 0.05,
-      duration: box.motion(Motion.change),
-      curve: Motion.changeCurve,
-    );
+    await Scrollable.ensureVisible(box, alignment: 0.05, duration: box.motion(duration), curve: Motion.enterCurve);
   }
 
   @override
@@ -187,6 +187,7 @@ class TicketFormFrame extends StatelessWidget {
     required this.onSend,
     required this.children,
     super.key,
+    this.check,
   });
 
   final String intro;
@@ -194,7 +195,12 @@ class TicketFormFrame extends StatelessWidget {
   final bool isSending;
   final Failure? refusal;
   final VoidCallback onSend;
+
+  /// The boxes. They take no tap while the ticket is on its way: what is sent no longer changes.
   final List<Widget> children;
+
+  /// The anti-bot check under them. It can ask for a tap while the ticket waits for it.
+  final Widget? check;
 
   @override
   Widget build(BuildContext context) => AppPage(
@@ -204,7 +210,11 @@ class TicketFormFrame extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Refusal.of(refusal, padding: const EdgeInsets.only(bottom: 12)),
+          // On a small phone the keyboard leaves no room for both: while it is open, the boxes go first.
+          Offstage(
+            offstage: MediaQuery.viewInsetsOf(context).bottom > 0,
+            child: Refusal.of(refusal, padding: const EdgeInsets.only(bottom: 12)),
+          ),
           AppButton(button, onTap: onSend, busy: isSending),
         ],
       ),
@@ -215,11 +225,12 @@ class TicketFormFrame extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: Text(intro, style: AppType.body.copyWith(color: context.colors.inkSoft)),
+          Text(intro, style: AppType.body.copyWith(color: context.colors.inkSoft)),
+          IgnorePointer(
+            ignoring: isSending,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 16, children: children),
           ),
-          ...children,
+          ?check,
         ],
       ),
     ),

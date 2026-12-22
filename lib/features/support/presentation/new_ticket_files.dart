@@ -18,18 +18,15 @@ import 'package:imei_hub/features/support/domain/attachments.dart';
 
 /// The files of a new ticket. Each one is uploaded as soon as it is chosen, so that the ticket itself is sent quickly.
 class NewTicketFiles extends ConsumerWidget {
-  const NewTicketFiles({required this.error, required this.onChanged, super.key});
+  const NewTicketFiles({required this.error, super.key});
 
   /// Why the ticket was refused because of its files.
   final String? error;
-  final VoidCallback onChanged;
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
     FocusManager.instance.primaryFocus?.unfocus();
     final files = await chooseFiles(context, ref, several: true);
-    if (files.isEmpty || !context.mounted) return;
-    onChanged();
-    ref.read(newTicketFilesProvider.notifier).pick(files);
+    if (files.isNotEmpty && context.mounted) ref.read(newTicketFilesProvider.notifier).pick(files);
   }
 
   @override
@@ -47,10 +44,7 @@ class NewTicketFiles extends ConsumerWidget {
                 _FileRow(
                   chip,
                   key: ValueKey(chip.key),
-                  onRemove: () {
-                    onChanged();
-                    ref.read(newTicketFilesProvider.notifier).remove(chip.key);
-                  },
+                  onRemove: () => ref.read(newTicketFilesProvider.notifier).remove(chip.key),
                 ),
             ],
           ),
@@ -64,7 +58,12 @@ class NewTicketFiles extends ConsumerWidget {
           onTap: files.activeCount < maxAttachments ? () => unawaited(_add(context, ref)) : null,
         ),
         Remark(
-          error: error ?? (files.note == null ? null : issueText(files.note!.code)),
+          error:
+              error ??
+              switch (files.note) {
+                final note? => issueText(note.code),
+                null => null,
+              },
           note: 'PDF, JPG or PNG, up to 5 MB each, $maxAttachments files at most.',
           padding: const EdgeInsets.only(top: 7),
         ),

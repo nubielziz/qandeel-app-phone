@@ -15,7 +15,6 @@ import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
@@ -46,8 +45,12 @@ class AccountTickets extends ConsumerWidget {
       ],
       chosen: (shown,),
     );
+    if (!context.mounted) return;
     if (chosen case (final status,)) ref.read(ticketStatusFilterProvider.notifier).show({?status});
   }
+
+  void _readAgain(BuildContext context, WidgetRef ref) =>
+      unawaited(refreshOrTell(context, ref.read(ticketListProvider.notifier).refresh));
 
   static String _filterName(TicketStatus? shown) => _states[shown]?.$1 ?? 'All tickets';
 
@@ -55,30 +58,33 @@ class AccountTickets extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = ref.watch(ticketStatusFilterProvider).singleOrNull;
     final tickets = ref.watch(ticketListProvider);
-    final list = ref.read(ticketListProvider.notifier);
     final filter = LinkButton(
       _filterName(shown),
       icon: LucideIcons.chevronDown,
       onTap: () => unawaited(_filter(context, ref, shown)),
     );
-    return _Section(
+    return SupportSection(
+      'Your tickets',
       end: shown != null || (tickets.value?.items.isNotEmpty ?? false) ? filter : null,
       child: Loaded(
         tickets,
         waiting: const _RowBones(),
-        onRetry: () => unawaited(list.refresh()),
-        failure: (failure) => _NotLoaded(failure, onRetry: () => unawaited(list.refresh())),
+        onRetry: () => _readAgain(context, ref),
+        failure: (failure) => _NotLoaded(failure, onRetry: () => _readAgain(context, ref)),
         builder: (tickets) => switch (tickets.items) {
-          [] when shown == null => const SupportNote(
+          [] when shown == null => const _Note(
             icon: LucideIcons.inbox,
             title: 'You have no tickets yet',
             text: 'Open a ticket and our team will answer here.',
           ),
-          [] => SupportNote(
+          [] => _Note(
             icon: LucideIcons.inbox,
             title: 'No tickets here',
             text: 'None of your tickets has this state.',
-            action: ('Show all tickets', () => ref.read(ticketStatusFilterProvider.notifier).show(const {})),
+            action: LinkButton(
+              'Show all tickets',
+              onTap: () => ref.read(ticketStatusFilterProvider.notifier).show(const {}),
+            ),
           ),
           final rows => Column(
             children: [
@@ -92,7 +98,7 @@ class AccountTickets extends ConsumerWidget {
                   ],
                 ),
               ),
-              ListEnd(tickets, onMore: () => unawaited(list.loadMore())),
+              ListEnd(tickets, onMore: () => unawaited(ref.read(ticketListProvider.notifier).loadMore())),
             ],
           ),
         },
@@ -109,40 +115,40 @@ class VisitorTickets extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(guestTicketListProvider);
     final tickets = list.value ?? const [];
-    final now = ref.read(clockProvider)();
     return Column(
       children: [
         if (list.error case final failure? when !list.hasValue)
-          _Section(child: _NotLoaded(failure, onRetry: () => ref.invalidate(guestTicketListProvider)))
+          SupportSection(
+            'Your tickets',
+            child: _NotLoaded(failure, onRetry: () => ref.invalidate(guestTicketListProvider)),
+          )
         else if (tickets.isNotEmpty)
-          _Section(
+          SupportSection(
+            'Your tickets',
             child: RowGroup(
               children: [
                 for (final ticket in tickets)
                   _Row(
                     title: 'Ticket ${ticket.label}',
-                    note: 'Opened ${_sinceWhen(ticket.savedAt, now)}',
+                    note: 'Opened on ${formatDate(ticket.savedAt)}',
                     onTap: () => Go.of(context).to(AppDestination.guestTicket(ticket.token)),
                   ),
               ],
             ),
           ),
         const SizedBox(height: 24),
-        SupportNote(
+        _Note(
           icon: LucideIcons.mail,
           title: 'Coming back later?',
           text: 'Use the link in your ticket email to read replies and answer. Signed in, you find your tickets here.',
-          action: ('Sign in', () => Go.of(context).to(const AppDestination.signIn())),
+          action: LinkButton(
+            'Sign in',
+            icon: LucideIcons.arrowRight,
+            onTap: () => Go.of(context).to(const AppDestination.signIn()),
+          ),
         ),
       ],
     );
-  }
-
-  /// "Just now", "2 days ago" or "Nov 9, 2026", to stand after a verb.
-  static String _sinceWhen(DateTime moment, DateTime now) {
-    final words = formatRelativeTime(moment, now: now);
-    if (words == formatDate(moment)) return 'on $words';
-    return words == 'Just now' ? 'just now' : words;
   }
 }
 
@@ -156,20 +162,21 @@ class _NotLoaded extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final failure = this.failure is Failure ? this.failure as Failure : const InvalidResponseFailure();
-    return SupportNote(
+    return _Note(
       icon: failure is NetworkFailure ? LucideIcons.wifiOff : LucideIcons.triangleAlert,
       title: 'Your tickets could not be loaded',
       text: failureText(failure),
       reference: failureReference(failure),
-      action: ('Try again', onRetry),
+      action: LinkButton('Try again', onTap: onRetry),
     );
   }
 }
 
-/// "Your tickets" with what stands under it.
-class _Section extends StatelessWidget {
-  const _Section({required this.child, this.end});
+/// A part of the page under its heading. The link at the [end] of the heading goes under it when a large text needs the line.
+class SupportSection extends StatelessWidget {
+  const SupportSection(this.title, {required this.child, super.key, this.end});
 
+  final String title;
   final Widget child;
   final Widget? end;
 
@@ -177,17 +184,19 @@ class _Section extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const SizedBox(height: 13),
-      ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Row(
-          children: [
-            Expanded(
-              child: Semantics(header: true, child: const Text('Your tickets', style: AppType.heading)),
-            ),
-            if (end case final end?) ...[const SizedBox(width: 12), end],
-          ],
-        ),
+      const SizedBox(height: 12),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        children: [
+          Padding(
+            // As high as the link: what is under it stays when the link comes.
+            padding: const EdgeInsets.only(top: 12, bottom: 10),
+            child: Semantics(header: true, child: Text(title, style: AppType.heading)),
+          ),
+          ?end,
+        ],
       ),
       child,
     ],
@@ -243,38 +252,57 @@ class _Row extends StatelessWidget {
       onTap: onTap,
       row: true,
       radius: BorderRadius.circular(12),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 76),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 3,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: large ? null : 1,
-                      overflow: large ? null : TextOverflow.ellipsis,
-                      style: AppType.bodyStrong,
-                    ),
-                    Text(
-                      note,
-                      style: isNews
-                          ? AppType.smallStrong.copyWith(color: colors.accentInk)
-                          : AppType.small.copyWith(color: colors.inkFaint),
-                    ),
-                    // Beside a large text it would leave no room for the title.
-                    if (large) ?badge,
-                  ],
-                ),
+      child: _RowFrame(
+        title: Text(
+          title,
+          maxLines: large ? null : 1,
+          overflow: large ? null : TextOverflow.ellipsis,
+          style: AppType.bodyStrong,
+        ),
+        note: Text(
+          note,
+          style: isNews
+              ? AppType.smallStrong.copyWith(color: colors.accentInk)
+              : AppType.small.copyWith(color: colors.inkFaint),
+        ),
+        badge: badge,
+      ),
+    );
+  }
+}
+
+/// The places of a row's parts, the same for a ticket and for its grey shape.
+class _RowFrame extends StatelessWidget {
+  const _RowFrame({required this.title, required this.note, required this.badge});
+
+  final Widget title;
+  final Widget note;
+  final Widget? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final large = context.largeText;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 76),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3,
+                children: [
+                  title,
+                  note,
+                  // Beside a large text it would leave no room for the title.
+                  if (large) ?badge,
+                ],
               ),
-              if (badge case final badge? when !large) ...[const SizedBox(width: 12), badge],
-            ],
-          ),
+            ),
+            if (badge case final badge? when !large) ...[const SizedBox(width: 12), badge],
+          ],
         ),
       ),
     );
@@ -286,51 +314,30 @@ class _RowBones extends StatelessWidget {
   const _RowBones();
 
   @override
-  Widget build(BuildContext context) => const Breathing(
+  Widget build(BuildContext context) => Breathing(
     label: 'Loading your tickets',
-    child: RowGroup(children: [_RowBone(196), _RowBone(214), _RowBone(172)]),
-  );
-}
-
-class _RowBone extends StatelessWidget {
-  const _RowBone(this.width);
-
-  final double width;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 76,
-    padding: const EdgeInsets.symmetric(horizontal: 14),
-    child: Row(
+    child: RowGroup(
       children: [
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Bone(width: width),
-              const SizedBox(height: 11),
-              const Bone(width: 132, height: 10),
-            ],
+        for (final width in const [196.0, 214.0, 172.0])
+          _RowFrame(
+            title: _line(context, AppType.bodyStrong, Bone(width: width)),
+            note: _line(context, AppType.small, const Bone(width: 132, height: 10)),
+            badge: const Bone(width: 74, height: 24),
           ),
-        ),
-        const SizedBox(width: 12),
-        const Bone(width: 74, height: 24),
       ],
     ),
+  );
+
+  /// A grey line as high as a line of text.
+  static Widget _line(BuildContext context, TextStyle style, Widget bone) => SizedBox(
+    height: context.lineOf(style),
+    child: Align(alignment: Alignment.centerLeft, child: bone),
   );
 }
 
 /// Says on a quiet card why there is nothing to see in this part of the page, and what helps.
-class SupportNote extends StatelessWidget {
-  const SupportNote({
-    required this.icon,
-    required this.title,
-    required this.text,
-    super.key,
-    this.reference,
-    this.action,
-  });
+class _Note extends StatelessWidget {
+  const _Note({required this.icon, required this.title, required this.text, this.reference, this.action});
 
   final LucideIcon icon;
   final String title;
@@ -338,7 +345,9 @@ class SupportNote extends StatelessWidget {
 
   /// The small print for the support, when the shop gave one.
   final String? reference;
-  final (String, VoidCallback)? action;
+
+  /// The link that helps.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -362,7 +371,7 @@ class SupportNote extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(reference, style: AppType.caption.copyWith(color: colors.inkFaint)),
                 ],
-                if (action case (final label, final onTap)) LinkButton(label, onTap: onTap),
+                ?action,
               ],
             ),
           ),
