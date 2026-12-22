@@ -83,6 +83,12 @@ abstract class OrderDraft with _$OrderDraft {
     };
   }
 
+  /// Whether [other] holds the same order as entered, whatever the service looked like each time.
+  bool entersSame(OrderDraft other) =>
+      quantity == other.quantity &&
+      fileId == other.fileId &&
+      const DeepCollectionEquality().equals(values, other.values);
+
   /// The same entries for the service as it was read again. A quantity that a changed rule no longer sells becomes the
   /// new default.
   OrderDraft reread(MerchantServiceDetail now) {

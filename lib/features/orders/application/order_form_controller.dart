@@ -32,11 +32,16 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
   /// The last read of the service that started: only it may answer.
   late RequestCancellation _reading;
 
+  /// The entries of a send that may have arrived, as they were sent: sent again, they must be the same body, so that the
+  /// API replays the first answer instead of placing a second order.
+  OrderDraft? _unanswered;
+
   @override
   OrderFormState build() {
     final scope = ref.watch(accountScopeOrNullProvider);
     _keys = IdempotencyKeys();
     _reading = RequestCancellation();
+    _unanswered = null;
     ref.onDispose(() => _reading.cancel());
     if (scope == null || !scope.isMerchant) return const OrderFormUnavailable();
     ref.listen(walletProvider, (_, wallet) => _update((open) => open.copyWith(available: _spendable(wallet))));
@@ -116,17 +121,24 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     if (isOver(ref) || failed != null) return;
     final draft = _sendable(shown: open.draft);
     if (draft == null) return;
-    final body = draft.body;
+    final sent = switch (_unanswered) {
+      final last? when last.entersSame(draft) => last,
+      _ => draft,
+    };
+    _unanswered = sent;
+    final body = sent.body;
     try {
       final order = await keys.guard(body, (key) => _send(ref, repository, body, key));
       bus.add(ordersChanged);
       if (!isOver(ref)) {
+        _unanswered = null;
         _update((open) => open.copyWith(isSending: false, isWaiting: false, placedOrderId: order.id));
       }
     } on Failure catch (failure) {
       // The order may exist all the same, whether or not the form is still there to say so.
       if (failure.isOutcomeUnknown) bus.add(ordersChanged);
       if (isOver(ref) || failure is CancelledFailure) return;
+      if (_answers(failure)) _unanswered = null;
       await _refused(failure);
     }
   }
@@ -136,7 +148,7 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     final current = state;
     if (current is! OrderFormOpen) return null;
     final draft = current.draft;
-    if (draft.quantityText != shown.quantityText || draft.problems.isNotEmpty) {
+    if (draft.quantity != shown.quantity || draft.problems.isNotEmpty) {
       state = current.copyWith(isSending: false, step: OrderStep.details, showsProblems: true);
       return null;
     }
@@ -152,6 +164,12 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     }
     return draft;
   }
+
+  /// Whether the API said what became of the order: not while its first send still runs, nor when it only asks to wait.
+  bool _answers(Failure failure) => switch (failure) {
+    final ApiFailure api => !api.isOutcomeUnknown && !api.isRateLimited && api.code != ApiCodes.idempotencyInProgress,
+    _ => false,
+  };
 
   /// Sends the order, and again with the same key while the first send of it still runs.
   Future<MerchantOrder> _send(Ref ref, OrdersRepository repository, Map<String, Object?> body, String key) async {
@@ -230,11 +248,16 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     }
   }
 
-  /// A quantity that had to change is shown where it can be chosen.
+  /// A quantity that had to change is shown where it can be chosen, and says why.
   OrderFormOpen _reread(OrderFormOpen open, MerchantServiceDetail detail) {
     final draft = open.draft.reread(detail);
-    final kept = draft.quantityText == open.draft.quantityText;
-    return open.copyWith(draft: draft, step: kept ? open.step : OrderStep.details, isReloading: false);
+    if (draft.quantity == open.draft.quantity) return open.copyWith(draft: draft, isReloading: false);
+    return open.copyWith(
+      draft: draft,
+      step: OrderStep.details,
+      refusedBoxes: {...open.refusedBoxes, quantityBox: draft.rule.invalidText},
+      isReloading: false,
+    );
   }
 
   Money? _spendable(AsyncValue<Wallet> wallet) => switch (wallet.value) {
