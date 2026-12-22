@@ -1,13 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
-import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -79,16 +82,21 @@ class LinkOutcome extends StatelessWidget {
             AnnotatedRegion<SystemUiOverlayStyle>(
               value: systemBars(context, overDark: true, ground: colors.over),
               child: LayoutBuilder(
-                builder: (context, room) => Stage(
-                  radius: Stage.headCorners,
-                  padding: const EdgeInsets.only(bottom: 28),
-                  ringLight: RingLight(
-                    centre: Offset(
-                      room.maxWidth / 2,
-                      MediaQuery.paddingOf(context).top + 56 + ring * (0.5 - _ringOver),
+                builder: (context, room) => Between(
+                  // A grey ring throws no gold light.
+                  on: stage == OrbitStage.rejected,
+                  builder: (context, spent, content) => Stage(
+                    radius: Stage.headCorners,
+                    padding: const EdgeInsets.only(bottom: 28),
+                    ringLight: RingLight(
+                      centre: Offset(
+                        room.maxWidth / 2,
+                        MediaQuery.paddingOf(context).top + 56 + ring * (0.5 - _ringOver),
+                      ),
+                      radius: ring * 170 / _ring,
+                      strength: 0.15 * (1 - spent),
                     ),
-                    radius: ring * 170 / _ring,
-                    strength: 0.15,
+                    child: content!,
                   ),
                   child: Column(
                     children: [
@@ -192,20 +200,19 @@ class _Tile extends StatelessWidget {
 
 /// What a sign-in link did beside signing in: the account it opened, and the orders that a guest had placed.
 class LinkNews extends StatelessWidget {
-  const LinkNews(this.link, {super.key, this.onSignOut, this.signingOut = false});
+  const LinkNews(this.link, {super.key, this.signOut});
 
   final LinkExchange link;
 
-  /// "Not you? Sign out" under the name of the account. Without it the page names the account itself.
-  final VoidCallback? onSignOut;
-  final bool signingOut;
+  /// The button under the name of the account. Without it the page names the account itself.
+  final Widget? signOut;
 
   @override
   Widget build(BuildContext context) {
     final orders = link.claimedOrders;
     return RowGroup(
       children: [
-        if ((link.openedFor, onSignOut) case (final email?, final onSignOut?))
+        if ((link.openedFor, signOut) case (final email?, final signOut?))
           _News(
             LucideIcons.userRound,
             tone: Tone.accent,
@@ -216,13 +223,7 @@ class LinkNews extends StatelessWidget {
                 const TextSpan(text: '.'),
               ],
             ),
-            action: AppButton(
-              'Not you? Sign out',
-              small: true,
-              kind: ButtonKind.outline,
-              busy: signingOut,
-              onTap: onSignOut,
-            ),
+            action: signOut,
           ),
         if (orders > 0)
           _News(
@@ -297,6 +298,15 @@ extension LinkPageOfContext on BuildContext {
     if (!isOpenPage) return;
     final route = ModalRoute.of(this)!;
     route.isCurrent ? Navigator.pop(this) : Navigator.removeRoute(this, route);
+  }
+
+  /// Says that the link did its work, but the account could not be read. The link is used up, so only the reading is tried again.
+  void tellUnread(SessionController session) {
+    if (!isOpenPage) return;
+    NoticeHost.of(this).problem(
+      'You are signed in, but your account could not be loaded.',
+      action: (label: 'Try again', onTap: () => unawaited(session.restore())),
+    );
   }
 
   /// Goes to the sign-in in place of this page. Under another page it only leaves: that one is what the person sees.

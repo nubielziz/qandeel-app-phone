@@ -154,6 +154,8 @@ class _SetPasswordPageState extends ConsumerState<SetPasswordPage> {
                 secret: true,
                 action: TextInputAction.next,
                 autofill: const [AutofillHints.newPassword],
+                // The next stop of the keyboard would be the eye of this box.
+                onSubmitted: (_) => _confirmFocus.requestFocus(),
               ),
               const SizedBox(height: 16),
               AppField(

@@ -28,6 +28,7 @@ const _reset = '/client/auth/password/reset';
 const _verify = '/client/auth/verify-email';
 const _resend = '/client/auth/verify-email/resend';
 const _logout = '/client/auth/logout';
+const _account = '/store/v1/me';
 
 const _token = 'k3Jx9Qd7mT2vN8bR5yHc1WzA4uLsE6oPgF0iVtXnDqM';
 const _password = 'Orchard-Lantern-8841';
@@ -220,6 +221,7 @@ void main() {
       expect(_sessionOf(screen), isA<SignedIn>());
       await _leaves(screen, SignInLinkPage);
       expect(_linkOf(screen), isA<ActionIdle<LinkExchange>>());
+      expect(screen.routes.visited, isEmpty);
     });
 
     testScreen('leaves the guest orders alone when the box is not ticked', (screen) async {
@@ -255,11 +257,26 @@ void main() {
       await _open(screen, page);
       await screen.tap(signIn);
       expect(find.text('One more step'), findsOneWidget);
+      expect(find.textContaining('the code of your authenticator app'), findsOneWidget);
       expect(find.text('2 guest orders were added to your account.'), findsOneWidget);
       expect(_button('Not you? Sign out'), findsNothing);
       await screen.tap(_button('Continue'));
       await _leaves(screen, SignInLinkPage);
       expect(_sessionOf(screen), isA<SignInPending>());
+    });
+
+    testScreen('does not send a used link again when only the account could not be read', (screen) async {
+      opensSession(screen.app, _exchange, AccountFamily.store, body: _answer());
+      screen.api.problem('GET', _account, 503, 'UNAVAILABLE');
+      await _open(screen, page);
+      await screen.tap(signIn);
+      await _leaves(screen, SignInLinkPage);
+      expect(find.text('You are signed in, but your account could not be loaded.'), findsOneWidget);
+
+      readsAccount(screen.app, AccountFamily.store);
+      await screen.tap(find.text('Try again'));
+      expect(_sessionOf(screen), isA<SignedIn>());
+      expect(screen.api.sent('POST', _exchange), hasLength(1));
     });
 
     testScreen('leaves from under another page without closing that one', (screen) async {
@@ -404,6 +421,60 @@ void main() {
       expect(screen.tester.widget<EditableText>(_box('Password')).controller.text, _password);
     });
 
+    testScreen('keeps the form still while it is sent', (screen) async {
+      screen.api.example('GET', '/store/v1/config');
+      _opens(screen, _unfinished);
+      await _open(screen, const SignInLinkPage(token: _token));
+      await screen.tap(_button('Sign in to IMEI-HUB'));
+      await screen.pass(1000);
+      final answer = holds(screen.app, _finish);
+      await screen.type(_box('Password'), _password);
+      final place = screen.tester.getTopLeft(_box('Password'));
+      await screen.tap(finish);
+      await screen.tester.tap(finish, warnIfMissed: false);
+      await screen.pass();
+      expect(screen.tester.getTopLeft(_box('Password')), place);
+      expect(find.textContaining(_email), findsOneWidget);
+      expect(screen.tester.widget<AppButton>(_button('Not you? Sign out')).onTap, isNull);
+      expect(screen.api.sent('POST', _finish), hasLength(1));
+
+      answer.complete(FakeReply(200, accountOf(AccountFamily.store)));
+      await _leaves(screen, FinishSignUpPage);
+    });
+
+    testScreen('gives the room of a refusal to the boxes while the keyboard is open', (screen) async {
+      await openUnfinished(screen);
+      screen.api.problem('POST', _finish, 503, 'UNAVAILABLE');
+      await _open(screen, page);
+      await screen.type(_box('Password'), _password);
+      await screen.tap(finish);
+      final refusal = find.textContaining('temporarily unavailable');
+      expect(refusal, findsOneWidget);
+
+      await screen.tap(_box('Password'));
+      screen.tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await screen.pass();
+      expect(refusal, findsNothing);
+      expect(screen.tester.getBottomLeft(_box('Password')).dy, lessThan(screen.tester.getTopLeft(finish).dy));
+
+      screen.tester.view.viewInsets = FakeViewPadding.zero;
+      await screen.pass();
+      expect(refusal, findsOneWidget);
+    }, size: smallPhone);
+
+    testScreen('leaves when the finished account cannot be read', (screen) async {
+      await openUnfinished(screen);
+      screen.api
+        ..reply('POST', _finish, accountOf(AccountFamily.store))
+        ..problem('GET', _account, 503, 'UNAVAILABLE');
+      await _open(screen, page);
+      await screen.type(_box('Password'), _password);
+      await screen.tap(finish);
+      await _leaves(screen, FinishSignUpPage);
+      expect(find.text('You are signed in, but your account could not be loaded.'), findsOneWidget);
+      expect(screen.routes.visited, isEmpty);
+    });
+
     testScreen('says when the account was finished elsewhere', (screen) async {
       await openUnfinished(screen);
       screen.api.problem('POST', _finish, 409, 'CONFLICT');
@@ -475,6 +546,14 @@ void main() {
       expect(screen.api.requests, isEmpty);
     });
 
+    testScreen('goes from one box to the other with the keyboard', (screen) async {
+      await _open(screen, page);
+      await screen.type(_box('New password'), _password);
+      await screen.tester.testTextInput.receiveAction(TextInputAction.next);
+      await screen.pass();
+      expect(_hasFocus(screen.tester, 'Confirm new password'), isTrue);
+    });
+
     testScreen('goes back to the password that the API refuses', (screen) async {
       screen.api.problem('POST', _reset, 422, 'WEAK_PASSWORD', errors: [(field: 'password', code: 'WEAK_PASSWORD')]);
       await _open(screen, page);
@@ -511,16 +590,30 @@ void main() {
     const page = VerifyEmailPage(token: _token);
     final verify = _button('Verify my email');
 
-    testScreen('sends nothing before the tap, and leads to the sign-in', (screen) async {
+    testScreen('tells a visitor before the tap and after it that the password ends', (screen) async {
       screen.api.reply('POST', _verify, null);
       await _open(screen, page);
       expect(screen.api.requests, isEmpty);
       expect(find.textContaining(_token), findsNothing);
+      expect(find.textContaining('your password stops working'), findsOneWidget);
       await screen.tap(verify);
       expect(screen.api.sent('POST', _verify).single.body, {'token': _token});
       expect(find.text('Your email is verified'), findsOneWidget);
+      expect(find.textContaining('Choose a new password with the link we just emailed you'), findsOneWidget);
       await screen.tap(_button('Sign in'));
       expect(screen.routes.replaced, [const AppDestination.signIn()]);
+    });
+
+    testScreen('stays under the sign-in for a visitor who goes there first', (screen) async {
+      await _open(screen, page);
+      await screen.tap(_button('Sign in first'));
+      expect(screen.routes.visited, [const AppDestination.signIn()]);
+      expect(screen.routes.replaced, isEmpty);
+
+      await screen.signIn(AccountFamily.client);
+      await screen.pass();
+      expect(find.textContaining('your password stops working'), findsNothing);
+      expect(_button('Sign in first'), findsNothing);
     });
 
     testScreen('goes on in the app when somebody is signed in', (screen) async {
@@ -528,6 +621,7 @@ void main() {
       screen.api.reply('POST', _verify, null);
       await _open(screen, page);
       await screen.tap(verify);
+      expect(find.text('Your address is confirmed.'), findsOneWidget);
       await screen.tap(_button('Continue'));
       await _leaves(screen, VerifyEmailPage);
       expect(screen.routes.visited, isEmpty);
@@ -540,6 +634,7 @@ void main() {
         ..problem('POST', _resend, 429, 'RATE_LIMITED', headers: {'retry-after': '90'});
       await _open(screen, page);
       await screen.tap(verify);
+      expect(find.textContaining('or your password stops working'), findsOneWidget);
       await screen.tap(_button('Send a new link'));
       expect(find.textContaining('Try again in 90 s'), findsOneWidget);
 

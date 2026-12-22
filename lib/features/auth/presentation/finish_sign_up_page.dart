@@ -113,7 +113,14 @@ class _FinishSignUpPageState extends ConsumerState<FinishSignUpPage> with SignsO
       ..listen(finishSignUpProvider, _follow)
       ..listen(sessionControllerProvider, (_, session) {
         // Without its account the form is of no use, and its link is used up.
-        if (session is SignedOut) context.replaceBySignIn();
+        switch (session) {
+          case SignedOut():
+            context.replaceBySignIn();
+          case SessionUnreachable():
+            context.tellUnread(ref.read(sessionControllerProvider.notifier));
+            _leave();
+          default:
+        }
       });
     final state = ref.watch(finishSignUpProvider);
     return PopScope(
@@ -170,7 +177,11 @@ class _FinishSignUpPageState extends ConsumerState<FinishSignUpPage> with SignsO
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Refusal.of(refusal.rest, padding: const EdgeInsets.only(bottom: 12)),
+            // On a small phone the keyboard leaves no room for both: while it is open, the boxes go first.
+            Offstage(
+              offstage: MediaQuery.viewInsetsOf(context).bottom > 0,
+              child: Refusal.of(refusal.rest, padding: const EdgeInsets.only(bottom: 12)),
+            ),
             // Too late to finish: that takes another link, which only a visitor can ask for.
             state.failure?.code == signUpTooOldCode
                 ? AppButton('Sign out and request a new link', busy: signingOut, onTap: signOut)
@@ -191,7 +202,16 @@ class _FinishSignUpPageState extends ConsumerState<FinishSignUpPage> with SignsO
               ),
               const SizedBox(height: 20),
               if (_news case final news?) ...[
-                LinkNews(news, onSignOut: busy ? null : signOut, signingOut: signingOut),
+                LinkNews(
+                  news,
+                  signOut: AppButton(
+                    'Not you? Sign out',
+                    small: true,
+                    kind: ButtonKind.outline,
+                    busy: signingOut,
+                    onTap: busy ? null : signOut,
+                  ),
+                ),
                 const SizedBox(height: 20),
               ],
               if (context.largeText) ...[

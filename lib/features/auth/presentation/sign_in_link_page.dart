@@ -39,8 +39,15 @@ class _SignInLinkPageState extends ConsumerState<SignInLinkPage> with SignsOut {
 
   Future<void> _submit() async {
     final link = ref.read(linkSignInProvider.notifier)..reset();
+    final before = ref.read(sessionControllerProvider);
     setState(() => _asked = true);
     await link.submit(widget.token, claimGuestOrders: _claims);
+    if (!mounted) return;
+    final session = ref.read(sessionControllerProvider);
+    if (session is! SessionUnreachable || identical(session, before)) return;
+    // The link opened the session, so another tap could only answer that it has expired.
+    context.tellUnread(ref.read(sessionControllerProvider.notifier));
+    _leave();
   }
 
   void _follow(ActionState<LinkExchange>? before, ActionState<LinkExchange> now) {
@@ -125,6 +132,7 @@ class _SignInLinkPageState extends ConsumerState<SignInLinkPage> with SignsOut {
   }
 
   Widget _done(LinkExchange link) {
+    // The code is the only step that a link can leave open.
     final pending = ref.watch(sessionControllerProvider) is SignInPending;
     return LinkOutcome(
       stage: OrbitStage.completed,
