@@ -109,29 +109,34 @@ class MailSentPage extends ConsumerWidget {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
-              child: Column(
-                children: [
-                  Semantics(
-                    header: true,
-                    namesRoute: true,
-                    child: Text(title, textAlign: TextAlign.center, style: AppType.stageTitle),
-                  ),
-                  const SizedBox(height: 8),
-                  Text.rich(
-                    TextSpan(
-                      text: before,
-                      children: [
-                        TextSpan(
-                          text: address,
-                          style: const TextStyle(color: AppColors.onStage, fontWeight: FontWeight.w600),
-                        ),
-                        TextSpan(text: after),
-                      ],
+              child: Semantics(
+                // Also where it takes the place of a form without a new page. Only a node with words of its own is read out.
+                container: true,
+                liveRegion: true,
+                child: Column(
+                  children: [
+                    Semantics(
+                      header: true,
+                      namesRoute: true,
+                      child: Text(title, textAlign: TextAlign.center, style: AppType.stageTitle),
                     ),
-                    textAlign: TextAlign.center,
-                    style: AppType.body.copyWith(color: colors.stageInkSoft),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    Text.rich(
+                      TextSpan(
+                        text: before,
+                        children: [
+                          TextSpan(
+                            text: address,
+                            style: const TextStyle(color: AppColors.onStage, fontWeight: FontWeight.w600),
+                          ),
+                          TextSpan(text: after),
+                        ],
+                      ),
+                      textAlign: TextAlign.center,
+                      style: AppType.body.copyWith(color: colors.stageInkSoft),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],

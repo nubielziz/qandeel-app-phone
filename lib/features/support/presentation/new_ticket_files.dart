@@ -100,22 +100,26 @@ class _FileRow extends StatelessWidget {
           IconTile(icon, tone: tone, iconSize: 18),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.bodyStrong),
-                Semantics(
-                  liveRegion: tone == Tone.danger,
-                  child: Text(
-                    words,
-                    style: AppType.small.tabular.copyWith(color: tone == Tone.danger ? colors.danger : colors.inkFaint),
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.bodyStrong),
+                  Semantics(
+                    liveRegion: tone == Tone.danger,
+                    child: Text(
+                      words,
+                      style: AppType.small.tabular.copyWith(
+                        color: tone == Tone.danger ? colors.danger : colors.inkFaint,
+                      ),
+                    ),
                   ),
-                ),
-                if (file.status case AttachmentUploading(:final sent, :final total)) ...[
-                  const SizedBox(height: 6),
-                  _Progress(total > 0 ? sent / total : 0),
+                  if (file.status case AttachmentUploading(:final sent, :final total)) ...[
+                    const SizedBox(height: 6),
+                    _Progress(total > 0 ? sent / total : 0),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           AppIconButton(LucideIcons.x, label: 'Remove ${file.name}', size: 20, color: colors.inkSoft, onTap: onRemove),

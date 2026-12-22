@@ -15,20 +15,14 @@ class TicketSent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final known = ticket.email.isNotEmpty;
-    return Semantics(
-      // It takes the place of the form without a new page.
-      container: true,
-      liveRegion: true,
-      explicitChildNodes: true,
-      child: MailSentPage(
-        title: 'Ticket ${ticket.number} received',
-        before: known
-            ? 'We emailed a link to '
-            : 'We emailed the link to follow this ticket to the address of your order.',
-        address: ticket.email,
-        after: known ? '. Use it to read our replies and answer.' : '',
-        other: AppButton('Send another ticket', kind: ButtonKind.text, onTap: onAnother),
-      ),
+    return MailSentPage(
+      title: 'Ticket ${ticket.number} received',
+      before: known
+          ? 'We emailed a link to '
+          : 'We emailed the link to follow this ticket to the address of your order.',
+      address: ticket.email,
+      after: known ? '. Use it to read our replies and answer.' : '',
+      other: AppButton('Send another ticket', kind: ButtonKind.text, onTap: onAnother),
     );
   }
 }

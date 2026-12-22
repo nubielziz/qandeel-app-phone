@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/common/transfer_steps.dart';
@@ -10,6 +11,7 @@ import 'package:imei_hub/core/launch/external_launcher.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/pump.dart';
+import '../support/spoken.dart';
 
 /// A browser that takes its time to open.
 final class _SlowBrowser implements ExternalLauncher {
@@ -68,6 +70,19 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(followed, 1);
     expect(find.text('The payment page could not be opened. Try again.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the button that copied the transfer details says so aloud', (tester) async {
+    usePhone(tester);
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(themed(const TransferDetails('Example Bank, IBAN 0000')));
+    expect(spoken('Cop'), findsNothing);
+    await tester.tap(find.text('Copy instructions'));
+    await tester.pump();
+    expect(spoken('Copied'), findsOne);
     await tester.pumpWidget(const SizedBox());
   });
 }

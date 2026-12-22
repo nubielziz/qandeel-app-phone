@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
+import '../support/spoken.dart';
 import 'order_answers.dart';
 
 const _cancelRoute = '$orderRoute/cancel';
@@ -313,8 +314,10 @@ void main() {
       await screen.tap(find.text('Copy'));
       expect(screen.phone.secrets, [report]);
       expect(find.text('Copied'), findsOneWidget);
+      expect(spoken('Copied'), findsOne);
       await screen.pass(4000);
       expect(find.text('Copy'), findsOneWidget);
+      expect(spoken('Copy'), findsNothing);
     });
 
     testScreen('copies its codes one by one or all of them', (screen) async {

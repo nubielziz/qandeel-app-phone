@@ -207,8 +207,8 @@ class _Message extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, 10 + MediaQuery.viewPaddingOf(context).bottom),
       child: Semantics(
         container: true,
+        // Only a node with words of its own is read out when it appears.
         liveRegion: true,
-        explicitChildNodes: true,
         child: StageMessage(icon: icon, title: title, text: text, actions: actions),
       ),
     ),
