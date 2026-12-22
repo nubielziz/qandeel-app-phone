@@ -168,9 +168,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
           child: switch (form) {
             OrderFormLoading() => const SizedBox.expand(),
             final OrderFormOpen form => _steps(form, review: review),
-            OrderFormFailed(:final failure) => _Message(
-              FailureMessage(failure, onRetry: () => unawaited(_form.reload())),
-            ),
+            OrderFormFailed(:final failure) => _Message(FailureMessage(failure, onRetry: _form.reload)),
             OrderFormUnavailable() => _Message(
               ref.watch(accountScopeOrNullProvider) == null ? const _SignedOut() : const _Unavailable(),
             ),
@@ -201,7 +199,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
         slot: _slot,
         total: total,
         payButton: _payButton,
-        onPay: form.reloadFailure == null ? () => unawaited(_pay(total)) : () => unawaited(_form.reload()),
+        onPay: form.reloadFailure == null ? () => _pay(total) : _form.reload,
       ),
     );
   }

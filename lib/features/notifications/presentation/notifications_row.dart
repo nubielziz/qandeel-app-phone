@@ -265,10 +265,7 @@ class _Price extends ConsumerWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Transform.flip(
-                        flipY: !cheaper,
-                        child: AppIcon(LucideIcons.trendingDown, size: 14, color: tone),
-                      ),
+                      AppIcon(cheaper ? LucideIcons.trendingDown : LucideIcons.trendingUp, size: 14, color: tone),
                       const SizedBox(width: 4),
                       Text(change, style: AppType.captionStrong.copyWith(color: tone)),
                     ],

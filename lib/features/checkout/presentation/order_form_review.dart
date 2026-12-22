@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
@@ -246,6 +244,9 @@ class _WalletCard extends ConsumerWidget {
   final OrderFormOpen form;
   final VoidCallback? onAddFunds;
 
+  /// In place of an amount while the wallet is read.
+  static const _waiting = Breathing(label: 'Loading', child: Bone(width: 72, height: 14, onStage: true));
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
@@ -259,9 +260,9 @@ class _WalletCard extends ConsumerWidget {
           amount: BalanceText(available, style: AppType.bodyStrong.tabular),
         )
       else if (wallet.hasError)
-        _UnknownBalance(onRetry: () => unawaited(refreshOrTell(context, ref.read(walletProvider.notifier).refresh)))
+        _UnknownBalance(onRetry: () => refreshOrTell(context, ref.read(walletProvider.notifier).refresh))
       else
-        _AmountRow('Available balance', ink: colors.stageInkSoft, amount: const _AmountBone()),
+        _AmountRow('Available balance', ink: colors.stageInkSoft, amount: _waiting),
       _AmountRow(
         'This order',
         ink: colors.stageInkSoft,
@@ -274,7 +275,7 @@ class _WalletCard extends ConsumerWidget {
           amount: BalanceText(after, style: AppType.heading.tabular.copyWith(fontWeight: FontWeight.w800)),
         )
       else if (!wallet.hasError)
-        _AmountRow('Balance after the order', ink: colors.stageInkSoft, amount: const _AmountBone()),
+        _AmountRow('Balance after the order', ink: colors.stageInkSoft, amount: _waiting),
     ];
     return DecoratedBox(
       position: DecorationPosition.foreground,
@@ -322,21 +323,6 @@ class _WalletCard extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// The place of an amount while the wallet is read, on the dark card.
-class _AmountBone extends StatelessWidget {
-  const _AmountBone();
-
-  @override
-  Widget build(BuildContext context) => Breathing(
-    label: 'Loading',
-    child: Container(
-      width: 72,
-      height: 14,
-      decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(7)),
-    ),
-  );
 }
 
 /// The order can be placed all the same: the shop knows the balance.

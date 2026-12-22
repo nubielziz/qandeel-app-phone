@@ -495,25 +495,10 @@ class _BalanceBones extends StatelessWidget {
         child: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [_StageBone(width: 104, height: 11), _StageBone(width: 176, height: 30)],
+          children: [Bone(width: 104, height: 11, onStage: true), Bone(width: 176, height: 30, onStage: true)],
         ),
       ),
     ),
-  );
-}
-
-/// A grey shape on the dark stage.
-class _StageBone extends StatelessWidget {
-  const _StageBone({required this.width, required this.height});
-
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(height / 2)),
   );
 }
 

@@ -224,7 +224,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     return PullToRefresh(
       onRefresh: () => _refresh(shown),
       child: LoadsMore(
-        onMore: () => unawaited(controller.loadMore()),
+        onMore: controller.loadMore,
         child: CustomScrollView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -234,7 +234,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
               sliver: SliverList.list(
                 children: [
                   if (offline)
-                    OfflineBanner(note: _ageOf(shown), onRetry: () => unawaited(_refresh(shown)))
+                    OfflineBanner(note: _ageOf(shown), onRetry: () => _refresh(shown))
                   else
                     ServicesSearchBox(
                       text: query.search,
@@ -291,7 +291,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
               padding: EdgeInsets.fromLTRB(AppPage.side, 0, AppPage.side, end),
               sliver: SliverToBoxAdapter(
                 child: switch (list.value) {
-                  final list? => ListEnd(list, onMore: () => unawaited(controller.loadMore())),
+                  final list? => ListEnd(list, onMore: controller.loadMore),
                   null => const SizedBox.shrink(),
                 },
               ),
@@ -369,9 +369,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
                 Arrival(
                   key: ValueKey(service.id),
                   index: first + place,
-                  child: offline
-                      ? OldServiceTile(service, place: _place, imei: imei)
-                      : ServiceTile(service, place: _place, imei: imei),
+                  child: ServiceTile(service, place: _place, imei: imei, outOfReach: offline),
                 ),
             ]),
           ),

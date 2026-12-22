@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
@@ -95,14 +93,12 @@ class WalletTopUpsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final topUps = ref.watch(topUpsProvider);
     final controller = ref.read(topUpsProvider.notifier);
-    void more() => unawaited(controller.loadMore());
     return AppPage(
       bar: const TopBar('Top-ups'),
       child: PullToRefresh(
         onRefresh: () => refreshOrTell(context, controller.refresh),
         child: LoadsMore(
-          // After a failure the button at the end asks again, and not every move of the list.
-          onMore: topUps.value?.loadMoreFailure == null ? more : () {},
+          onMore: controller.loadMore,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -110,7 +106,7 @@ class WalletTopUpsPage extends ConsumerWidget {
               if (topUps.value case final list? when !list.isEmpty)
                 Arrivals(
                   count: list.items.length,
-                  child: _List(list, onMore: more),
+                  child: _List(list, onMore: controller.loadMore),
                 )
               else
                 SliverPadding(

@@ -69,32 +69,25 @@ class _OrderStepsState extends ConsumerState<OrderSteps> {
   Widget build(BuildContext context) {
     final OrderSteps(:moments, :status) = widget;
     final now = ref.watch(clockProvider)();
-    // Beside large words there is no room for a time.
-    final large = context.largeText;
-    OrderStep past(OrderMoment moment) {
-      final end = moment.amount ?? formatRelativeTime(moment.at, now: now);
-      return large
-          ? OrderStep('${moment.title}, $end', state: StepPhase.done)
-          : OrderStep(moment.title, end: end, state: StepPhase.done);
-    }
-
-    OrderStep ahead(String title, StepPhase phase) =>
-        OrderStep(title, state: phase, end: large ? null : (phase == StepPhase.now ? 'Now' : 'Next'));
-
     return Surface(
       padding: const EdgeInsets.all(16),
       child: StepList([
-        // The check of a step that is done would not suit a refusal, which has its own words after the ring.
-        ...moments
-            .takeWhile((moment) => status != OrderStatus.rejected || moment.title != OrderMoment.rejected)
-            .map(past),
+        for (final OrderMoment(:title, :at, :amount) in moments)
+          OrderStep(
+            title,
+            state: title == OrderMoment.rejected ? StepPhase.refused : StepPhase.done,
+            end: amount ?? formatRelativeTime(at, now: now),
+          ),
         ...switch (status) {
-          OrderStatus.pending => [
-            ahead('Pending', StepPhase.now),
-            ahead('Processing', StepPhase.next),
-            const OrderStep('Completed', state: StepPhase.next),
+          OrderStatus.pending => const [
+            OrderStep('Pending', state: StepPhase.now, end: 'Now'),
+            OrderStep('Processing', state: StepPhase.next, end: 'Next'),
+            OrderStep('Completed', state: StepPhase.next),
           ],
-          OrderStatus.processing => [ahead('Processing', StepPhase.now), ahead('Completed', StepPhase.next)],
+          OrderStatus.processing => const [
+            OrderStep('Processing', state: StepPhase.now, end: 'Now'),
+            OrderStep('Completed', state: StepPhase.next, end: 'Next'),
+          ],
           OrderStatus.completed || OrderStatus.rejected || OrderStatus.unknown => const [],
         },
       ]),

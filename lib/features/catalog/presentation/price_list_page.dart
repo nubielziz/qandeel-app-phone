@@ -199,7 +199,7 @@ class _PriceListState extends ConsumerState<_PriceList> {
       child: PullToRefresh(
         onRefresh: () => refreshOrTell(context, controller.refresh),
         child: LoadsMore(
-          onMore: () => unawaited(controller.loadMore()),
+          onMore: controller.loadMore,
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -222,7 +222,7 @@ class _PriceListState extends ConsumerState<_PriceList> {
                     child: Loaded(
                       list,
                       waiting: const Breathing(label: 'Loading the prices', child: _Bones()),
-                      onRetry: () => unawaited(refreshOrTell(context, controller.refresh)),
+                      onRetry: () => refreshOrTell(context, controller.refresh),
                       builder: (_) => _nothing(),
                     ),
                   ),
@@ -231,7 +231,7 @@ class _PriceListState extends ConsumerState<_PriceList> {
                 padding: const EdgeInsets.fromLTRB(AppPage.side, 0, AppPage.side, 16),
                 sliver: SliverToBoxAdapter(
                   child: switch (list.value) {
-                    final list? => ListEnd(list, onMore: () => unawaited(controller.loadMore())),
+                    final list? => ListEnd(list, onMore: controller.loadMore),
                     null => const SizedBox.shrink(),
                   },
                 ),

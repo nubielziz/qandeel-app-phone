@@ -49,8 +49,8 @@ class AccountTickets extends ConsumerWidget {
     if (chosen case (final status,)) ref.read(ticketStatusFilterProvider.notifier).show({?status});
   }
 
-  void _readAgain(BuildContext context, WidgetRef ref) =>
-      unawaited(refreshOrTell(context, ref.read(ticketListProvider.notifier).refresh));
+  Future<void> _readAgain(BuildContext context, WidgetRef ref) =>
+      refreshOrTell(context, ref.read(ticketListProvider.notifier).refresh);
 
   static String _filterName(TicketStatus? shown) => _states[shown]?.$1 ?? 'All tickets';
 
@@ -98,7 +98,7 @@ class AccountTickets extends ConsumerWidget {
                   ],
                 ),
               ),
-              ListEnd(tickets, onMore: () => unawaited(ref.read(ticketListProvider.notifier).loadMore())),
+              ListEnd(tickets, onMore: ref.read(ticketListProvider.notifier).loadMore),
             ],
           ),
         },

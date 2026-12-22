@@ -22,12 +22,6 @@ class OrderWaiting extends StatelessWidget {
 
   final String title;
 
-  static Widget _shape(double width, double height, {double? radius}) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(radius ?? height / 2)),
-  );
-
   @override
   Widget build(BuildContext context) => AppPage(
     child: AnnotatedRegion(
@@ -56,12 +50,12 @@ class OrderWaiting extends StatelessWidget {
                             shape: BoxShape.circle,
                             border: Border.all(color: AppColors.stageQuiet, width: 10),
                           ),
-                          child: _shape(80, 80, radius: 24),
+                          child: const Bone(width: 80, height: 80, radius: 24, onStage: true),
                         ),
                         const SizedBox(height: 26),
-                        _shape(200, 18),
+                        const Bone(width: 200, height: 18, onStage: true),
                         const SizedBox(height: 14),
-                        _shape(260, 11),
+                        const Bone(width: 260, onStage: true),
                       ],
                     ),
                   ),

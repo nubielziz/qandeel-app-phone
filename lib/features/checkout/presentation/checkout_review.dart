@@ -15,7 +15,6 @@ import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
-import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -35,7 +34,6 @@ import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/countdown.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_parts.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_status.dart';
-import 'package:imei_hub/features/shop/domain/shop_config.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart' show PaymentIconKind;
 import 'package:material_ui/material_ui.dart';
 
@@ -357,11 +355,11 @@ class _WaysToPay extends ConsumerWidget {
                 for (final method in methods)
                   RadioRow(
                     title: method.name,
-                    note: switch (PaymentPicture.ofShop(method).kind) {
+                    note: switch (kindOfShopMethod(method)) {
                       PaymentIconKind.crypto => 'Cryptocurrency',
                       _ => 'Secure payment page',
                     },
-                    leading: _Tile(method),
+                    leading: PaymentPicture.ofShop(method, size: _tileSize),
                     on: open.choice == GatewayChoice(method.code),
                     onTap: () => onChoose(GatewayChoice(method.code)),
                   ),
@@ -452,15 +450,6 @@ class _WalletTile extends StatelessWidget {
       child: const AppIcon(LucideIcons.wallet, size: 20, color: AppColors.onStage),
     );
   }
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile(this.method);
-
-  final ShopPaymentMethod method;
-
-  @override
-  Widget build(BuildContext context) => Plate(size: _tileSize, line: true, child: PaymentPicture.ofShop(method));
 }
 
 /// The boxes to tick before the payment. One that is missing says so and gets the focus.

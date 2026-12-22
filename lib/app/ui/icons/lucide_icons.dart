@@ -58,8 +58,8 @@ abstract final class LucideIcons {
   static const check = LucideIcon('check', ['M20 6 9 17l-5-5']);
   static const checkCheck = LucideIcon('check-check', ['M18 6 7 17l-5-5', 'm22 10-7.5 7.5L13 16']);
   static const chevronDown = LucideIcon('chevron-down', ['m6 9 6 6 6-6']);
+  static const chevronLeft = LucideIcon('chevron-left', ['m15 18-6-6 6-6']);
   static const chevronRight = LucideIcon('chevron-right', ['m9 18 6-6-6-6']);
-  static const chevronUp = LucideIcon('chevron-up', ['m18 15-6-6-6 6']);
   static const chevronsUpDown = LucideIcon('chevrons-up-down', ['m7 15 5 5 5-5', 'm7 9 5-5 5 5']);
   static const circleAlert = LucideIcon('circle-alert', [
     'M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z',
@@ -100,6 +100,17 @@ abstract final class LucideIcons {
     'M15 6h1v4',
     'm6.134 14.768.866-.5 2 3.464',
     'M10 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z',
+  ]);
+  static const cookie = LucideIcon('cookie', [
+    'M11 17h.01',
+    'M11.496 2c.324-.016.558.292.529.615a4 4 0 004.235 4.368.713.713 0 01.758.757 4 4 0 004.366 4.237c.323-.03.63.204.614.527a10 10 0 01-2.915 6.566A1 1 0 114.93 4.918 10 10 0 0111.496 2',
+    'M12 12h.01',
+    'M16 16h.01',
+    'M16 3h.01',
+    'M21 4h.01',
+    'M21 8h.01',
+    'M7 14h.01',
+    'M9 8h.01',
   ]);
   static const copy = LucideIcon('copy', [
     'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z',
@@ -167,11 +178,6 @@ abstract final class LucideIcons {
     'M8.65 22c.21-.66.45-1.32.57-2',
     'M9 6.8a6 6 0 0 1 9 5.2v2',
   ]);
-  static const flashlight = LucideIcon('flashlight', [
-    'M12 13v1',
-    'M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z',
-    'M6 6h12',
-  ]);
   static const globe = LucideIcon('globe', [
     'M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z',
     'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20',
@@ -211,17 +217,6 @@ abstract final class LucideIcons {
     'M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z',
     'M16 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0Z',
   ]);
-  static const keyboard = LucideIcon('keyboard', [
-    'M10 8h.01',
-    'M12 12h.01',
-    'M14 8h.01',
-    'M16 12h.01',
-    'M18 8h.01',
-    'M6 8h.01',
-    'M7 16h10',
-    'M8 12h.01',
-    'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z',
-  ]);
   static const landmark = LucideIcon('landmark', [
     'M10 18v-7',
     'M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z',
@@ -229,14 +224,6 @@ abstract final class LucideIcons {
     'M18 18v-7',
     'M3 22h18',
     'M6 18v-7',
-  ]);
-  static const languages = LucideIcon('languages', [
-    'm5 8 6 6',
-    'm4 14 6-6 2-3',
-    'M2 5h12',
-    'M7 2h1',
-    'm22 22-5-10-5 10',
-    'M14 18h6',
   ]);
   static const layoutGrid = LucideIcon('layout-grid', [
     'M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1Z',
@@ -287,11 +274,6 @@ abstract final class LucideIcons {
   static const messageCircle = LucideIcon('message-circle', [
     'M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719',
   ]);
-  static const messageCircleQuestionMark = LucideIcon('message-circle-question-mark', [
-    'M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719',
-    'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3',
-    'M12 17h.01',
-  ]);
   static const mic = LucideIcon('mic', [
     'M12 19v3',
     'M19 10v2a7 7 0 0 1-14 0v-2',
@@ -330,13 +312,6 @@ abstract final class LucideIcons {
     'M8 16H3v5',
   ]);
   static const rotateCcw = LucideIcon('rotate-ccw', ['M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8', 'M3 3v5h5']);
-  static const scanLine = LucideIcon('scan-line', [
-    'M3 7V5a2 2 0 0 1 2-2h2',
-    'M17 3h2a2 2 0 0 1 2 2v2',
-    'M21 17v2a2 2 0 0 1-2 2h-2',
-    'M7 21H5a2 2 0 0 1-2-2v-2',
-    'M7 12h10',
-  ]);
   static const search = LucideIcon('search', ['m21 21-4.34-4.34', 'M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z']);
   static const searchX = LucideIcon('search-x', [
     'm13.5 8.5-5 5',
@@ -418,14 +393,6 @@ abstract final class LucideIcons {
     'M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z',
     'M7 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0Z',
   ]);
-  static const thumbsDown = LucideIcon('thumbs-down', [
-    'M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z',
-    'M17 14V2',
-  ]);
-  static const thumbsUp = LucideIcon('thumbs-up', [
-    'M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z',
-    'M7 10v12',
-  ]);
   static const timer = LucideIcon('timer', ['M10 2L14 2', 'M12 14L15 11', 'M4 14a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z']);
   static const trash2 = LucideIcon('trash-2', [
     'M10 11v6',
@@ -435,6 +402,7 @@ abstract final class LucideIcons {
     'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
   ]);
   static const trendingDown = LucideIcon('trending-down', ['M16 17h6v-6', 'm22 17-8.5-8.5-5 5L2 7']);
+  static const trendingUp = LucideIcon('trending-up', ['M16 7h6v6', 'm22 7-8.5 8.5-5-5L2 17']);
   static const triangleAlert = LucideIcon('triangle-alert', [
     'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3',
     'M12 9v4',
@@ -454,12 +422,6 @@ abstract final class LucideIcons {
     'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4',
   ]);
   static const userRound = LucideIcon('user-round', ['M7 8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z', 'M20 21a8 8 0 0 0-16 0']);
-  static const userRoundPlus = LucideIcon('user-round-plus', [
-    'M2 21a8 8 0 0 1 13.292-6',
-    'M5 8a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z',
-    'M19 16v6',
-    'M22 19h-6',
-  ]);
   static const wallet = LucideIcon('wallet', [
     'M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1',
     'M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4',
@@ -496,8 +458,8 @@ abstract final class LucideIcons {
     check,
     checkCheck,
     chevronDown,
+    chevronLeft,
     chevronRight,
-    chevronUp,
     chevronsUpDown,
     circleAlert,
     circleCheck,
@@ -507,6 +469,7 @@ abstract final class LucideIcons {
     clipboardList,
     clock,
     coins,
+    cookie,
     copy,
     creditCard,
     delete,
@@ -518,7 +481,6 @@ abstract final class LucideIcons {
     fileDown,
     fileText,
     fingerprintPattern,
-    flashlight,
     globe,
     hash,
     headset,
@@ -529,9 +491,7 @@ abstract final class LucideIcons {
     inbox,
     info,
     keyRound,
-    keyboard,
     landmark,
-    languages,
     layoutGrid,
     link,
     listOrdered,
@@ -542,7 +502,6 @@ abstract final class LucideIcons {
     mail,
     megaphone,
     messageCircle,
-    messageCircleQuestionMark,
     mic,
     minus,
     moon,
@@ -554,7 +513,6 @@ abstract final class LucideIcons {
     receipt,
     refreshCw,
     rotateCcw,
-    scanLine,
     search,
     searchX,
     send,
@@ -570,16 +528,14 @@ abstract final class LucideIcons {
     store,
     sun,
     tag,
-    thumbsDown,
-    thumbsUp,
     timer,
     trash2,
     trendingDown,
+    trendingUp,
     triangleAlert,
     unlink,
     upload,
     userRound,
-    userRoundPlus,
     wallet,
     wifiOff,
     x,

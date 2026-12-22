@@ -211,8 +211,8 @@ class _PlacedState extends ConsumerState<_Placed> {
                       child: _Words(progress, merchant: token == null),
                     ),
                     const SizedBox(height: 26),
-                    RiseIn(play: landed, order: 3, child: StepList(_steps(context, progress), onStage: true)),
-                    if (read == null && failure != null) _NotRead(failure, onRetry: () => unawaited(readAgain())),
+                    RiseIn(play: landed, order: 3, child: StepList(_steps(progress), onStage: true)),
+                    if (read == null && failure != null) _NotRead(failure, onRetry: readAgain),
                   ],
                 ),
               ),
@@ -251,7 +251,7 @@ class _PlacedState extends ConsumerState<_Placed> {
     );
   }
 
-  static List<OrderStep> _steps(BuildContext context, _Progress progress) {
+  static List<OrderStep> _steps(_Progress progress) {
     final _Progress(:status, :chosen, :paid, :ended, :started) = progress;
     final (work, workState) = switch (status) {
       OrderStatus.pending || OrderStatus.unknown => ('Waiting to start', StepPhase.now),
@@ -260,16 +260,11 @@ class _PlacedState extends ConsumerState<_Placed> {
     };
     final (last, lastState) = switch (status) {
       OrderStatus.completed => ('Delivered', StepPhase.done),
-      OrderStatus.rejected => ('Rejected', StepPhase.now),
+      OrderStatus.rejected => ('Rejected', StepPhase.refused),
       _ => ('Delivered', StepPhase.next),
     };
-    OrderStep dated(String title, StepPhase state, DateTime? moment) {
-      final time = moment == null ? null : _time(moment);
-      // Beside a large text the time would leave no room for the title.
-      return context.largeText && time != null
-          ? OrderStep('$title\n$time', state: state)
-          : OrderStep(title, state: state, end: time);
-    }
+    OrderStep dated(String title, StepPhase state, DateTime? moment) =>
+        OrderStep(title, state: state, end: moment == null ? null : _time(moment));
 
     return [
       dated('Service chosen', StepPhase.done, chosen),

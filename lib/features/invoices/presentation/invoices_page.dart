@@ -86,8 +86,7 @@ class _Invoices extends ConsumerWidget {
     return PullToRefresh(
       onRefresh: () => refreshOrTell(context, () => _readAgain(ref)),
       child: LoadsMore(
-        // After a failure the button at the end asks again, and not every move of the list.
-        onMore: invoices.value?.loadMoreFailure == null ? more : () {},
+        onMore: more,
         child: Loaded(
           invoices,
           waiting: const SingleChildScrollView(

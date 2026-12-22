@@ -419,7 +419,7 @@ void main() {
 
   group('a list that cannot be read', () {
     bool allBuy(LiveScreen screen, {required bool can}) =>
-        screen.tester.widgetList<ServiceCard>(find.byType(ServiceCard)).every((card) => card.available == can);
+        screen.tester.widgetList<ServiceCard>(find.byType(ServiceCard)).every((card) => (card.obstacle == null) == can);
 
     testScreen('at first is tried again, and brings its categories along', (screen) async {
       var fails = true;
@@ -455,6 +455,8 @@ void main() {
       expect(find.text('Prices from 5:45:00 PM UTC'), findsOneWidget);
       expect(find.text('Search or enter an IMEI'), findsNothing);
       expect(allBuy(screen, can: false), isTrue);
+      expect(find.bySemanticsLabel(RegExp('The shop is out of reach')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('Not available')), findsNothing);
 
       await screen.tap(find.text('Try again'));
       expect(find.byType(OfflineBanner), findsOneWidget);

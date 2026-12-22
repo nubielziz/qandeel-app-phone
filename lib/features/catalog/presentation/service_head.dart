@@ -209,7 +209,6 @@ class ServicePlate extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final Service(:type, :brand, :network, :title) = service;
-    final hasLogo = (brandLogo(brand) ?? carrierLogo(network) ?? logoInTitle(title)) != null;
     final plate = DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(23),
@@ -222,10 +221,7 @@ class ServicePlate extends StatelessWidget {
         size: 80,
         child: Padding(
           padding: const EdgeInsets.all(9),
-          child: hasLogo
-              ? ServiceArt(type: type, brand: brand, network: network, title: title).picture(width: 80)
-              // The plate is light in both themes.
-              : FittedBox(child: AppIcon(iconOfType(type), color: AppColors.light.accentInk)),
+          child: ServiceArt(type: type, brand: brand, network: network, title: title).mark,
         ),
       ),
     );

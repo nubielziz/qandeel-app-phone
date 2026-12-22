@@ -16,7 +16,15 @@ extension ArtOfService on Service {
 
 /// One service of a list or a row, at the price of whoever looks. A tap opens its page, and its picture flies there.
 class ServiceTile extends ConsumerWidget {
-  const ServiceTile(this.service, {required this.place, super.key, this.imei});
+  const ServiceTile(
+    this.service, {
+    required this.place,
+    super.key,
+    this.imei,
+    this.outOfReach = false,
+    this.badge,
+    this.tall = false,
+  });
 
   final Service service;
 
@@ -25,6 +33,13 @@ class ServiceTile extends ConsumerWidget {
 
   /// The IMEI the person already gave, which goes along to the order form.
   final String? imei;
+
+  /// Whether the shop does not answer: the price may be old, so the cart is grey.
+  final bool outOfReach;
+
+  /// See [ServiceCard.badge] and [ServiceCard.tall].
+  final String? badge;
+  final bool tall;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,8 +62,14 @@ class ServiceTile extends ConsumerWidget {
         FailedPrice() => 'Your price could not be loaded',
         _ => null,
       },
-      available: price.allowsBuying,
-      picture: art.picture(framed: CardLogo.new),
+      obstacle: !price.allowsBuying
+          ? ServiceCard.notAvailable
+          : outOfReach
+          ? 'The shop is out of reach'
+          : null,
+      badge: badge,
+      tall: tall,
+      picture: art.picture(framed: (logo) => CardLogo(logo, tall: tall)),
       fills: art.fills,
       heroTag: tag,
       onTap: () => Go.of(context).service(service, imei: imei, heroTag: tag),

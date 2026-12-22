@@ -62,7 +62,7 @@ class _TwoFactorSetUpState extends ConsumerState<TwoFactorSetUp> {
     if (mounted) _begin();
   });
 
-  void _begin() => unawaited(ref.read(twoFactorProvider.notifier).setUp());
+  Future<void> _begin() => ref.read(twoFactorProvider.notifier).setUp();
 
   @override
   Widget build(BuildContext context) {

@@ -114,8 +114,7 @@ class PagedOrders extends StatelessWidget {
       action: bare ? null : action,
       tools: bare ? null : tools,
       onRefresh: onRefresh,
-      // After a failure the button at the end asks again, and not every move of the list.
-      onMore: orders?.loadMoreFailure == null ? onMore : null,
+      onMore: onMore,
       slivers: [
         if (orders == null || empty)
           OrdersInstead(list, top: bare ? 6 : 20, onRetry: onRetry, child: noMatch ?? const NoOrders())

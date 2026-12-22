@@ -290,7 +290,7 @@ class HelpRows extends ConsumerWidget {
     LegalDocumentType.terms: (LucideIcons.fileText, 'Terms of service'),
     LegalDocumentType.privacy: (LucideIcons.shield, 'Privacy policy'),
     LegalDocumentType.refund: (LucideIcons.rotateCcw, 'Refund policy'),
-    LegalDocumentType.cookies: (LucideIcons.info, 'Cookie policy'),
+    LegalDocumentType.cookies: (LucideIcons.cookie, 'Cookie policy'),
   };
 }
 

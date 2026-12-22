@@ -180,7 +180,7 @@ void main() {
         final semantics = screen.tester.ensureSemantics();
         await show(screen, state);
         final card = screen.tester.widget<ServiceCard>(find.byType(ServiceCard));
-        expect((card.price, card.available), (shown, available));
+        expect((card.price, card.obstacle == null), (shown, available));
         expect(find.text(r'$14.40'), shown == r'$14.40' ? findsOneWidget : findsNothing);
         expect(spoken(screen.tester), ['AT&T USA iPhone unlock, 1 day, $said']);
         semantics.dispose();

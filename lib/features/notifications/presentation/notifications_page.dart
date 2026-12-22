@@ -311,8 +311,7 @@ class _InboxState extends ConsumerState<_Inbox> {
     ];
     final now = ref.read(clockProvider)();
     return LoadsMore(
-      // After a failure the person asks again at the end of the list, not every move of the finger.
-      onMore: list.loadMoreFailure == null ? _list.loadMore : () {},
+      onMore: _list.loadMore,
       child: Arrivals(
         count: items.length,
         child: NotificationListener<ScrollMetricsNotification>(

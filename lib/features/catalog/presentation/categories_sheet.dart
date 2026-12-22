@@ -147,7 +147,7 @@ class _CategoryListState extends ConsumerState<_CategoryList> {
     );
   }
 
-  void _retry() => unawaited(refreshOrTell(context, ref.read(catalogCategoriesProvider.notifier).refresh));
+  Future<void> _retry() => refreshOrTell(context, ref.read(catalogCategoriesProvider.notifier).refresh);
 
   Widget _nothing(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(16, 28, 40, 34),
