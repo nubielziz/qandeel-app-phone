@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -61,16 +60,10 @@ final class StatementExportController extends ActionNotifier<DownloadedFile> {
     return super.build();
   }
 
-  Future<DownloadedFile?> export() {
-    final ref = this.ref;
-    return perform(() async {
-      ref.requireFamily(AccountFamily.client);
-      final file = await ref.read(walletRepositoryProvider).statementCsv();
-      // Signed out on the way: the file belongs to nobody who is here now.
-      if (!ref.mounted) throw const CancelledFailure();
-      return file;
-    });
-  }
+  Future<DownloadedFile?> export() => perform(() {
+    ref.requireFamily(AccountFamily.client);
+    return ref.read(walletRepositoryProvider).statementCsv();
+  });
 }
 
 final statementExportProvider = NotifierProvider.autoDispose<StatementExportController, ActionState<DownloadedFile>>(

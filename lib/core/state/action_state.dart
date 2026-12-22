@@ -42,19 +42,27 @@ abstract class ActionNotifier<T> extends Notifier<ActionState<T>> {
   @override
   ActionState<T> build() => const ActionIdle();
 
-  /// Runs [action] and keeps its result in the state. Returns the value, or null when it failed or another one is running.
+  /// Runs [action] and keeps its result in the state. Returns the value, or null when it failed, when another one is running and
+  /// when nobody waits for it any more, because the screen was closed or the account changed.
   @protected
   Future<T?> perform(Future<T> Function() action) async {
     if (state.isRunning) return null;
     // Dead as soon as `build` runs again (another account), unlike `this.ref`: the answer then belongs to nobody on screen.
     final ref = this.ref;
+    bool isOver() {
+      // Runs a `build` that waits for the next frame. Without a screen there is no state left to read.
+      if (ref.mounted) state;
+      return !ref.mounted;
+    }
+
     state = const ActionRunning();
     try {
       final value = await action();
-      if (ref.mounted) state = ActionDone(value);
+      if (isOver()) return null;
+      state = ActionDone(value);
       return value;
     } on Failure catch (failure) {
-      if (ref.mounted) state = failure is CancelledFailure ? const ActionIdle() : ActionFailed(failure);
+      if (!isOver()) state = failure is CancelledFailure ? const ActionIdle() : ActionFailed(failure);
       return null;
     }
   }

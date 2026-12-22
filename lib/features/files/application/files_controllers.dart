@@ -3,6 +3,7 @@ import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/validation/field_issue.dart';
 import 'package:imei_hub/features/files/data/api_files_repository.dart';
@@ -11,8 +12,6 @@ import 'package:imei_hub/features/files/domain/files_repository.dart';
 import 'package:imei_hub/features/files/domain/stored_file.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:meta/meta.dart';
-
-const _signedOut = ApiFailure(status: 401, code: ApiCodes.unauthorized);
 
 final filesRepositoryProvider = Provider<FilesRepository>((ref) => ApiFilesRepository(ref.watch(apiClientProvider)));
 
@@ -83,7 +82,7 @@ final class FileUploadController extends Notifier<UploadState> {
     }
     final scope = ref.read(accountScopeOrNullProvider);
     if (scope == null) {
-      state = const UploadFailed(_signedOut);
+      state = const UploadFailed(ApiFailure(status: 401, code: ApiCodes.unauthorized));
       return;
     }
     final cancellation = _running = RequestCancellation();
@@ -136,9 +135,8 @@ final class FileDownloadController extends ActionNotifier<DownloadedFile> {
   }
 
   /// The file, or null when it failed or another download of it runs. A `404` means this account has no such file.
-  Future<DownloadedFile?> download() => perform(() async {
-    final scope = ref.read(accountScopeOrNullProvider) ?? (throw _signedOut);
-    if (!scope.isMerchant) throw const ApiFailure(status: 403, code: ApiCodes.rankNotAllowed);
+  Future<DownloadedFile?> download() => perform(() {
+    ref.requireFamily(AccountFamily.client);
     return ref.read(filesRepositoryProvider).download(id, cancellation: _cancellation);
   });
 }
