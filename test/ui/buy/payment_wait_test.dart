@@ -151,6 +151,22 @@ void main() {
       expect(find.text('Back to payment'), findsOneWidget);
     });
 
+    testScreen('gets the amount too when the checkout could not be read and every check of the payment could', (
+      screen,
+    ) async {
+      await _back(screen, griffinCheckout);
+      // The check of the payment reads first and gets its answer; the read after it is that of the checkout.
+      screen.api
+        ..problem('GET', session, 500, 'INTERNAL_ERROR')
+        ..reply('GET', session, griffinCheckout);
+      await screen.show(const PaymentWaitPage(token));
+      expect(find.textContaining(r'$43.30'), findsNothing);
+      expect(find.text('Confirming your payment'), findsOneWidget);
+      await screen.pass(6000);
+      expect(find.textContaining(r'$43.30'), findsOneWidget);
+      expect(find.text('Back to payment'), findsOneWidget);
+    });
+
     testScreen('leads back to the ways to pay, and a payment that arrives late still counts', (screen) async {
       await _back(screen, griffinCheckout);
       await screen.show(const PaymentWaitPage(token));

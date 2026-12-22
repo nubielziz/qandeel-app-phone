@@ -10,7 +10,6 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
-import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/money/money.dart';
 
 /// An amount with a minus as wide as a digit. With [signed] a plus stands before one that came in.
@@ -94,20 +93,6 @@ class CardOfRows extends StatelessWidget {
       ),
     );
   }
-}
-
-/// "Today", "Yesterday" or "Nov 6, 2026", in UTC as every date of the app.
-String dayName(DateTime moment, {required DateTime now}) {
-  DateTime dayOf(DateTime moment) {
-    final utc = moment.toUtc();
-    return DateTime.utc(utc.year, utc.month, utc.day);
-  }
-
-  return switch (dayOf(now).difference(dayOf(moment)).inDays) {
-    0 => 'Today',
-    1 => 'Yesterday',
-    _ => formatDate(moment),
-  };
 }
 
 /// A row of money: what it was, a note, and at its end the amount with something small under it. Where there is no room for the

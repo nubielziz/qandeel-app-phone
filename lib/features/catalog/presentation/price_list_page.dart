@@ -10,13 +10,11 @@ import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
-import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
-import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
@@ -25,7 +23,6 @@ import 'package:imei_hub/app/ui/parts/search_box.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/application/merchant_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_category.dart';
@@ -172,16 +169,12 @@ class _PriceListState extends ConsumerState<_PriceList> {
     });
   }
 
-  Future<void> _export() async {
-    final notices = NoticeHost.of(context);
-    final file = await ref.read(priceExportProvider.notifier).export(_query);
-    if (!mounted) return;
-    if (file != null) return saveFile(context, ref, file);
-    if (ref.read(priceExportProvider).failure case final failure?) {
-      notices.problem(failureText(failure));
-      Haptics.refusal();
-    }
-  }
+  Future<void> _export() => downloadAndSave(
+    context,
+    ref,
+    download: () => ref.read(priceExportProvider.notifier).export(_query),
+    failure: () => ref.read(priceExportProvider).failure,
+  );
 
   @override
   Widget build(BuildContext context) {

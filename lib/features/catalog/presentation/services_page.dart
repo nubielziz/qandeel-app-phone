@@ -5,6 +5,7 @@ import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
+import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -145,7 +146,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     final read = _read;
     if (read == null || read.list != shown) return null;
     final today = formatDate(read.time) == formatDate(ref.read(clockProvider)());
-    return 'Prices from ${today ? formatTime(read.time) : formatDateTime(read.time)}';
+    return 'Prices from ${today ? clockTimeUtc(read.time) : formatDateTime(read.time)}';
   }
 
   /// The list for an IMEI takes only categories of its own kind; a search counts what it found in all of them.

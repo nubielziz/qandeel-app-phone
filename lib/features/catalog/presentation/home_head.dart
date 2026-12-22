@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -237,7 +238,7 @@ class _SmallRow extends ConsumerWidget {
                   maxHeight: 54,
                   child: OrderOrbit(
                     size: 54,
-                    stage: running.stage,
+                    stage: orderStage(running.status),
                     fills: running.art.fills,
                     child: running.art.picture(width: 48),
                   ),
@@ -588,8 +589,8 @@ class _RunningOrders extends ConsumerWidget {
                           width: math.min(orders.length == 1 ? whole : whole - _peek, _widest),
                           child: RunningOrderCard(
                             large: true,
-                            stage: order.stage,
-                            status: order.status,
+                            stage: orderStage(order.status),
+                            status: orderStatusText(order.status),
                             title: order.service,
                             note: 'Ordered ${_since(order.createdAt, now)}',
                             picture: order.art.picture(width: 48),

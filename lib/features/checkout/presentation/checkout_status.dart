@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -11,12 +14,14 @@ import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_state.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_controller.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
 import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
+import 'package:imei_hub/features/checkout/domain/payment_wait.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_parts.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 
@@ -46,7 +51,7 @@ PlacedOrder? placedOrder(Checkout checkout, ServiceArt? art) => switch (checkout
 };
 
 /// Where a payment stands, on a dark page: it is awaited, late, or here and its order is being made.
-class PaymentStatusPage extends ConsumerWidget {
+class PaymentStatusPage extends ConsumerStatefulWidget {
   const PaymentStatusPage(this.token, {required this.onChooseAgain, required this.onRestart, super.key, this.art});
 
   final String token;
@@ -58,23 +63,51 @@ class PaymentStatusPage extends ConsumerWidget {
   /// Starts the same purchase again.
   final ValueChanged<CheckoutStart> onRestart;
 
+  @override
+  ConsumerState<PaymentStatusPage> createState() => _PaymentStatusPageState();
+}
+
+class _PaymentStatusPageState extends ConsumerState<PaymentStatusPage> {
   static const _ring = 300.0;
   static const _smallRing = 214.0;
 
   /// The empty edge of the ring lies under the bar and the words.
   static const _shown = 0.813;
 
+  late final _open = openCheckoutProvider(widget.token);
+  late final _wait = paymentWaitProvider(widget.token);
+  Timer? _again;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final open = ref.watch(openCheckoutProvider(token));
-    final wait = ref.watch(paymentWaitProvider(token));
-    // The wait asks again by itself after a failure, the checkout does not.
-    ref.listen(paymentWaitProvider(token), (_, next) {
-      final failed = ref.read(openCheckoutProvider(token)) is CheckoutLoadFailed;
-      if (failed && next is WaitingForPayment && next.failure == null) {
-        ref.read(openCheckoutProvider(token).notifier).retry();
-      }
-    });
+  void initState() {
+    super.initState();
+    ref
+      ..listenManual(_open, (_, open) {
+        _again?.cancel();
+        if (open is CheckoutLoadFailed) _again = Timer(waitAfterFailure, _readAgain);
+      }, fireImmediately: true)
+      ..listenManual(_wait, (_, _) => _readAgain())
+      ..listenManual(appActiveProvider, (_, _) => _readAgain());
+  }
+
+  /// The wait asks again by itself after a failure, the checkout does not: it is read again while the wait gets its answers.
+  void _readAgain() {
+    final wait = ref.read(_wait);
+    final answers = wait is WaitingForPayment && wait.failure == null && ref.read(appActiveProvider);
+    if (answers && ref.read(_open) is CheckoutLoadFailed) ref.read(_open.notifier).retry();
+  }
+
+  @override
+  void dispose() {
+    _again?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final art = widget.art;
+    final open = ref.watch(_open);
+    final wait = ref.watch(_wait);
     if (wait is WaitNotFound) {
       return const CheckoutMessagePage(title: 'Payment status', message: CheckoutNotFoundMessage());
     }
@@ -148,7 +181,7 @@ class PaymentStatusPage extends ConsumerWidget {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: _actions(context, ref, open, wait, paid: paid),
+                            children: _actions(open, wait, paid: paid),
                           ),
                         ),
                       ),
@@ -178,21 +211,15 @@ class PaymentStatusPage extends ConsumerWidget {
         state: StepPhase.next,
         end: time.isEmpty
             ? null
-            : time.startsWith(RegExp(r'\d'))
-            ? 'within $time'
-            : time,
+            : deliveredWithin(time) == null
+            ? time
+            : 'within $time',
       ),
     ];
   }
 
   /// At most one bright button, then the quieter ways.
-  List<Widget> _actions(
-    BuildContext context,
-    WidgetRef ref,
-    OpenCheckoutState open,
-    PaymentWaitState wait, {
-    required bool paid,
-  }) {
+  List<Widget> _actions(OpenCheckoutState open, PaymentWaitState wait, {required bool paid}) {
     final page = paymentPageOf(open);
     final late = wait is WaitTimedOut;
     final restart = switch (open) {
@@ -206,22 +233,23 @@ class PaymentStatusPage extends ConsumerWidget {
           'Check again',
           icon: LucideIcons.refreshCw,
           kind: ButtonKind.stage,
-          onTap: ref.read(paymentWaitProvider(token).notifier).checkAgain,
+          onTap: ref.read(_wait.notifier).checkAgain,
         ),
       if (page != null && !paid)
         AppButton(
           page.opened ? 'Open the payment page again' : 'Open the payment page',
           icon: LucideIcons.externalLink,
           kind: late ? ButtonKind.stageQuiet : ButtonKind.stage,
-          onTap: ref.read(openCheckoutProvider(token).notifier).openPaymentPage,
+          onTap: ref.read(_open.notifier).openPaymentPage,
         ),
       if (open is CheckoutOpen && !paid)
         AppButton(
           'Back to payment',
           kind: late || page != null ? ButtonKind.stageQuiet : ButtonKind.stage,
-          onTap: onChooseAgain,
+          onTap: widget.onChooseAgain,
         ),
-      if (restart != null) AppButton('Start again', kind: ButtonKind.stageQuiet, onTap: () => onRestart(restart)),
+      if (restart != null)
+        AppButton('Start again', kind: ButtonKind.stageQuiet, onTap: () => widget.onRestart(restart)),
     ];
     return [
       for (final (index, button) in bright.indexed) ...[if (index > 0) const SizedBox(height: 10), button],

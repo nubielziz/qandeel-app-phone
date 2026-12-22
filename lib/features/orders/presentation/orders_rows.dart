@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -11,16 +12,6 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
-
-/// The word for where an order stands.
-String orderStatusText(OrderStatus status) => switch (status) {
-  OrderStatus.pending => 'Pending',
-  OrderStatus.processing => 'Processing',
-  OrderStatus.completed => 'Completed',
-  OrderStatus.rejected => 'Rejected',
-  // A status this version of the app does not know yet is still on its way.
-  OrderStatus.unknown => 'In progress',
-};
 
 /// One order as the list shows it, whether it is a merchant's, a customer's or one a visitor keeps on this phone.
 @immutable
@@ -99,12 +90,7 @@ class RunningOrderRow extends StatelessWidget {
             children: [
               OrderOrbit(
                 size: 84,
-                stage: switch (order.status) {
-                  OrderStatus.pending => OrbitStage.pending,
-                  OrderStatus.processing || OrderStatus.unknown => OrbitStage.processing,
-                  OrderStatus.completed => OrbitStage.completed,
-                  OrderStatus.rejected => OrbitStage.rejected,
-                },
+                stage: orderStage(order.status),
                 fills: order._art.fills,
                 onOver: onOver,
                 child: order._art.picture(width: 84),

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
-import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -21,20 +20,17 @@ import 'package:imei_hub/features/shop/domain/service_type.dart';
 final class HomeOrder {
   const HomeOrder({
     required this.page,
-    required this.isProcessing,
+    required this.status,
     required this.service,
     required this.art,
     required this.createdAt,
   });
 
   final AppDestination page;
-  final bool isProcessing;
+  final OrderStatus status;
   final String service;
   final ServiceArt art;
   final DateTime createdAt;
-
-  String get status => isProcessing ? 'Processing' : 'Pending';
-  OrbitStage get stage => isProcessing ? OrbitStage.processing : OrbitStage.pending;
 }
 
 /// The running orders on the home page, and how many the account has in all.
@@ -67,10 +63,10 @@ final homeOrdersProvider = Provider.autoDispose<AsyncValue<HomeOrders>>(
     AccountFamily.client => ref.watch(orderDashboardProvider).whenData((dashboard) {
       final shown = [
         for (final order in dashboard.latestOrders)
-          if (_isRunning(order.status))
+          if (order.status.isOpen)
             HomeOrder(
               page: AppDestination.order('${order.id}'),
-              isProcessing: order.status == OrderStatus.processing,
+              status: order.status,
               service: order.serviceName,
               art: ServiceArt(type: order.serviceType, title: order.serviceName),
               createdAt: order.createdAt,
@@ -82,10 +78,10 @@ final homeOrdersProvider = Provider.autoDispose<AsyncValue<HomeOrders>>(
       final shown = [
         for (final order in orders)
           // Without its token an order has no page.
-          if (_isRunning(order.status) && order.trackingToken != null)
+          if (order.status.isOpen && order.trackingToken != null)
             HomeOrder(
               page: AppDestination.order(order.trackingToken!),
-              isProcessing: order.status == OrderStatus.processing,
+              status: order.status,
               service: order.serviceName,
               art: ServiceArt(type: ServiceType.unknown, title: order.serviceName),
               createdAt: order.createdAt,
@@ -95,8 +91,6 @@ final homeOrdersProvider = Provider.autoDispose<AsyncValue<HomeOrders>>(
     }),
   },
 );
-
-bool _isRunning(OrderStatus status) => status == OrderStatus.pending || status == OrderStatus.processing;
 
 /// Reads the orders of [homeOrdersProvider] again.
 Future<Failure?> refreshHomeOrders(WidgetRef ref, AccountFamily family) => switch (family) {

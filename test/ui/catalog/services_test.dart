@@ -452,7 +452,7 @@ void main() {
       fails = true;
       await pull(screen);
       expect(find.byType(OfflineBanner), findsOneWidget);
-      expect(find.text('Prices from 5:45:00 PM UTC'), findsOneWidget);
+      expect(find.text('Prices from 17:45 UTC'), findsOneWidget);
       expect(find.text('Search or enter an IMEI'), findsNothing);
       expect(allBuy(screen, can: false), isTrue);
 
@@ -501,7 +501,7 @@ void main() {
         fails = true;
         list.jumpTo(0);
         await pull(screen);
-        expect(find.text('Prices from 5:45:00 PM UTC'), findsOneWidget);
+        expect(find.text('Prices from 17:45 UTC'), findsOneWidget);
 
         now = now.add(const Duration(minutes: 5));
         final asked = screen.api.sent('GET', categoriesRoute).length;

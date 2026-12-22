@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/common/ticket_words.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -7,25 +8,8 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 
-/// The words and the icon of what a ticket is about.
-extension TopicLook on TicketCategory {
-  /// The topics a new ticket can have, in the order the forms offer them.
-  static final List<TicketCategory> offered = [
-    for (final topic in TicketCategory.values)
-      if (topic != TicketCategory.unknown) topic,
-  ];
-
-  String get title => switch (this) {
-    TicketCategory.refund => 'Refund',
-    TicketCategory.delay => 'Order delay',
-    TicketCategory.failedUnlock => 'Failed unlock',
-    TicketCategory.billing => 'Billing or payment',
-    TicketCategory.wrongImei => 'Wrong IMEI entered',
-    TicketCategory.howto => 'How do I…?',
-    TicketCategory.presale => 'A question before I buy',
-    TicketCategory.other || TicketCategory.unknown => 'Something else',
-  };
-
+/// The icon of what a new ticket is about.
+extension TopicIcon on TicketCategory {
   LucideIcon get icon => switch (this) {
     TicketCategory.refund => LucideIcons.rotateCcw,
     TicketCategory.delay => LucideIcons.hourglass,
@@ -98,7 +82,7 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = AppIcon(topic.icon, size: 22, color: context.colors.accentInk);
-    final words = Text(topic.title, style: AppType.service);
+    final words = Text(ticketTopicText(topic)!, style: AppType.service);
     return Pressable(
       onTap: onTap,
       radius: BorderRadius.circular(_radius),

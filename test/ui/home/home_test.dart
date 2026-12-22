@@ -254,6 +254,8 @@ void main() {
           retailOrder(4020, 'iCloud Clean / Lost Check', status: 'completed', token: 'done'),
           // It has no page.
           retailOrder(4019, 'Samsung code', status: 'pending'),
+          // A status of a newer API is still on its way.
+          retailOrder(4018, 'Blacklist check', status: 'on_hold', token: 'held'),
         ],
       );
       screen.container
@@ -262,8 +264,9 @@ void main() {
       await screen.show(homeInShell());
 
       expect(screen.api.sent('GET', '/store/v1/me/orders').single.query.keys, isNot(contains('status')));
-      expect(find.byType(RunningOrderCard), findsOneWidget);
-      await press(screen, find.byType(RunningOrderCard));
+      expect(find.byType(RunningOrderCard), findsNWidgets(2));
+      expect(find.text('In progress'), findsOneWidget);
+      await press(screen, find.byType(RunningOrderCard).first);
       expect(screen.routes.visited, const [AppDestination.order(orderToken)]);
       expect(find.textContaining(orderToken), findsNothing);
       expect(privateRequests(screen).where((path) => path.startsWith('/client')), isEmpty);
