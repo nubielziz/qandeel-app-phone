@@ -30,13 +30,16 @@ jobs:
         run: |
           flutter pub get
           dart run build_runner build
-      - name: Build for the emulator
-        run: >
-          flutter build apk --release
-          --target-platform android-x64
-          --dart-define-from-file=config/development.json
-      - name: Compile the driver
-        run: dart compile exe test/device/try_app.dart -o try_app
+      - name: Build for the emulator, and compile the driver
+        run: |
+          set -o pipefail
+          { flutter build apk --release --target-platform android-x64 --dart-define-from-file=config/development.json &&
+            dart compile exe test/device/try_app.dart -o try_app; } 2>&1 | tee "$RUNNER_TEMP/output"
+      - name: The end of the output, as a note on the commit
+        if: failure()
+        run: |
+          printf '::error title=build::%s\n' \
+            "$(tail -n 60 "$RUNNER_TEMP/output" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - uses: actions/upload-artifact@v7
         with:
           name: trial
@@ -71,9 +74,11 @@ jobs:
       - name: Get the emulator
         run: |
           # Without an answer to any question: only what the licences on this machine already cover.
+          set -o pipefail
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$tools/sdkmanager" emulator "$IMAGE" < /dev/null
-          "$tools/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_6 < /dev/null
+          { "$tools/sdkmanager" emulator "$IMAGE" < /dev/null &&
+            "$tools/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_6 < /dev/null; } 2>&1 |
+            tee "$RUNNER_TEMP/output"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Start the phone
         run: |
@@ -84,7 +89,14 @@ jobs:
       - name: Walk the way
         run: |
           chmod +x trial/try_app
-          timeout 1500 trial/try_app trial/build/app/outputs/flutter-apk/app-release.apk "pictures/android-${{ matrix.api }}"
+          set -o pipefail
+          timeout 1500 trial/try_app trial/build/app/outputs/flutter-apk/app-release.apk "pictures/android-${{ matrix.api }}" \
+            2>&1 | tee "$RUNNER_TEMP/output"
+      - name: The end of the output, as a note on the commit
+        if: always()
+        run: |
+          printf '::notice title=Android ${{ matrix.api }}::%s\n' \
+            "$(tail -n 60 "$RUNNER_TEMP/output" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/core/files/file_types.dart';
@@ -14,6 +15,7 @@ import 'package:imei_hub/features/wallet/presentation/top_up_page.dart';
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
+import '../common/helpers.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 
@@ -239,6 +241,9 @@ void main() {
 
   testScreen('opens the payment page and follows the payment until it is credited', (screen) async {
     await _open(screen, _online());
+    final felt = recordHaptics(screen.tester);
+    OrbitStage ring() => screen.tester.widget<OrderOrbit>(find.byType(OrderOrbit)).stage;
+    expect(ring(), OrbitStage.pending);
     expect(find.text('Finish your payment'), findsOneWidget);
     expect(find.text('Cancel top-up'), findsNothing);
     final reads = screen.api.sent('GET', _path).length;
@@ -259,6 +264,8 @@ void main() {
     await _wait(screen, Duration.zero);
     await screen.settle();
     expect(find.text('Payment received'), findsOneWidget);
+    expect(ring(), OrbitStage.processing);
+    expect(felt, isEmpty);
 
     screen.api.reply('GET', _path, _online({'status': 'credited'})..remove('paymentUrl'));
     await _wait(screen, const Duration(seconds: 15));
@@ -266,6 +273,16 @@ void main() {
     await screen.settle();
     expect(find.text('Added to your balance'), findsOneWidget);
     expect(find.text('Credited'), findsOneWidget);
+    expect(ring(), OrbitStage.completed);
+    expect(felt, ['HapticFeedbackType.successNotification']);
+  });
+
+  testScreen('one that was credited before is no news', (screen) async {
+    final felt = recordHaptics(screen.tester);
+    await _open(screen, _closed('credited'));
+    await screen.settle();
+    expect(find.text('Credited'), findsOneWidget);
+    expect(felt, isEmpty);
   });
 
   testScreen('does not ask to pay again between the news and the top-up itself', (screen) async {

@@ -34,6 +34,7 @@ const _pages = [
   'Tabs',
   'Touch',
   'Lists and loading',
+  'Drawn once',
   'Pull to refresh',
   'Buttons and fields',
   'Cards and rows',

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/file_choice.dart';
+import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
@@ -14,6 +15,7 @@ import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
+import '../common/helpers.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 import 'invoice_data.dart';
@@ -344,6 +346,9 @@ void main() {
 
   testScreen('opens the payment page, follows the payment and shows that it arrived', (screen) async {
     await _open(screen, onlineInvoice());
+    final felt = recordHaptics(screen.tester);
+    OrbitStage ring() => screen.tester.widget<OrderOrbit>(find.byType(OrderOrbit)).stage;
+    expect(ring(), OrbitStage.pending);
     expect(find.text('Finish your payment'), findsOneWidget);
     await screen.tap(find.text('Continue to payment'));
     expect(screen.app.launcher.tabs, [Uri.parse('https://pay.example/checkout/1042')]);
@@ -368,6 +373,8 @@ void main() {
     await screen.settle();
     expect(find.text('This invoice is paid'), findsOneWidget);
     expect(find.text('Continue to payment'), findsNothing);
+    expect(ring(), OrbitStage.completed);
+    expect(felt, ['HapticFeedbackType.successNotification']);
     expect(reads(), 3);
     await _wait(screen, const Duration(seconds: 20));
     expect(reads(), 3);

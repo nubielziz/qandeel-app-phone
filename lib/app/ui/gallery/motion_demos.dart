@@ -5,8 +5,13 @@ import 'package:imei_hub/app/ui/gallery/part_demos.dart';
 import 'package:imei_hub/app/ui/gallery/samples.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/new_row.dart';
+import 'package:imei_hub/app/ui/motion/pop_in.dart';
+import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/motion/rolling_text.dart';
+import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
@@ -21,10 +26,12 @@ import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
+import 'package:imei_hub/app/ui/parts/shares_bar.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
+import 'package:imei_hub/app/ui/parts/voice_wave.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:material_ui/material_ui.dart';
@@ -652,4 +659,111 @@ class _SampleServicePage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What draws itself once: the answer of an icon, a typed digit, how a whole is divided, the way of an order, a spoken order.
+class DrawnMotionPage extends StatelessWidget {
+  const DrawnMotionPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => DemoPage('Drawn once', [
+    Demo('An icon that answers', note: 'Tap them: the new icon draws itself', builder: (_, _) => const _Answers()),
+    Demo(
+      'Digits',
+      note: 'A pasted code fills its boxes one after another',
+      replays: true,
+      builder: (_, _) => Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          for (final (index, digit) in const ['4', '8', '2', '0', '1', '5'].indexed)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: PopIn(
+                order: index,
+                child: Text(digit, style: AppType.title.tabular),
+              ),
+            ),
+        ],
+      ),
+    ),
+    Demo(
+      'Shares',
+      note: 'The bar is uncovered from its start when most of it is seen',
+      replays: true,
+      builder: (context, _) => Stage(
+        radius: BorderRadius.circular(22),
+        edge: false,
+        padding: const EdgeInsets.all(20),
+        child: SharesBar([
+          (119, AppColors.markDone),
+          (12, AppColors.gold),
+          (4, context.colors.stageInkSoft),
+          (6, AppColors.markRefused),
+        ]),
+      ),
+    ),
+    Demo(
+      'The way of an order',
+      note: 'The lines fill down to the last step that was reached',
+      replays: true,
+      builder: (_, _) => Stage(
+        radius: BorderRadius.circular(22),
+        edge: false,
+        padding: const EdgeInsets.all(20),
+        child: const StepList([
+          OrderStep('Service chosen', state: StepPhase.done, end: '10:41'),
+          OrderStep('Payment confirmed', state: StepPhase.done, end: '10:42'),
+          OrderStep('Processing', state: StepPhase.now, end: 'Now'),
+          OrderStep('Delivered', state: StepPhase.next, end: 'Next'),
+        ], onStage: true),
+      ),
+    ),
+    Demo(
+      'A spoken order',
+      note: 'The bars turn gold as the voice is heard',
+      replays: true,
+      builder: (_, _) => Stage(
+        radius: BorderRadius.circular(22),
+        edge: false,
+        padding: const EdgeInsets.all(20),
+        child: PlayOnce(duration: Motion.story, builder: (_, way) => VoiceWave(way)),
+      ),
+    ),
+  ]);
+}
+
+class _Answers extends StatefulWidget {
+  const _Answers();
+
+  @override
+  State<_Answers> createState() => _AnswersState();
+}
+
+class _AnswersState extends State<_Answers> {
+  bool _shown = false;
+  bool _chosen = false;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    spacing: 24,
+    children: [
+      Pressable(
+        label: _shown ? 'Hide' : 'Show',
+        onTap: () => setState(() => _shown = !_shown),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: DrawnIcon(_shown ? LucideIcons.eyeOff : LucideIcons.eye, first: false, size: 32),
+        ),
+      ),
+      Pressable(
+        label: 'Choose',
+        onTap: () => setState(() => _chosen = !_chosen),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: DrawnIcon(LucideIcons.wallet, first: false, size: 32, chosen: _chosen),
+        ),
+      ),
+    ],
+  );
 }

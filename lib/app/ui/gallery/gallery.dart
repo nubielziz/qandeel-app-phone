@@ -160,6 +160,12 @@ class _Contents extends ConsumerWidget {
                         (_) => const ArrivalMotionPage(),
                       ),
                       entry(
+                        LucideIcons.pencil,
+                        'Drawn once',
+                        'Icons, digits, bars, steps, a voice',
+                        (_) => const DrawnMotionPage(),
+                      ),
+                      entry(
                         LucideIcons.refreshCw,
                         'Pull to refresh',
                         'The ball follows the pull',

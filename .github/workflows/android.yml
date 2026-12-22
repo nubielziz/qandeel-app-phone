@@ -31,10 +31,15 @@ jobs:
           flutter pub get
           dart run build_runner build
       - name: Build
-        run: >
-          flutter build apk --release
-          --target-platform android-arm,android-arm64
-          --dart-define-from-file=config/production.json
+        run: |
+          set -o pipefail
+          flutter build apk --release --target-platform android-arm,android-arm64 \
+            --dart-define-from-file=config/production.json 2>&1 | tee "$RUNNER_TEMP/output"
+      - name: The end of the output, as a note on the commit
+        if: failure()
+        run: |
+          printf '::error title=apk::%s\n' \
+            "$(tail -n 60 "$RUNNER_TEMP/output" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
       - uses: actions/upload-artifact@v7
         with:
           name: apk

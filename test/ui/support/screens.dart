@@ -32,6 +32,7 @@ const Map<String, (Widget, double)> parts = {
   'cards': (CardsPage(), 2230),
   'messages': (MessagesPage(), 1420),
   'look': (LookPage(), 1660),
+  'drawn': (DrawnMotionPage(), 960),
 };
 
 Widget _app(Widget home, Brightness brightness) => ProviderScope(
