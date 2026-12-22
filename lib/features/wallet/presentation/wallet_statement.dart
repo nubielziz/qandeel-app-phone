@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
@@ -195,7 +194,7 @@ class _Days extends ConsumerStatefulWidget {
 }
 
 class _DaysState extends ConsumerState<_Days> {
-  /// Lines that came while the statement was on screen and were not shown yet.
+  /// Lines that slide in with the next frame.
   final Set<int> _new = {};
 
   @override
@@ -203,7 +202,12 @@ class _DaysState extends ConsumerState<_Days> {
     super.didUpdateWidget(old);
     if (identical(old.list, widget.list)) return;
     final known = {for (final line in old.list.items) line.id};
-    _new.addAll(widget.list.items.map((line) => line.id).takeWhile((id) => !known.contains(id)));
+    final came = widget.list.items.map((line) => line.id).takeWhile((id) => !known.contains(id)).toList();
+    // Without a line that was there before, it is another list.
+    if (came.isEmpty || came.length == widget.list.items.length) return;
+    _new.addAll(came);
+    // One that is out of sight then is simply there when it is scrolled into view.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _new.clear());
   }
 
   @override
@@ -249,7 +253,7 @@ class _DaysState extends ConsumerState<_Days> {
       return Arrival(
         key: ValueKey(line.id),
         index: start + index,
-        child: NewRow(isNew: _new.remove(line.id), child: _Line(widget.family, line)),
+        child: NewRow(isNew: _new.contains(line.id), child: _Line(widget.family, line)),
       );
     },
   );
@@ -293,13 +297,15 @@ class _LineState extends ConsumerState<_Line> {
   Future<void> _open(int id) async {
     final routes = Go.of(context);
     final notices = NoticeHost.of(context);
+    // Whoever went on to another page meanwhile is left alone there.
+    bool isHere() => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
     setState(() => _opening = true);
     try {
       final token = await _tokenOf(id);
-      if (!mounted) return;
+      if (!isHere()) return;
       token == null ? notices.problem('This order has no page of its own.') : routes.to(AppDestination.order(token));
     } on Failure catch (failure) {
-      if (!mounted) return;
+      if (!isHere()) return;
       notices.problem(failureText(failure));
       Haptics.refusal();
     } finally {
@@ -312,7 +318,6 @@ class _LineState extends ConsumerState<_Line> {
     final StatementLine(:kind, :memo, :amount, :balanceAfter, :createdAt, :orderId, :orderName) = widget.line;
     final colors = context.colors;
     final (icon, tone) = _lookOf(kind);
-    final absolute = moneyText(ref, amount.isNegative ? -amount : amount);
     final row = MoneyRow(
       leading: _opening ? OrbitSpinner(size: 38, color: colors.accentInk) : IconTile(icon, tone: tone, size: 38),
       title: statementKindName(widget.family, kind),
@@ -321,14 +326,10 @@ class _LineState extends ConsumerState<_Line> {
         (_, final order?) => 'Order $order',
         _ => formatDateTime(createdAt),
       },
-      amount: amount.isZero
-          ? absolute
-          : amount.isNegative
-          ? '−$absolute'
-          : '+$absolute',
+      amount: walletAmount(ref, amount, signed: true),
       received: amount.isPositive,
       // It is the balance too.
-      under: hidesBalance(ref) ? null : _After(moneyText(ref, balanceAfter)),
+      under: hidesBalance(ref) ? null : _After(walletAmount(ref, balanceAfter)),
     );
     // Only a customer's line names its order.
     if (orderId == null || widget.family.isMerchant) return MergeSemantics(child: row);

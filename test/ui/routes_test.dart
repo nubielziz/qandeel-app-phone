@@ -120,8 +120,9 @@ void main() {
     );
     // Whatever a page reads is answered with the contract's own example. The account itself comes with the sign-in.
     for (final route in contractRoutes) {
-      if (route.method == 'GET' && route.example != null && !route.path.endsWith('/me'))
+      if (route.method == 'GET' && route.example != null && !route.path.endsWith('/me')) {
         app.api.example(route.method, route.path);
+      }
     }
   });
 

@@ -4,14 +4,11 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
-import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
-import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
-import 'package:imei_hub/core/validation/field_issue.dart';
 import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/statement.dart';
 import 'package:intl/intl.dart';
@@ -47,7 +44,6 @@ class _DaysSheetState extends ConsumerState<_DaysSheet> {
   /// Null while only the first day is chosen, which then stands for itself.
   DateTime? _last;
   late DateTime _month;
-  FieldIssue? _issue;
 
   @override
   void initState() {
@@ -64,7 +60,6 @@ class _DaysSheetState extends ConsumerState<_DaysSheet> {
   void _show(DateTime day) => _month = DateTime.utc(day.year, day.month);
 
   void _tap(DateTime day) => setState(() {
-    _issue = null;
     final first = _first;
     if (first == null || _last != null || day.isBefore(first)) {
       _first = day;
@@ -75,7 +70,6 @@ class _DaysSheetState extends ConsumerState<_DaysSheet> {
   });
 
   void _chooseLast(int days) => setState(() {
-    _issue = null;
     _first = _today.subtract(Duration(days: days - 1));
     _last = _today;
     _show(_today);
@@ -84,12 +78,9 @@ class _DaysSheetState extends ConsumerState<_DaysSheet> {
   static String? _wire(DateTime? day) => day?.toIso8601String().substring(0, 10);
 
   void _apply(DateTime? first, DateTime? last) {
-    final issue = ref.read(statementRangeProvider.notifier).choose(from: _wire(first), to: _wire(last));
-    if (issue == null) {
-      Navigator.pop(context);
-    } else {
-      setState(() => _issue = issue);
-    }
+    // Never refused: the days are always in order here.
+    ref.read(statementRangeProvider.notifier).choose(from: _wire(first), to: _wire(last));
+    Navigator.pop(context);
   }
 
   @override
@@ -124,7 +115,6 @@ class _DaysSheetState extends ConsumerState<_DaysSheet> {
             onDay: _tap,
             onMonth: (month) => setState(() => _month = month),
           ),
-          Remark(error: _issue == null ? null : issueText(_issue!.code)),
         ],
       ),
     );

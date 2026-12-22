@@ -146,12 +146,14 @@ extension WalletAnswers on LiveScreen {
     await signIn(AccountFamily.client);
   }
 
+  /// Signs in a customer. Without [reads] the wallet itself is answered by the test.
   Future<void> customer({
+    bool reads = true,
     Map<String, Object?> wallet = const {},
     List<Object?>? lines,
     List<Object?>? topUpRows,
   }) async {
-    api.reply('GET', customerWallet, customerWalletJson(wallet));
+    if (reads) api.reply('GET', customerWallet, customerWalletJson(wallet));
     list(customerStatement, lines ?? customerLines);
     list(topUps, topUpRows ?? someTopUps);
     api.reply('GET', '/store/v1/me/notifications/unread-count', {'unread': 0});

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
@@ -10,6 +11,7 @@ import 'package:imei_hub/features/wallet/presentation/wallet_top_ups.dart';
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
+import '../support/golden.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 import 'wallet_answers.dart';
@@ -127,7 +129,7 @@ void main() {
       await screen.merchant(wallet: {'balance': '-120.0000', 'creditLimit': '500.0000', 'available': '380.0000'});
       await screen.show(const WalletTab());
       expect(find.text(r'$380.00'), findsOneWidget);
-      expect(find.text(r'-$120.00'), findsOneWidget);
+      expect(find.text(r'−$120.00'), findsOneWidget);
     });
 
     testScreen('downloads the statement once and saves it', (screen) async {
@@ -175,6 +177,23 @@ void main() {
       expect(screen.api.sent('GET', merchantStatement).last.query['_start'], ['25']);
     });
 
+    testScreen('a next page that failed waits for its button', (screen) async {
+      Map<String, Object?> line(int id) => {...merchantLines.first, 'id': id, 'memo': 'Order #$id'};
+      await screen.merchant(lines: [for (var id = 60; id > 35; id--) line(id)], total: 60);
+      screen.api.problem('GET', merchantStatement, 400, 'VALIDATION_FAILED');
+      await screen.show(const WalletTab());
+      await screen.reach(find.text('Try again'));
+      await screen.tester.drag(find.byType(Scrollable).first, const Offset(0, 300));
+      await screen.pass();
+      expect(screen.api.sent('GET', merchantStatement), hasLength(2));
+
+      screen.list(merchantStatement, [for (var id = 35; id > 10; id--) line(id)], total: 60);
+      await screen.reach(find.text('Try again'));
+      await screen.tap(find.text('Try again'));
+      await screen.reach(find.text('Order #30'));
+      expect(screen.api.sent('GET', merchantStatement)[2].query['_start'], ['25']);
+    });
+
     testScreen('a pull reads again; a failure keeps what is there and tells it', (screen) async {
       await screen.merchant();
       await screen.show(const WalletTab());
@@ -191,6 +210,18 @@ void main() {
       expect(find.byType(Notice), findsOneWidget);
       expect(find.text(r'$3,000.00'), findsOneWidget);
       expect(find.text('Order charge'), findsWidgets);
+    });
+
+    testScreen('a pull shows its ring between the status bar and the title', (screen) async {
+      await screen.merchant();
+      await screen.show(const WalletTab());
+      final finger = await screen.tester.startGesture(const Offset(200, 400));
+      for (var step = 0; step < 8; step++) {
+        await finger.moveBy(const Offset(0, 20));
+        await screen.tester.pump();
+      }
+      await shoot(screen.tester, 'wallet_pulled');
+      await finger.up();
     });
 
     testScreen('a line that came meanwhile stands above the others', (screen) async {
@@ -269,6 +300,22 @@ void main() {
       await screen.tap(find.text('Order SF-3980'));
       expect(screen.routes.visited, hasLength(1));
       expect(find.text('This order has no page of its own.'), findsOneWidget);
+    });
+
+    testScreen('an order that is found too late opens nothing over another page', (screen) async {
+      await screen.customer();
+      final answer = Completer<FakeReply>();
+      screen.api.on('GET', customerOrders, (_) => answer.future);
+      await screen.show(const WalletTab());
+      await screen.reach(find.text('Order SF-4021'));
+      await screen.tap(find.text('Order SF-4021'));
+      await screen.reach(find.text('All'));
+      await screen.tap(find.text('All'));
+      answer.complete(FakeReply(200, contractRoute('GET', customerOrders).example, const {'x-total-count': '1'}));
+      await screen.settle();
+      expect(find.text('INV-2026-0040'), findsOneWidget);
+      expect(screen.routes.visited, isEmpty);
+      expect(find.byType(Notice), findsNothing);
     });
 
     testScreen('a line without an order leads nowhere', (screen) async {
