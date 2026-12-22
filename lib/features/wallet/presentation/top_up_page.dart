@@ -3,18 +3,16 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/transfer_steps.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
-import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
-import 'package:imei_hub/app/ui/parts/page.dart';
-import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
@@ -50,9 +48,7 @@ class TopUpPage extends ConsumerStatefulWidget {
 
 class _TopUpPageState extends ConsumerState<TopUpPage> {
   final _reference = TextEditingController();
-  final _referenceFocus = FocusNode();
-  final _fileBox = GlobalKey();
-  int _attempt = 0;
+  final _boxes = FormBoxes(const []);
 
   /// Whether an online payment is followed: from its payment page on, which can have been opened by the form of the top-up.
   late bool _follows;
@@ -72,7 +68,7 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
   @override
   void dispose() {
     _reference.dispose();
-    _referenceFocus.dispose();
+    _boxes.dispose();
     super.dispose();
   }
 
@@ -112,15 +108,9 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
       notices.done('Receipt sent');
       return;
     }
-    setState(() => _attempt++);
-    // The field was locked while the receipt was on its way: it takes the focus once it is open again.
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
     final refused = _refusalsOf(ref.read(topUpReceiptProvider(widget.id)).failure);
-    if (refused.containsKey('fileId')) {
-      bringIntoView(_fileBox);
-    } else if (refused.containsKey('reference')) {
-      _referenceFocus.requestFocus();
+    if (const ['fileId', 'reference'].where(refused.containsKey).firstOrNull case final first?) {
+      setState(() => _boxes.leadTo(first));
     }
   }
 
@@ -171,65 +161,49 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
     final stage = topUp == null ? null : _stageOf(topUp);
     final refusals = _refusalsOf(receipt.failure);
     final reference = receipt.failure == null ? null : failureReference(receipt.failure!);
-    final bar = switch (stage) {
-      _Stage.transfer => SendReceiptBar(
-        slot: _slot,
-        busy: receipt.isRunning,
-        onSend: _send,
-        refusal: refusals[null],
-        reference: reference,
-      ),
-      _Stage.online => OnlinePaymentBar(page: topUp!.paymentPage!, onOpened: _follow, onCheck: _check),
-      _Stage.credited => _ActionBar('Back to wallet', onTap: () => _go(const AppDestination.wallet())),
+    final button = switch (stage) {
+      _Stage.transfer => SendReceiptButton(slot: _slot, busy: receipt.isRunning, onSend: _send),
+      _Stage.online => OnlinePaymentButtons(page: topUp!.paymentPage!, onOpened: _follow, onCheck: _check),
+      _Stage.credited => AppButton('Back to wallet', onTap: () => _go(const AppDestination.wallet())),
       _Stage.rejected ||
       _Stage.cancelled ||
-      _Stage.unpayable => _ActionBar('Start a new top-up', onTap: () => _go(const AppDestination.addFunds())),
+      _Stage.unpayable => AppButton('Start a new top-up', onTap: () => _go(const AppDestination.addFunds())),
       _ => null,
     };
-    return AppPage(
-      bar: TopBar(topUp == null ? 'Top-up' : 'Top-up ${topUp.number}'),
-      bottom: Opening(child: bar),
-      child: PullToRefresh(
-        onRefresh: _refresh,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            AppPage.side,
-            4,
-            AppPage.side,
-            24 + (bar == null ? MediaQuery.paddingOf(context).bottom : 0),
-          ),
-          child: Loaded(
-            value,
-            waiting: const PaymentBones(label: 'Loading the top-up'),
-            onRetry: () => ref.invalidate(provider),
-            failure: (failure) => _Unread(failure, onRetry: () => ref.invalidate(provider)),
-            builder: (topUp) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PaymentFrame(
+      topUp == null ? 'Top-up' : 'Top-up ${topUp.number}',
+      button: button,
+      refusal: stage == _Stage.transfer ? Refusal(refusals[null], reference: reference) : null,
+      onRefresh: _refresh,
+      child: Loaded(
+        value,
+        waiting: const PaymentBones(label: 'Loading the top-up'),
+        onRetry: () => ref.invalidate(provider),
+        failure: (failure) => _Unread(failure, onRetry: () => ref.invalidate(provider)),
+        builder: (topUp) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PaymentHead(
+              amount: topUp.amount,
+              line: methodLine(topUp.method.name, topUp.method.kind),
+              badge: _badgeOf(stage!),
+              methodId: topUp.method.id,
+              code: topUp.method.code,
+              type: topUp.method.type,
+            ),
+            const SizedBox(height: 12),
+            // The form may be gone by the time its refusal is read: the top-up moved on.
+            if (stage != _Stage.transfer)
+              Refusal(refusals[null], reference: reference, padding: const EdgeInsets.only(bottom: 12)),
+            PaymentCards(
+              state: stage,
               children: [
-                PaymentHead(
-                  amount: topUp.amount,
-                  line: methodLine(topUp.method.name, topUp.method.kind),
-                  badge: _badgeOf(stage!),
-                  methodId: topUp.method.id,
-                  code: topUp.method.code,
-                  type: topUp.method.type,
-                ),
-                const SizedBox(height: 12),
-                // The form may be gone by the time its refusal is read: the top-up moved on.
-                if (stage != _Stage.transfer)
-                  Refusal(refusals[null], reference: reference, padding: const EdgeInsets.only(bottom: 12)),
-                PaymentCards(
-                  state: stage,
-                  children: [
-                    ..._cards(topUp, stage, watch, refusals, sending: receipt.isRunning),
-                    if (_factsOf(topUp) case final facts when facts.isNotEmpty) PaymentFacts(facts),
-                    if (stage == _Stage.transfer) TopUpCancel(topUp.id, enabled: !receipt.isRunning),
-                  ],
-                ),
+                ..._cards(topUp, stage, watch, refusals, sending: receipt.isRunning),
+                if (_factsOf(topUp) case final facts when facts.isNotEmpty) PaymentFacts(facts),
+                if (stage == _Stage.transfer) TopUpCancel(topUp.id, enabled: !receipt.isRunning),
               ],
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -270,14 +244,11 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
               : TransferDetails(instructions),
         ),
         ReceiptStep(
-          number: 2,
           slot: _slot,
           reference: _reference,
-          focus: _referenceFocus,
-          box: _fileBox,
+          boxes: _boxes,
           fileError: refusals['fileId'],
           referenceError: refusals['reference'],
-          attempt: _attempt,
           enabled: !sending,
           onChanged: _forgetRefusal,
         ),
@@ -368,22 +339,6 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
   }
 
   void _support() => Go.of(context).to(const AppDestination.newTicket());
-}
-
-/// The one thing that comes after a top-up that is over.
-class _ActionBar extends StatelessWidget {
-  const _ActionBar(this.label, {required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => BottomBar(
-    child: SizedBox(
-      width: double.infinity,
-      child: AppButton(label, onTap: onTap),
-    ),
-  );
 }
 
 /// The top-up could not be read, or the account has none with this number.

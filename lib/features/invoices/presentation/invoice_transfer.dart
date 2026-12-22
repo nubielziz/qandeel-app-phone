@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/transfer_steps.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -24,11 +25,10 @@ class InvoiceTransfer extends ConsumerWidget {
   const InvoiceTransfer({
     required this.detail,
     required this.method,
-    required this.methodField,
+    required this.boxes,
     required this.onMethod,
     super.key,
     this.methodError,
-    this.attempt = 0,
   });
 
   final InvoiceDetail detail;
@@ -36,13 +36,12 @@ class InvoiceTransfer extends ConsumerWidget {
   /// The chosen one, only for an invoice that names none.
   final PaymentMethod? method;
 
-  /// Finds the choice, to bring it back into view when it is missing.
-  final Key methodField;
+  /// Leads to the choice when it is missing.
+  final FormBoxes boxes;
 
   /// Null while the receipt is being sent.
   final ValueChanged<PaymentMethod>? onMethod;
   final String? methodError;
-  final int attempt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,7 +59,7 @@ class InvoiceTransfer extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
         children: [
-          if (chooses) KeyedSubtree(key: methodField, child: _choice(context, ref)),
+          if (chooses) boxes.box('gatewayId', _choice(context, ref)),
           if (instructions.isNotEmpty) TransferDetails(instructions, key: ValueKey(instructions)),
           if (!chooses && instructions.isEmpty)
             LinkButton('Ask support for the transfer details', onTap: () => _support(context)),
@@ -87,7 +86,7 @@ class InvoiceTransfer extends ConsumerWidget {
           hint: 'Choose a method',
           value: method?.name,
           error: methodError,
-          attempt: attempt,
+          attempt: boxes.attempt,
           onTap: onMethod == null ? null : () => unawaited(_choose(context, usable, onMethod)),
         );
       case AsyncError(:final error):

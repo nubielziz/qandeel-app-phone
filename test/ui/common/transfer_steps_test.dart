@@ -39,12 +39,11 @@ void main() {
         container: ProviderContainer.test(overrides: [externalLauncherProvider.overrideWithValue(browser)]),
         NoticeHost(
           child: AppPage(
-            bottom: OnlinePaymentBar(
+            child: OnlinePaymentButtons(
               page: Uri.parse('https://pay.example/checkout/1042'),
               onOpened: () => followed++,
               onCheck: () async {},
             ),
-            child: const SizedBox.expand(),
           ),
         ),
       ),
