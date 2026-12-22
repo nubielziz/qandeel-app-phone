@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:imei_hub/app/ui/common/person_fields.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -94,8 +96,9 @@ class _ProfileState extends ConsumerState<_Profile> {
   void initState() {
     super.initState();
     _fill(widget.account);
+    if (_isMerchant) return;
     // A new country gives the account another currency.
-    ref.listenManual(preferencesFormProvider.select((form) => form.value?.currency), (before, now) {
+    ref.listenManual(preferencesFormProvider.select((form) => form.value?.currency), (_, _) {
       if (_currency != null) setState(() => _currency = null);
     });
   }
@@ -118,19 +121,28 @@ class _ProfileState extends ConsumerState<_Profile> {
 
   void _fill(AccountProfile account) {
     _started = ProfileForm.of(account);
-    _texts[_Box.name]!.text = account.name;
-    _texts[_Box.company]!.text = account.company;
-    _texts[_Box.taxId]!.text = account.taxId;
-    _texts[_Box.address]!.text = account.address;
+    for (final (box, text) in [
+      (_Box.name, account.name),
+      (_Box.company, account.company),
+      (_Box.taxId, account.taxId),
+      (_Box.address, account.address),
+    ]) {
+      // The same text again would take the cursor out of a box that has the focus.
+      if (_texts[box]!.text != text) _texts[box]!.text = text;
+    }
     _phone = account.phone;
     _country = account.country;
   }
 
   /// A box that is being put right no longer says what was wrong with it.
-  void _change(_Box box, VoidCallback change) => setState(() {
-    change();
-    _errors = {..._errors}..remove(box);
-  });
+  void _change(_Box box, [VoidCallback? change]) {
+    // The list of a choice can stay open longer than the page.
+    if (!mounted) return;
+    setState(() {
+      change?.call();
+      _errors = {..._errors}..remove(box);
+    });
+  }
 
   void _discard() {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -151,44 +163,53 @@ class _ProfileState extends ConsumerState<_Profile> {
     });
     final notices = NoticeHost.of(context);
     final form = _form;
+    final started = _started;
     final currency = _currency;
     final marketing = _marketing;
-    var said = _isMerchant ? 'Profile updated' : 'Profile saved';
+    var said = 'Preferences saved';
     String? pricesNowIn;
 
-    if (form.changesFrom(_started).isEmpty) {
-      said = 'Preferences saved';
-    } else {
-      await ref.read(profileSaveProvider.notifier).save(form, from: _started);
-      if (!mounted) return;
-      final result = _resultOf(ref.read(profileSaveProvider));
+    if (!form.changesFrom(started).isEmpty) {
+      said = _isMerchant ? 'Profile updated' : 'Profile saved';
+      final saver = ref.read(profileSaveProvider.notifier);
+      final result = await _endOf(profileSaveProvider, saver.save(form, from: started));
       if (result == null) return;
       if (result case ChangesSaved(pricesNowIn: final given)) pricesNowIn = given;
-      setState(() => _fill(ref.read(accountProvider)!));
+      final account = mounted ? ref.read(accountProvider) : null;
+      if (account != null) setState(() => _fill(account));
     }
 
     // Read now: a new country may have changed the currency they start from.
-    final before = _isMerchant ? null : ref.read(preferencesFormProvider).value;
+    final before = !mounted || _isMerchant ? null : ref.read(preferencesFormProvider).value;
     if (before != null) {
       final chosen = _with(before, currency: currency, marketing: marketing);
       if (!chosen.changesFrom(before).isEmpty) {
-        await ref.read(preferencesSaveProvider.notifier).save(chosen, from: before);
-        if (!mounted) return;
-        if (_resultOf(ref.read(preferencesSaveProvider)) == null) {
-          setState(() => _currency = currency);
+        final saver = ref.read(preferencesSaveProvider.notifier);
+        if (await _endOf(preferencesSaveProvider, saver.save(chosen, from: before)) == null) {
+          if (mounted) setState(() => _currency = currency);
           return;
         }
         if (chosen.currency != before.currency) pricesNowIn = chosen.currency;
       }
-      setState(() => _currency = _marketing = null);
+      if (mounted) setState(() => _currency = _marketing = null);
     }
+    Haptics.success();
     notices.done(pricesNowIn == null ? said : '$said. Prices are now shown in $pricesNowIn.');
   }
 
-  /// How a save ended; null when it was refused, which the page then says, or when it belongs to nobody any more.
-  SaveResult? _resultOf(ActionState<SaveResult> save) {
-    if (save case ActionFailed(:final failure)) _refuse(failure);
-    return save is ActionDone<SaveResult> ? save.value : null;
+  /// How a save ends; null when it was refused, which is said here, or when it belongs to nobody any more.
+  ///
+  /// The page can be closed meanwhile. The save goes on, so its state is not read through the page.
+  Future<SaveResult?> _endOf(ProviderListenable<ActionState<SaveResult>> save, Future<void> running) async {
+    final notices = NoticeHost.of(context);
+    final states = ProviderScope.containerOf(context, listen: false).listen(save, (_, _) {});
+    await running;
+    final end = states.read();
+    states.close();
+    if (end case ActionFailed(:final failure)) {
+      mounted ? _refuse(failure) : notices.problem(failureText(failure));
+    }
+    return end is ActionDone<SaveResult> ? end.value : null;
   }
 
   void _refuse(Failure failure) {
@@ -209,17 +230,17 @@ class _ProfileState extends ConsumerState<_Profile> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _lead(errors.keys.first));
   }
 
-  /// Leads to a box: into the ones that are typed, else only to where it is.
-  void _lead(_Box box) {
+  /// Leads to a box and the sentence under it, and into the box when it is one that is typed.
+  Future<void> _lead(_Box box) async {
     if (!mounted) return;
-    final typed = _focus[box]!;
-    if (typed.context != null) return typed.requestFocus();
-    Scrollable.ensureVisible(
+    // Near the upper edge, where the keyboard that comes now does not cover the sentence.
+    await Scrollable.ensureVisible(
       _places[box]!.currentContext!,
-      alignment: 0.5,
+      alignment: 0.1,
       duration: context.motion(Motion.enter),
       curve: Motion.enterCurve,
     );
+    if (mounted && _focus[box]!.context != null) _focus[box]!.requestFocus();
   }
 
   static PreferencesForm _with(PreferencesForm form, {String? currency, bool? marketing}) =>
@@ -244,24 +265,25 @@ class _ProfileState extends ConsumerState<_Profile> {
 
   @override
   Widget build(BuildContext context) {
-    final saving = ref.watch(profileSaveProvider).isRunning || ref.watch(preferencesSaveProvider).isRunning;
+    final savesProfile = ref.watch(profileSaveProvider).isRunning;
+    final savesPreferences = ref.watch(preferencesSaveProvider).isRunning;
+    final saving = savesProfile || savesPreferences;
     final preferences = _isMerchant ? null : ref.watch(preferencesFormProvider);
-    final changed =
-        _isProfileChanged ||
-        switch (preferences?.value) {
-          final before? => !_with(before, currency: _currency, marketing: _marketing).changesFrom(before).isEmpty,
-          null => false,
-        };
+    final isProfileChanged = _isProfileChanged;
+    final arePreferencesChanged = switch (preferences?.value) {
+      final before? => !_with(before, currency: _currency, marketing: _marketing).changesFrom(before).isEmpty,
+      null => false,
+    };
     return PopScope(
-      // A save that is on its way goes on without the page.
-      canPop: !changed || saving,
+      // What is on its way goes on without the page. Preferences that still wait for the profile do not.
+      canPop: (!isProfileChanged || savesProfile) && (!arePreferencesChanged || savesPreferences),
       onPopInvokedWithResult: (left, _) {
         if (!left) _askToLeave();
       },
       child: AppPage(
         bottom: ProfileSaveBar(
           label: _isMerchant ? 'Save changes' : 'Save profile',
-          changed: changed,
+          changed: isProfileChanged || arePreferencesChanged,
           saving: saving,
           refused: _refused,
           onSave: _save,
@@ -377,7 +399,7 @@ class _ProfileState extends ConsumerState<_Profile> {
     capitals: capitals,
     autofill: autofill == null ? null : [autofill],
     action: next == null ? null : TextInputAction.next,
-    onChanged: (_) => _change(box, () {}),
+    onChanged: (_) => _change(box),
     // Not to the button at the start of the telephone number.
     onSubmitted: next == null ? null : (_) => _focus[next]!.requestFocus(),
   );
@@ -419,23 +441,32 @@ class _Details extends StatelessWidget {
       if (account.username.isNotEmpty) ValueRow('Username', account.username),
       ValueRow('Rank', account.rank.name),
       ValueRow('Member since', formatDate(account.createdAt)),
-      if (account.status != AccountStatus.unknown)
+      if (_badgeOf(account.status) case final badge?)
         MergeSemantics(
-          child: Row(
-            children: [
-              Expanded(
-                child: Text('Account status', style: AppType.body.copyWith(color: context.colors.inkSoft)),
-              ),
-              const SizedBox(width: 16),
-              switch (account.status) {
-                AccountStatus.active => const StateBadge('Active', tone: Tone.success, icon: LucideIcons.check),
-                AccountStatus.suspended => const StateBadge('Suspended', tone: Tone.warning, icon: LucideIcons.ban),
-                AccountStatus.blocked => const StateBadge('Blocked', tone: Tone.danger, icon: LucideIcons.ban),
-                AccountStatus.anonymized || AccountStatus.unknown => const StateBadge('Closed'),
-              },
-            ],
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            // A badge without room beside its name stands under it.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
+              runSpacing: 6,
+              children: [
+                Text('Account status', style: AppType.body.copyWith(color: context.colors.inkSoft)),
+                badge,
+              ],
+            ),
           ),
         ),
     ],
   );
+
+  static Widget? _badgeOf(AccountStatus status) => switch (status) {
+    AccountStatus.active => const StateBadge('Active', tone: Tone.success, icon: LucideIcons.check),
+    AccountStatus.suspended => const StateBadge('Suspended', tone: Tone.warning, icon: LucideIcons.ban),
+    AccountStatus.blocked => const StateBadge('Blocked', tone: Tone.danger, icon: LucideIcons.ban),
+    AccountStatus.anonymized => const StateBadge('Closed'),
+    AccountStatus.unknown => null,
+  };
 }

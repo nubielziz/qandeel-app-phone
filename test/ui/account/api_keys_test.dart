@@ -22,11 +22,6 @@ Map<String, Object?> _key(int id, [Map<String, Object?> changes = const {}]) => 
 
 /// The two keys of the design.
 final _keys = [
-  _key(1, const {
-    'name': 'Old website',
-    'lastUsedAt': '2026-06-11T08:00:00.000Z',
-    'revokedAt': '2026-06-12T08:00:00.000Z',
-  }),
   _key(2, const {
     'name': 'Repair desk',
     'prefix': 'gsm_7kQ2',
@@ -34,6 +29,11 @@ final _keys = [
     'lastUsedAt': '2026-11-09T10:41:00.000Z',
     'lastUsedIp': '203.0.113.10',
     'createdAt': '2025-03-14T09:30:00.000Z',
+  }),
+  _key(1, const {
+    'name': 'Old website',
+    'lastUsedAt': '2026-06-11T08:00:00.000Z',
+    'revokedAt': '2026-06-12T08:00:00.000Z',
   }),
 ];
 
@@ -94,14 +94,10 @@ void main() {
     page: () => const ApiKeysPage(),
   );
 
-  testScreen('shows the keys that work first, and only the name of a revoked one', (screen) async {
+  testScreen('shows only the name of a revoked key', (screen) async {
     _answer(screen, _keys);
     await signInMerchant(screen);
     await screen.show(const ApiKeysPage());
-    expect(
-      screen.tester.getTopLeft(find.text('Repair desk')).dy,
-      lessThan(screen.tester.getTopLeft(find.text('Old website')).dy),
-    );
     expect(find.text('gsm_7kQ2…'), findsOneWidget);
     expect(find.text('gsm_Qx4f…'), findsNothing);
     expect(find.text('Last used Jun 11, 2026'), findsOneWidget);
@@ -129,7 +125,11 @@ void main() {
     _answer(screen, _keys);
     await signInMerchant(screen);
     await screen.show(const ApiKeysPage());
-    await screen.tap(find.bySemanticsLabel('Copy username'));
+    final button = find.bySemanticsLabel('Copy username');
+    await screen.tester.ensureVisible(button);
+    // Its margin reaches over the line of the content, and takes the tap there too.
+    await screen.tester.tapAt(screen.tester.getRect(button).centerRight - const Offset(2, 0));
+    await screen.pass();
     expect(copied, ['zainmobilehub']);
     expect(find.text('Username copied'), findsOneWidget);
   });
@@ -163,6 +163,18 @@ void main() {
     expect(find.text('Using your key'), findsNothing);
     await screen.tap(_button('Try again'));
     await screen.settle();
+    expect(find.text('Repair desk'), findsOneWidget);
+  });
+
+  testScreen('keeps the keys when reading them again fails', (screen) async {
+    _answer(screen, _keys);
+    screen.api.on('GET', _route, (_) => FakeReply.unreachable());
+    await signInMerchant(screen);
+    await screen.show(const ApiKeysPage());
+    await screen.tester.drag(find.byType(ApiKeysPage), const Offset(0, 400));
+    await screen.settle();
+    expect(screen.api.sent('GET', _route).length, greaterThan(1));
+    expect(find.text('Could not reach the server. Check your connection and try again.'), findsOneWidget);
     expect(find.text('Repair desk'), findsOneWidget);
   });
 

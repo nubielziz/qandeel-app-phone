@@ -76,8 +76,8 @@ class _Chip extends StatelessWidget {
   );
 }
 
-/// The bar over the [ProfileHead]. It stays while the page scrolls and takes the ground of the stage then, so that the signs of
-/// the phone's status bar are always over something dark.
+/// The bar over the [ProfileHead]. It stays while the page scrolls and takes the ground of the stage then, so that the
+/// signs of the phone's status bar are always over something dark.
 class ProfileBar extends StatelessWidget {
   const ProfileBar({required this.scroll, super.key});
 

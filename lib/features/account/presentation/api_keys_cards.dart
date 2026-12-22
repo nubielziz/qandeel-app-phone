@@ -49,15 +49,18 @@ class ApiKeyCard extends StatelessWidget {
         ),
       ),
       rows: [
-        ValueRow('Allowed IPs', allowedIps.isEmpty ? 'Any address' : allowedIps.join('\n')),
+        ValueRow('Allowed IPs', allowedIps.isEmpty ? 'Any address' : allowedIps.map(_breakable).join('\n')),
         ValueRow('Rate limit', '${formatNumber(rateLimitPerMin)} requests per minute'),
         ValueRow('Last used', lastUsedAt == null ? 'Never used' : formatDateTime(lastUsedAt)),
-        if (lastUsedIp.isNotEmpty) ValueRow('Last used from', lastUsedIp),
+        if (lastUsedIp.isNotEmpty) ValueRow('Last used from', _breakable(lastUsedIp)),
         ValueRow('Expires', expiresAt == null ? 'No expiry' : formatDate(expiresAt)),
         ValueRow('Created', formatDate(createdAt)),
       ],
     );
   }
+
+  /// A long IPv6 address goes on in the next line after a colon, not in the middle of a group.
+  static String _breakable(String address) => address.replaceAll(':', ':\u200b');
 }
 
 /// The start of a key, by which the person knows it again.

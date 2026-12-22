@@ -113,7 +113,7 @@ class _Keys extends ConsumerWidget {
   }
 }
 
-/// The keys, those that were revoked last, and how to use one.
+/// The keys, and how to use one. The API sends the revoked ones last.
 class _List extends ConsumerWidget {
   const _List(this.list, {required this.username, required this.onMore});
 
@@ -124,27 +124,27 @@ class _List extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(clockProvider)();
-    bool isRevoked(ApiKey key) => key.stateAt(now) == ApiKeyState.revoked;
-    final keys = [...list.items.where((key) => !isRevoked(key)), ...list.items.where(isRevoked)];
     return Arrivals(
-      count: keys.length,
+      count: list.items.length,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (index, key) in keys.indexed)
+          for (final (index, key) in list.items.indexed)
             Arrival(
               key: ValueKey(key.id),
               index: index,
               child: Padding(
                 padding: EdgeInsets.only(top: index == 0 ? 0 : 12),
-                child: isRevoked(key) ? RevokedKeyRow(key) : ApiKeyCard(key, state: key.stateAt(now)),
+                child: switch (key.stateAt(now)) {
+                  ApiKeyState.revoked => RevokedKeyRow(key),
+                  final state => ApiKeyCard(key, state: state),
+                },
               ),
             ),
           if (list.hasMore) ListEnd(list, onMore: onMore),
           const SizedBox(height: 26),
           const PartTitle('Using your key', note: 'Use your username and the key as the access key.'),
-          DetailsCard(
-            rowHeight: 62,
+          DetailsCard.withButtons(
             rows: [
               _Setting('username', username, copy: () => copyText(context, ref, username, done: 'Username copied')),
               const _Setting('apiaccesskey', '<your key>'),
@@ -186,11 +186,7 @@ class _Setting extends StatelessWidget {
           ),
         ),
         if (copy case final copy?)
-          Transform.translate(
-            // The icon, not its target, stands on the line of the card's content.
-            offset: const Offset(12, 0),
-            child: AppIconButton(LucideIcons.copy, label: 'Copy $name', size: 19, color: colors.accentInk, onTap: copy),
-          ),
+          AppIconButton(LucideIcons.copy, label: 'Copy $name', size: 19, color: colors.accentInk, onTap: copy),
       ],
     );
   }

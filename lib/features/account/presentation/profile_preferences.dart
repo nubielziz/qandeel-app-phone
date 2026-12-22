@@ -88,13 +88,26 @@ class _Unread extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => Surface(
-    padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-    child: Row(
-      children: [
-        const Expanded(child: Text('Your preferences could not be read.', style: AppType.body)),
-        AppButton('Try again', kind: ButtonKind.text, small: true, onTap: onRetry),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final large = context.largeText;
+    final retry = AppButton('Try again', kind: ButtonKind.text, small: true, onTap: onRetry);
+    return Surface(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Your preferences could not be read.', style: AppType.body),
+                // Beside a large text it would leave no room for the sentence.
+                if (large) retry,
+              ],
+            ),
+          ),
+          if (!large) retry,
+        ],
+      ),
+    );
+  }
 }

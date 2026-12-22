@@ -14,8 +14,8 @@ import 'package:imei_hub/features/auth/application/auth_controllers.dart';
 import 'package:imei_hub/features/auth/domain/sign_in.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
 
-/// The email address of the account. Nobody can change it here, so it is no box, and says who can. While it is not verified, a
-/// merchant can ask for the email again.
+/// The email address of the account. It cannot be changed here, so it is no box, and says who can. While it is not
+/// verified, a merchant can ask for the email again.
 class ProfileEmail extends ConsumerWidget {
   const ProfileEmail(this.account, {super.key});
 
@@ -38,11 +38,21 @@ class ProfileEmail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(resendVerificationProvider, (_, next) => _tell(context, next));
+    final offersEmail = ref.watch(verificationResendOfferedProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        MergeSemantics(child: _Address(account.email, verified: account.isEmailVerified)),
-        if (ref.watch(verificationResendOfferedProvider)) ...[
+        MergeSemantics(
+          child: _Address(
+            account.email,
+            verified: account.isEmailVerified,
+            note: account.isEmailVerified
+                ? 'To change your email address, contact support.'
+                : 'This address is not verified yet. Open the link in the email we sent you'
+                      '${offersEmail ? '.' : ', or contact support for a new one.'}',
+          ),
+        ),
+        if (offersEmail) ...[
           const SizedBox(height: 10),
           AppButton(
             'Send the email again',
@@ -59,18 +69,15 @@ class ProfileEmail extends ConsumerWidget {
 }
 
 class _Address extends StatelessWidget {
-  const _Address(this.email, {required this.verified});
+  const _Address(this.email, {required this.verified, required this.note});
 
   final String email;
   final bool verified;
+  final String note;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final large = context.largeText;
-    final badge = verified
-        ? const StateBadge('Verified', tone: Tone.success, icon: LucideIcons.check)
-        : const StateBadge('Not verified', tone: Tone.warning, icon: LucideIcons.triangleAlert);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -85,28 +92,28 @@ class _Address extends StatelessWidget {
               AppIcon(LucideIcons.lock, size: 17, color: colors.inkFaint),
               const SizedBox(width: 9),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 6,
+                // A badge without room beside the address stands under it.
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 9,
+                  runSpacing: 6,
                   children: [
                     Text(
                       email,
                       style: AppType.body.copyWith(fontWeight: FontWeight.w500, color: colors.inkSoft),
                     ),
-                    // Beside a large text it would leave no room for the address.
-                    if (large) badge,
+                    verified
+                        ? const StateBadge('Verified', tone: Tone.success, icon: LucideIcons.check)
+                        : const StateBadge('Not verified', tone: Tone.warning, icon: LucideIcons.triangleAlert),
                   ],
                 ),
               ),
-              if (!large) ...[const SizedBox(width: 9), badge],
             ],
           ),
         ),
         const SizedBox(height: 7),
-        Text(
-          verified ? 'To change your email address, contact support.' : 'This address is not verified yet. Open the link in the email we sent you, or contact support for a new one.',
-          style: AppType.small.copyWith(color: colors.inkFaint),
-        ),
+        Text(note, style: AppType.small.copyWith(color: colors.inkFaint)),
       ],
     );
   }
