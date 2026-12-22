@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:imei_hub/core/files/file_types.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// Why no file came: the camera is not allowed, or the file could not be read.
 enum ChoiceProblem { cameraRefused, unreadable }
@@ -65,6 +68,22 @@ final class DeviceFileChoice implements FileChoice {
       );
     } on Exception {
       throw const ChoiceFailure(ChoiceProblem.unreadable);
+    } finally {
+      await _forgetCopies();
+    }
+  }
+
+  /// The folders and pictures the pickers leave in the cache of the app.
+  static final _copy = RegExp('^(scaled_|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})');
+
+  /// Both pickers copy what they read, and never delete it. A receipt or a document must not stay behind on the phone.
+  static Future<void> _forgetCopies() async {
+    try {
+      await for (final entry in (await getApplicationCacheDirectory()).list()) {
+        if (_copy.hasMatch(entry.path.split(Platform.pathSeparator).last)) await entry.delete(recursive: true);
+      }
+    } on Exception {
+      // The next choice tries again, and Android clears the folder when it needs room.
     }
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/device/owner_check.dart';
+import 'package:imei_hub/app/ui/device/phone_channel.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -76,6 +77,12 @@ final class AppLock extends Notifier<LockState> {
 
 final appLockProvider = NotifierProvider<AppLock, LockState>(AppLock.new);
 
+/// Whether pages of an account that asks for the fingerprint are open. Android keeps a picture of the last one in its list of recent
+/// apps, where nobody would be asked.
+final _hidesProvider = Provider<bool>(
+  (ref) => ref.watch(sessionControllerProvider) is SignedIn && (ref.watch(phoneSettingsProvider)?.unlock ?? true),
+);
+
 /// Covers every page while the app is locked, and asks for the fingerprint by itself. It belongs into the builder of the app, over
 /// the navigator and the notices.
 class AppLockGate extends ConsumerStatefulWidget {
@@ -90,6 +97,14 @@ class AppLockGate extends ConsumerStatefulWidget {
 class _AppLockGateState extends ConsumerState<AppLockGate> {
   /// Whether the pages have something to go back to, as they told last.
   bool _canGoBack = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(_hidesProvider, fireImmediately: true, (_, hide) {
+      unawaited(ref.read(phoneProvider).hideInRecents(hide));
+    });
+  }
 
   bool get _covered => ref.read(appLockProvider) != LockState.open;
 

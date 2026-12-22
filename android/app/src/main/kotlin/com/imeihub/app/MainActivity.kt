@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -61,6 +62,10 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "save" -> save(call, result)
                 "open" -> result.success(open(Uri.parse(call.argument<String>("address")), call.argument<String>("mimeType")))
+                "hideInRecents" -> {
+                    hideInRecents(call.arguments<Boolean>() == true)
+                    result.success(null)
+                }
                 "openSettings" -> {
                     start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
                     result.success(null)
@@ -85,6 +90,17 @@ class MainActivity : FlutterFragmentActivity() {
             putBoolean("android.content.extra.IS_SENSITIVE", true)
         }
         getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+    }
+
+    /** Before Android 13 only a secure window stays out of the recent apps, and that one takes no screenshots either. */
+    private fun hideInRecents(hide: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!hide)
+        } else if (hide) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 
     private fun save(call: MethodCall, result: MethodChannel.Result) {

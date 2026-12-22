@@ -37,18 +37,19 @@ class NoticeHostState extends State<NoticeHost> {
   _Notice? _notice;
   Timer? _end;
 
-  /// Something worked, such as "Profile updated".
-  void done(String text, {NoticeAction? action}) => _show(_Notice(text, LucideIcons.circleCheck, action));
+  /// Something worked, such as "Profile updated". The answer takes the message away before its time.
+  VoidCallback done(String text, {NoticeAction? action}) => _show(_Notice(text, LucideIcons.circleCheck, action));
 
   /// Something did not work, and what is on screen stays as it was.
   void problem(String text, {NoticeAction? action}) => _show(_Notice(text, LucideIcons.triangleAlert, action));
 
-  void _show(_Notice notice) {
+  VoidCallback _show(_Notice notice) {
     _end?.cancel();
     setState(() => _notice = notice);
     // Reading by ear takes longer, and so does reaching for a button.
     final slow = MediaQuery.accessibleNavigationOf(context) || notice.action != null ? 2 : 1;
     _end = Timer(Motion.notice * slow, _hide);
+    return () => identical(notice, _notice) ? _hide() : null;
   }
 
   void _hide() {

@@ -127,6 +127,17 @@ void main() {
     expect(find.textContaining('Item 51'), findsOneWidget);
   });
 
+  testScreen('what was told last leaves with the account', (screen) async {
+    final streams = await open(screen, family: AccountFamily.store);
+    screen.api.on('POST', '/store/v1/auth/logout', (_) => FakeReply(204, null));
+    streams.created(itemJson(50));
+    await screen.pass();
+    expect(find.text('View'), findsOneWidget);
+    unawaited(screen.container.read(sessionControllerProvider.notifier).signOut());
+    await screen.pass(1000);
+    expect(find.text('View'), findsNothing);
+  });
+
   testScreen('nobody is told after the account is signed out', (screen) async {
     final streams = await open(screen, family: AccountFamily.store);
     screen.api.on('POST', '/store/v1/auth/logout', (_) => FakeReply(204, null));

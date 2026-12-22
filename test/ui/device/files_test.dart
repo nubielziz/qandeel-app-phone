@@ -191,10 +191,11 @@ void main() {
       expect(await phone.openMailApp(), isTrue);
       await phone.shareText('text');
       await phone.copySecret('secret');
+      await phone.hideInRecents(true);
       await phone.openSettings();
       expect(
         [for (final call in calls) call.method],
-        ['save', 'open', 'openMailApp', 'shareText', 'copySecret', 'openSettings'],
+        ['save', 'open', 'openMailApp', 'shareText', 'copySecret', 'hideInRecents', 'openSettings'],
       );
       expect(calls.first.arguments, {'name': 'invoice-1042.pdf', 'mimeType': 'application/pdf', 'bytes': _file.bytes});
       expect(calls[1].arguments, {'address': 'content://1', 'mimeType': 'application/pdf'});
@@ -212,7 +213,15 @@ void main() {
     test('the native side has every one of these methods', () {
       final native = File('android/app/src/main/kotlin/com/imeihub/app/MainActivity.kt').readAsStringSync();
       expect(native, contains('com.imeihub.app/phone'));
-      for (final method in ['save', 'open', 'openMailApp', 'shareText', 'copySecret', 'openSettings']) {
+      for (final method in [
+        'save',
+        'open',
+        'openMailApp',
+        'shareText',
+        'copySecret',
+        'hideInRecents',
+        'openSettings',
+      ]) {
         expect(native, contains('"$method"'), reason: method);
       }
     });
@@ -241,6 +250,19 @@ void main() {
         expect(file!.name, 'photo.jpg');
         expect(file.bytes, [7, 8, 9]);
         expect(calls.single.arguments, containsPair('maxWidth', 2400));
+      });
+
+      test('leave nothing of what was picked in the cache of the app', () async {
+        final cache = await Directory('${folder.path}/cache').create();
+        listenTo('plugins.flutter.io/path_provider');
+        final picked = await File('${cache.path}/4f3a9c1e-1b2d-4c5e-8f70-a1b2c3d4e5f6/receipt.jpg')
+            .create(recursive: true);
+        await File('${cache.path}/scaled_receipt.jpg').create();
+        await File('${cache.path}/7b1d0c55-9f10-4b7e-9a53-0d6c1f2e3a4b12345.jpg').create();
+        await File('${cache.path}/media/logo').create(recursive: true);
+        answer = (call) => call.method.startsWith('getApplicationCache') ? cache.path : picked.path;
+        expect((await DeviceFileChoice().takePhoto())!.name, 'receipt.jpg');
+        expect([for (final left in cache.listSync()) left.path.split('/').last], ['media']);
       });
 
       test('give nothing when they were closed', () async {
