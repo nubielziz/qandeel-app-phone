@@ -24,7 +24,7 @@ final guestOrderListProvider = FutureProvider.autoDispose<List<AccessToken>>((re
 });
 
 /// The order a tracking token opens, for a visitor and for every account; null when there is no such order. A visitor's
-/// device keeps the token of an order it could open.
+/// device keeps the token of an order it could open, unless an account had it open in this run of the app.
 final class TrackedOrderController extends OpenOrderNotifier<TrackedOrder?> {
   TrackedOrderController(this.token);
 
@@ -34,10 +34,12 @@ final class TrackedOrderController extends OpenOrderNotifier<TrackedOrder?> {
   Read<TrackedOrder?> orderSource() {
     final ref = this.ref;
     // Sign-in and sign-out start it again, so nothing read before stays on screen.
-    ref.watch(accountScopeOrNullProvider);
+    final account = ref.watch(accountScopeOrNullProvider);
     final signedOut = ref.watch(signedOutProvider);
     final repository = ref.watch(ordersRepositoryProvider);
     final guestOrders = ref.watch(guestOrdersProvider);
+    // It stays the account's order when the session ends and it is read again without one.
+    if (account != null) guestOrders.keepOut(token);
     ref.refreshOnLive({'order'}, () => unawaited(refresh()));
     var kept = false;
     // The device's list is changed on the side: a secure store that fails must not keep the answer off the screen.

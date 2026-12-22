@@ -175,6 +175,16 @@ void main() {
       expect((await submit(app) as ActionDone<SignUpFinish>).value, SignUpFinish.alreadyFinished);
     });
 
+    test('says the same when the answer to the first press was lost and the server had saved it', () async {
+      final app = await unfinished();
+      app.api
+        ..on('POST', finishRoute, (_) => FakeReply.unreachable())
+        ..problem('POST', finishRoute, 409, 'CONFLICT');
+      expect((await submit(app)).failure, isA<NetworkFailure>());
+      readsAccount(app, AccountFamily.store);
+      expect((await submit(app) as ActionDone<SignUpFinish>).value, SignUpFinish.alreadyFinished);
+    });
+
     test('asks for a new link when a 409 leaves the account without a password', () async {
       final app = await unfinished();
       app.api.problem('POST', finishRoute, 409, 'CONFLICT');

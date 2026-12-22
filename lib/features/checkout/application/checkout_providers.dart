@@ -40,6 +40,10 @@ final class UnfinishedCheckoutController extends Notifier<UnfinishedCheckout?> {
   /// order of the earlier one must still be kept when it is paid.
   final Set<String> _guestTokens = {};
 
+  /// The checkouts opened by an account, or looked at while one was signed in, for this run of the app: their orders are
+  /// never kept on the device.
+  final Set<String> _accountTokens = {};
+
   @override
   UnfinishedCheckout? build() {
     final accountId = ref.watch(checkoutBuyerProvider.select((buyer) => buyer == null ? null : (id: buyer.accountId)));
@@ -52,17 +56,19 @@ final class UnfinishedCheckoutController extends Notifier<UnfinishedCheckout?> {
   Future<void> keep(UnfinishedCheckout checkout) async {
     _changes++;
     state = checkout;
-    _noteGuest(checkout);
+    _note(checkout);
     await _ignoringStore(() => ref.read(unfinishedCheckoutStoreProvider).keep(checkout));
   }
 
   /// The record of [token], or null when this device keeps none for it.
   Future<UnfinishedCheckout?> recordOf(String token) async {
+    // Without a record, this is all that says after a sign-out that an account had it.
+    if (ref.read(accountScopeOrNullProvider) != null) _accountTokens.add(token);
     UnfinishedCheckout? record;
     await _ignoringStore(() async {
       final kept = await ref.read(unfinishedCheckoutStoreProvider).read();
       if (kept == null || kept.token != token || !ref.mounted) return;
-      _noteGuest(kept);
+      _note(kept);
       record = kept;
     });
     return record;
@@ -74,12 +80,15 @@ final class UnfinishedCheckoutController extends Notifier<UnfinishedCheckout?> {
     if (state?.token == token) state = null;
     await _ignoringStore(() async {
       final dropped = await ref.read(unfinishedCheckoutStoreProvider).forget(token);
-      if (dropped != null && ref.mounted) _noteGuest(dropped);
+      if (dropped != null && ref.mounted) _note(dropped);
     });
   }
 
   /// Whether a guest opened the checkout of [token] here. It answers yes once, so that its order is kept once.
   bool takeGuestCheckout(String token) => _guestTokens.remove(token);
+
+  /// Whether an account opened or looked at the checkout of [token] here.
+  bool isAccountCheckout(String token) => _accountTokens.contains(token);
 
   /// Notes that a payment page was handed out for [token].
   Future<void> paymentStarted(String token) async {
@@ -90,8 +99,10 @@ final class UnfinishedCheckoutController extends Notifier<UnfinishedCheckout?> {
     }
   }
 
-  void _noteGuest(UnfinishedCheckout checkout) {
-    if (checkout.ownerId == null && ref.read(checkoutBuyerProvider)?.accountId == null) {
+  void _note(UnfinishedCheckout checkout) {
+    if (checkout.ownerId != null) {
+      _accountTokens.add(checkout.token);
+    } else if (ref.read(checkoutBuyerProvider)?.accountId == null) {
       _guestTokens.add(checkout.token);
     }
   }
@@ -101,7 +112,7 @@ final class UnfinishedCheckoutController extends Notifier<UnfinishedCheckout?> {
     final store = ref.read(unfinishedCheckoutStoreProvider);
     final kept = await store.read();
     if (kept == null || !ref.mounted) return;
-    _noteGuest(kept);
+    _note(kept);
     if (changes != _changes) return;
     if (kept.ownerId == accountId) {
       state = kept;
@@ -131,9 +142,14 @@ void settlePayment(Ref ref, Checkout checkout, String trackingToken) {
   final signedOut = ref.read(signedOutProvider);
   final orders = ref.read(guestOrdersProvider);
   final unfinished = ref.read(unfinishedCheckoutProvider.notifier);
+  // Said now, before a screen can open the order by its token. A checkout the balance can pay was opened signed in.
+  if (ref.read(accountScopeOrNullProvider) != null ||
+      checkout.balancePayable ||
+      unfinished.isAccountCheckout(checkout.token)) {
+    orders.keepOut(trackingToken);
+  }
   unawaited(
     unfinished.forget(checkout.token).then((_) {
-      // A checkout the balance can pay was opened signed in.
       if (unfinished.takeGuestCheckout(checkout.token) && signedOut && !checkout.balancePayable) {
         orders.remember(trackingToken, label: checkout.service.name).ignore();
       }
