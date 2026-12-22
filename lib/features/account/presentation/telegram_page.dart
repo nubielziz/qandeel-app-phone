@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
@@ -43,16 +44,30 @@ class _TelegramPageState extends ConsumerState<TelegramPage> {
 
   TelegramState? get _state => ref.read(telegramProvider).value;
 
+  @override
+  void initState() {
+    super.initState();
+    // At once: a link that was made on an earlier visit still waits.
+    ref.listenManual(telegramProvider, _onState, fireImmediately: true);
+  }
+
   void _onState(AsyncValue<TelegramState>? before, AsyncValue<TelegramState> now) {
-    if (before?.value.runtimeType != now.value.runtimeType) _answer = null;
+    if (before != null && before.value.runtimeType != now.value.runtimeType) {
+      // What was refused belongs to the state that is over.
+      _answer = null;
+      if (now.hasValue) ref.read(telegramActionProvider.notifier).reset();
+    }
     switch (now.value) {
       case TelegramWaiting(:final link):
-        _bot = Uri(scheme: link.url.scheme, host: link.url.host, path: link.url.path);
+        _bot = _chatOf(link.url);
       case TelegramConnected() when before?.value is TelegramWaiting:
         Haptics.success();
       default:
     }
   }
+
+  /// The chat with a bot, without the code that a link to it may carry.
+  static Uri _chatOf(Uri link) => Uri(scheme: link.scheme, host: link.host, path: link.path);
 
   void _say(String? answer) {
     if (mounted && _answer != answer) setState(() => _answer = answer);
@@ -101,7 +116,6 @@ class _TelegramPageState extends ConsumerState<TelegramPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(telegramProvider, _onState);
     final state = ref.watch(telegramProvider).value;
     final action = ref.watch(telegramActionProvider);
     return AppPage(
@@ -128,20 +142,21 @@ class _TelegramPageState extends ConsumerState<TelegramPage> {
         TelegramUnavailable() || null => null,
       },
       child: SingleChildScrollView(
-        child: LoadingSwap(
-          ready: state != null,
-          waiting: const TelegramBones(),
-          child: switch (state) {
-            null => const SizedBox.shrink(),
-            TelegramUnavailable() => _Unavailable(busy: _checking, onRetry: _check),
-            _ => _connection(state, action),
-          },
+        child: AnimatedSwitcher(
+          duration: context.motion(Motion.enter),
+          reverseDuration: context.motion(Motion.exit),
+          layoutBuilder: (current, previous) =>
+              Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+          child: state is TelegramUnavailable
+              ? _Unavailable(busy: _checking, onRetry: _check)
+              : _connection(state, action),
         ),
       ),
     );
   }
 
-  Widget _connection(TelegramState state, ActionState<void> action) => Column(
+  /// The head stands from the first moment; [state] is null while the connection is read.
+  Widget _connection(TelegramState? state, ActionState<void> action) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       TelegramHead(
@@ -151,6 +166,7 @@ class _TelegramPageState extends ConsumerState<TelegramPage> {
           _ => TelegramBridge.open,
         },
         words: switch (state) {
+          null => null,
           TelegramConnected(:final username, :final linkedAt) => TelegramWords(
             'Telegram is connected',
             key: const ValueKey('connected'),
@@ -169,28 +185,32 @@ class _TelegramPageState extends ConsumerState<TelegramPage> {
           ),
         },
       ),
-      FadesOver(
-        child: state is TelegramConnected
-            ? const TelegramUse()
-            : TelegramSteps(
-                first: state is TelegramWaiting ? 1 : 0,
-                hasExpired: state is TelegramStart && state.expired,
-                after: state is TelegramWaiting
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const _LinkNote(),
-                          AppButton(
-                            'Make a new link',
-                            kind: ButtonKind.text,
-                            icon: LucideIcons.refreshCw,
-                            busy: action.isRunning,
-                            onTap: _connect,
-                          ),
-                        ],
-                      )
-                    : null,
-              ),
+      LoadingSwap(
+        ready: state != null,
+        waiting: const TelegramBones(),
+        child: FadesOver(
+          child: state is TelegramConnected
+              ? const TelegramUse()
+              : TelegramSteps(
+                  first: state is TelegramWaiting ? 1 : 0,
+                  hasExpired: state is TelegramStart && state.expired,
+                  after: state is TelegramWaiting
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const _LinkNote(),
+                            AppButton(
+                              'Make a new link',
+                              kind: ButtonKind.text,
+                              icon: LucideIcons.refreshCw,
+                              busy: action.isRunning,
+                              onTap: _connect,
+                            ),
+                          ],
+                        )
+                      : null,
+                ),
+        ),
       ),
     ],
   );
@@ -216,7 +236,7 @@ class _TelegramPageState extends ConsumerState<TelegramPage> {
     final bot = _bot ?? sections?.value?.whereType<VoiceSearchSection>().firstOrNull?.voice.bot.address;
     if (bot == null && !(sections?.isLoading ?? false)) return const [];
     return [
-      AppButton('Open Telegram', icon: LucideIcons.send, onTap: bot == null ? null : () => _open(bot)),
+      AppButton('Open Telegram', icon: LucideIcons.send, onTap: bot == null ? null : () => _open(_chatOf(bot))),
       const SizedBox(height: 6),
     ];
   }

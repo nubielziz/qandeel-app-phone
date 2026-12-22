@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/account/application/security_controllers.dart';
+import 'package:imei_hub/features/account/presentation/two_factor_form.dart';
 import 'package:imei_hub/features/account/presentation/two_factor_on.dart';
 import 'package:imei_hub/features/account/presentation/two_factor_set_up.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
@@ -18,8 +19,6 @@ import 'package:imei_hub/features/session/application/session_controller.dart';
 /// The secret is only in the controller, which ends with this page.
 class TwoFactorPage extends ConsumerStatefulWidget {
   const TwoFactorPage({super.key});
-
-  static const title = 'Two-step verification';
 
   @override
   ConsumerState<TwoFactorPage> createState() => _TwoFactorPageState();
@@ -61,7 +60,7 @@ class _TwoFactorPageState extends ConsumerState<TwoFactorPage> {
           ? TwoFactorOn(action: action)
           : account == null
           // Signed out: the app takes this page away.
-          ? const AppPage(bar: TopBar(TwoFactorPage.title), child: SizedBox.expand())
+          ? const AppPage(bar: TopBar(TwoFactorForm.title), child: SizedBox.expand())
           : TwoFactorSetUp(account: account, setup: setup, action: action),
     );
   }

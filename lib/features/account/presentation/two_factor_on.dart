@@ -14,7 +14,6 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/account/application/security_controllers.dart';
 import 'package:imei_hub/features/account/presentation/two_factor_form.dart';
-import 'package:imei_hub/features/account/presentation/two_factor_page.dart';
 
 /// Two-step verification is on: what that means, and turning it off with a code.
 class TwoFactorOn extends ConsumerWidget {
@@ -46,7 +45,7 @@ class TwoFactorOn extends ConsumerWidget {
                 radius: Stage.headCorners,
                 child: Column(
                   children: [
-                    const TopBar(TwoFactorPage.title, color: AppColors.onStage),
+                    const TopBar(TwoFactorForm.title, color: AppColors.onStage),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(28, 10, 28, 26),
                       child: Column(
@@ -62,8 +61,10 @@ class TwoFactorOn extends ConsumerWidget {
                             child: const AppIcon(LucideIcons.shieldCheck, size: 40, stroke: 1.7),
                           ),
                           const SizedBox(height: 16),
+                          // It takes the place of the set-up without a word of its own.
                           Semantics(
                             header: true,
+                            liveRegion: true,
                             child: const Text(
                               'Two-step verification is on',
                               textAlign: TextAlign.center,

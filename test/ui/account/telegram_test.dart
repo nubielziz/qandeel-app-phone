@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/account/application/telegram_controllers.dart';
 import 'package:imei_hub/features/account/presentation/telegram_page.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_api.dart';
 import '../support/live.dart';
@@ -203,6 +205,39 @@ void main() {
       expect(screen.app.launcher.outside, isEmpty);
       expect(find.textContaining('Too many'), findsOneWidget);
       expect(_button(screen.tester, 'Connect Telegram').onTap, isNotNull);
+    });
+
+    testScreen('a refusal goes with the state it belongs to', (screen) async {
+      await _signIn(screen, _status());
+      await screen.show(const TelegramPage());
+      await _connect(screen);
+      screen.api.problem('POST', _route, 429, 'RATE_LIMITED');
+      await screen.tap(find.text('Make a new link'));
+      await screen.settle();
+      expect(find.textContaining('Too many'), findsOneWidget);
+      expect(find.text('Press Start in Telegram'), findsOneWidget, reason: 'the first link still works');
+
+      screen.api.reply('GET', _route, _status(linked: true));
+      await screen.tap(find.text('I pressed Start'));
+      await screen.settle();
+      expect(find.text('Telegram is connected'), findsOneWidget);
+      expect(find.textContaining('Too many'), findsNothing);
+    });
+
+    testScreen('knows the bot of a link from an earlier visit', (screen) async {
+      await _signIn(screen, _status(), hasBot: false);
+      await screen.show(const TelegramPage());
+      // As the account page under it does.
+      screen.container.listen(telegramProvider, (_, _) {});
+      await _connect(screen);
+      await screen.show(const SizedBox());
+      await screen.show(const TelegramPage());
+      expect(find.text('Press Start in Telegram'), findsOneWidget);
+      screen.api.reply('GET', _route, _status(linked: true));
+      await screen.tap(find.text('I pressed Start'));
+      await screen.settle();
+      await screen.tap(find.text('Open Telegram'));
+      expect(screen.app.launcher.outside.last, Uri.parse('https://t.me/imei_hub_bot'));
     });
 
     testScreen('a link that runs out leads to a new one', (screen) async {
