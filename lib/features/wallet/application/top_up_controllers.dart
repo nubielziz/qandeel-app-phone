@@ -158,6 +158,8 @@ final class TopUpFormController extends AccountActionNotifier<TopUpStart> {
         ];
         if (typed == null || method == null || (refused.isNotEmpty && !again)) throw ValidationFailure(refused);
         final views = ref.read(walletViewsProvider);
+        // Another top-up takes the key of the one before, which could then only be created a second time.
+        if (!again) _unanswered = null;
         final TopUp topUp;
         try {
           topUp = await _keys.guard(
