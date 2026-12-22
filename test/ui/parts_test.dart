@@ -824,6 +824,24 @@ void main() {
       expect(data('Completed, Today').headingLevel, 2);
     });
 
+    testWidgets('a message that takes the place of a form is read out whole', (tester) async {
+      usePhone(tester);
+      Widget message({required bool live}) => _column([
+        StageMessage(
+          icon: LucideIcons.mail,
+          title: 'Request sent',
+          text: 'We answer today.',
+          actions: [AppButton('Done', onTap: () {})],
+          live: live,
+        ),
+      ]);
+      await tester.pumpWidget(message(live: true));
+      expect(_spoken(tester), ['Request sent, We answer today.', 'Done']);
+      expect(_stop('Request sent, We answer today.'), isSemantics(isLiveRegion: true));
+      await tester.pumpWidget(message(live: false));
+      expect(_spoken(tester), ['Request sent', 'We answer today.', 'Done']);
+    });
+
     testWidgets('a page can say another name than it shows', (tester) async {
       usePhone(tester);
       await tester.pumpWidget(_column(const [TopBar('Services', spokenTitle: 'Services, IMEI')]));
