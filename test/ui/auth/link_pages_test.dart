@@ -271,7 +271,7 @@ void main() {
       await _open(screen, page);
       await screen.tap(signIn);
       await _leaves(screen, SignInLinkPage);
-      expect(find.text('You are signed in, but your account could not be loaded.'), findsOneWidget);
+      expect(find.text('You are signed in, but we could not load your account.'), findsOneWidget);
 
       readsAccount(screen.app, AccountFamily.store);
       await screen.tap(find.text('Try again'));
@@ -473,7 +473,7 @@ void main() {
       await screen.type(_box('Password'), _password);
       await screen.tap(finish);
       await _leaves(screen, FinishSignUpPage);
-      expect(find.text('You are signed in, but your account could not be loaded.'), findsOneWidget);
+      expect(find.text('You are signed in, but we could not load your account.'), findsOneWidget);
       expect(screen.routes.visited, isEmpty);
     });
 

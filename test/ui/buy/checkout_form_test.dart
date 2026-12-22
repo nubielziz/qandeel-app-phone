@@ -128,7 +128,7 @@ void main() {
       expect(find.text('Email'), findsOneWidget);
       expect(find.text('Country'), findsOneWidget);
       expect(find.text('Tax is added once you choose your country.'), findsOneWidget);
-      expect(find.text('Your price'), findsOneWidget);
+      expect(find.text('Price'), findsOneWidget);
       await screen.signIn(AccountFamily.store);
       await screen.settle();
       expect(find.text('Email'), findsNothing);

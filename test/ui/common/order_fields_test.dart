@@ -223,10 +223,10 @@ void main() {
   testScreen('a list of IMEIs counts its lines', (screen) async {
     final form = _Form(_field(OrderFieldType.imeiBulk));
     await screen.show(form.page);
-    expect(find.text('One in each line, 30 at most. 0 so far.'), findsOneWidget);
+    expect(find.text('One IMEI per line, up to 30. 0 so far.'), findsOneWidget);
     await screen.type(_box, '$_imei\n$_other\n\n4901');
     await screen.pass();
-    expect(find.text('One in each line, 30 at most. 3 so far.'), findsOneWidget);
+    expect(find.text('One IMEI per line, up to 30. 3 so far.'), findsOneWidget);
   });
 
   testScreen('a compact button is as wide as its words', (screen) async {

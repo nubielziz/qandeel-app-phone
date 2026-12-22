@@ -485,7 +485,7 @@ void main() {
     await quick(screen, r'$50');
     await screen.tap(find.text('Continue'));
 
-    await screen.tap(find.text('Open your wallet'));
+    await screen.tap(find.text('Open wallet'));
 
     expect(screen.routes.visited, const [AppDestination.wallet()]);
   });

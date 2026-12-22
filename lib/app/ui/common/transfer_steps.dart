@@ -381,7 +381,7 @@ class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
               UploadRunning(:final sent, :final total) => _ChosenFile(
                 key: const ValueKey('running'),
                 name: name,
-                note: 'Uploading, ${_percent(sent, total)}%',
+                note: 'Uploading… ${_percent(sent, total)}%',
                 leading: OrbitSpinner(size: 24, color: colors.accentInk),
                 tone: Tone.accent,
                 progress: _percent(sent, total) / 100,

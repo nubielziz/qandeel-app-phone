@@ -108,7 +108,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
   /// What to type, in the shop's words.
   String? get _note => switch (widget.field.type) {
     OrderFieldType.imei => 'Dial *#06# on the phone to see it.',
-    OrderFieldType.imeiBulk => 'One in each line, $maxImeis at most. ${imeiCount(widget.value)} so far.',
+    OrderFieldType.imeiBulk => 'One IMEI per line, up to $maxImeis. ${imeiCount(widget.value)} so far.',
     OrderFieldType.imeisv => '16 digits. Spaces and dashes are removed.',
     OrderFieldType.iccid => '18 to 22 digits, starting with 89. Spaces and dashes are removed.',
     OrderFieldType.eid => '32 digits. Spaces and dashes are removed.',

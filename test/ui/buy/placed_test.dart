@@ -147,11 +147,11 @@ void main() {
       await screen.signIn(AccountFamily.client);
       await screen.show(const PlacedPage(_merchantOrder));
       expect(find.text('Order placed'), findsOneWidget);
-      expect(find.textContaining('The newest state of your order could not be read.'), findsOneWidget);
+      expect(find.textContaining('We could not load the newest state of your order.'), findsOneWidget);
 
       screen.api.reply('GET', orderRoute, orderAnswer());
       await screen.tap(find.text('Try again'));
-      expect(find.textContaining('could not be read'), findsNothing);
+      expect(find.textContaining('We could not load'), findsNothing);
       expect(find.text('We are working on it'), findsOneWidget);
     });
 

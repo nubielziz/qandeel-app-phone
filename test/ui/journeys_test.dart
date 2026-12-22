@@ -116,14 +116,20 @@ void main() {
     expect(find.byType(AppNavigationBar), findsOneWidget);
   });
 
-  wholeAppTest('a sign-in that took too long says so, whatever page led to it', (app) async {
+  wholeAppTest('a sign-in that took too long says so once, whatever page led to it', (app) async {
     await app.open();
-    app.session.pending(SignInStep.code);
-    await app.pass();
-    app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
-    await app.pass(300);
-    expect(find.text('Your sign-in expired. Start again.'), findsOneWidget);
-    expect(find.byType(WelcomePage), findsOneWidget);
+    for (final page in [WelcomePage, SignInPage]) {
+      if (page == SignInPage) await app.go(const AppDestination.signIn());
+      app.session.pending(SignInStep.code);
+      await app.pass();
+      app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+      await app.pass(300);
+      expect(find.byType(page), findsOneWidget);
+      expect(find.text('Your sign-in expired. Start again.'), findsOneWidget, reason: '$page');
+      expect(find.byType(Notice), findsOneWidget, reason: '$page');
+      await app.pass(5000);
+      expect(find.byType(Notice), findsNothing, reason: '$page');
+    }
   });
 
   wholeAppTest('a session that ended says so and leaves its pages', (app) async {

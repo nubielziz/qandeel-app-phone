@@ -358,7 +358,7 @@ class _NotRead extends StatelessWidget {
         child: Column(
           children: [
             Text(
-              'The newest state of your order could not be read. ${failureText(problem)}',
+              'We could not load the newest state of your order. ${failureText(problem)}',
               textAlign: TextAlign.center,
               style: AppType.small.copyWith(color: context.colors.stageInkSoft),
             ),

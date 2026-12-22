@@ -239,7 +239,7 @@ void main() {
     shopAnswers(screen.api);
     await signInMerchant(screen, numbers: false);
     await screen.show(_page());
-    expect(find.text('Your order numbers could not be read.'), findsOneWidget);
+    expect(find.text('We could not load your order numbers.'), findsOneWidget);
     expect(find.text('Orders'), findsOneWidget);
 
     dashboardAnswers(screen.api);
@@ -415,7 +415,7 @@ void main() {
       screen.api.reply('POST', _resend, null);
       await screen.tap(find.text('Send the email again'));
       expect(
-        find.text('A new email is on its way to ops@zainmobilehub.example. Copy the link in it and paste it here.'),
+        find.text('A new link is on its way to ops@zainmobilehub.example. Copy it from the email and paste it here.'),
         findsOneWidget,
       );
       expect(find.text('Send the email again'), findsNothing);
@@ -441,7 +441,7 @@ void main() {
         });
       await screen.tap(find.text('Send the email again'));
       await screen.settle();
-      expect(find.text('Your email address is confirmed.'), findsOneWidget);
+      expect(find.text('Your email is verified'), findsOneWidget);
       expect(find.text('Confirm your email address'), findsNothing);
     });
 
@@ -452,7 +452,7 @@ void main() {
         ..on('GET', '/client/auth/me', (_) => FakeReply.unreachable());
       await screen.tap(find.text('Send the email again'));
       await screen.settle();
-      expect(find.text('Your email address is confirmed.'), findsOneWidget);
+      expect(find.text('Your email is verified'), findsOneWidget);
       expect(find.text('Confirm your email address'), findsNothing);
     });
 
@@ -478,7 +478,7 @@ void main() {
     shopAnswers(screen.api);
     await _loseSession(screen);
     await screen.show(_page());
-    expect(find.text('Your account could not be read'), findsOneWidget);
+    expect(find.text('We could not load your account'), findsOneWidget);
     expect(find.text('Sign in'), findsNothing);
     // It can be the account of a merchant.
     expect(find.text('Become a merchant'), findsNothing);

@@ -69,6 +69,17 @@ void main() {
     expect(takesTaps(), isFalse);
   });
 
+  testScreen('keeps the width the box asks for on a narrow phone, and shows all of it', size: const Size(320, 640), (
+    screen,
+  ) async {
+    await screen.show(partsPage(const [SecurityCheckCard()]));
+    screen.security.state.value = TurnstileState.needsPerson;
+    await screen.pass();
+    expect(screen.tester.getSize(_box), const Size(300, 70));
+    final (card, box) = (screen.tester.getRect(find.byType(SecurityCheckCard)), screen.tester.getRect(_box));
+    expect((box.left, box.right), (card.left + 6, card.right - 6));
+  });
+
   group('a box that needs a tap out of sight', () {
     Future<ScrollPosition> showForm(LiveScreen screen) async {
       final text = TextEditingController();

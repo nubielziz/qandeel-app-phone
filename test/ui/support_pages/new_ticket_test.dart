@@ -216,7 +216,7 @@ void main() {
       await write(screen);
       screen.files.files = [picture('payment.png')];
       await _attach(screen);
-      expect(find.textContaining('Uploading'), findsOneWidget);
+      expect(find.textContaining('Uploading…'), findsOneWidget);
       await screen.tap(_open);
       expect(screen.api.sent('POST', '/client/tickets'), isEmpty);
       expect(find.text('Wait for the files to finish uploading.'), findsOneWidget);
@@ -279,13 +279,13 @@ void main() {
         ..api.example('POST', '/client/tickets');
       await screen.signIn(AccountFamily.client);
       await screen.show(const NewTicketPage());
-      expect(find.text('Your orders could not be loaded.'), findsOneWidget);
+      expect(find.text('We could not load your orders.'), findsOneWidget);
       expect(find.textContaining('connection'), findsNothing);
       await screen.tap(find.text('Load your orders again'));
       expect(find.textContaining('connection'), findsOneWidget);
       screen.answerOrders();
       await screen.tap(find.text('Load your orders again'));
-      expect(find.text('Your orders could not be loaded.'), findsNothing);
+      expect(find.text('We could not load your orders.'), findsNothing);
       expect(find.text('No related order'), findsOneWidget);
     });
 
@@ -298,7 +298,7 @@ void main() {
       await screen.signIn(AccountFamily.client);
       await screen.show(const NewTicketPage(orderLink: '12'));
       expect(find.text('#12'), findsOneWidget);
-      expect(find.text('Your orders could not be loaded.'), findsOneWidget);
+      expect(find.text('We could not load your orders.'), findsOneWidget);
       await write(screen);
       await screen.tap(_open);
       expect(screen.api.sent('POST', '/client/tickets').single.body, containsPair('orderId', 12));

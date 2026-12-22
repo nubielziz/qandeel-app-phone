@@ -288,7 +288,7 @@ extension LinkPageOfContext on BuildContext {
   void tellUnread(SessionController session) {
     if (!isOpenPage) return;
     NoticeHost.of(this).problem(
-      'You are signed in, but your account could not be loaded.',
+      'You are signed in, but we could not load your account.',
       action: (label: 'Try again', onTap: () => unawaited(session.restore())),
     );
   }

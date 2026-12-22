@@ -132,7 +132,7 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with LeavesOnce, 
 
   Widget _orderField(AsyncValue<List<TicketOrder>> orders, List<TicketOrder> offered) {
     const label = 'Related order';
-    const notLoaded = 'Your orders could not be loaded.';
+    const notLoaded = 'We could not load your orders.';
     final id = _orderOf(offered);
     if (orders.hasError && offered.isEmpty) {
       return ChoiceField(

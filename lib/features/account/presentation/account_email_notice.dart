@@ -33,7 +33,7 @@ class AccountEmailNotice extends ConsumerWidget {
         if (active) unawaited(ref.read(sessionControllerProvider.notifier).reloadAccount());
       })
       ..listen(resendVerificationProvider, (_, state) {
-        if (_isConfirmed(state)) NoticeHost.of(context).done('Your email address is confirmed.');
+        if (_isConfirmed(state)) NoticeHost.of(context).done('Your email is verified');
       });
     return Opening(child: _isConfirmed(ref.watch(resendVerificationProvider)) ? null : const _Card());
   }
@@ -78,7 +78,7 @@ class _Card extends ConsumerWidget {
                         liveRegion: sent,
                         child: Text(
                           sent
-                              ? 'A new email is on its way to $email. Copy the link in it and paste it here.'
+                              ? 'A new link is on its way to $email. Copy it from the email and paste it here.'
                               : 'Copy the link in the email we sent to $email and paste it here.',
                           style: AppType.small.copyWith(color: context.colors.inkFaint),
                         ),
