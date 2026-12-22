@@ -1,0 +1,42 @@
+# Builds the Android app from the pinned Flutter. The machine signs it with a throwaway key: a copy for people is signed
+# again with the owner's key, which never comes here (docs/RELEASE.md).
+name: Android
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Flutter
+        run: |
+          FLUTTER_HOME="$HOME/flutter" tool/cloud_setup.sh
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - name: Get packages and generated code
+        run: |
+          flutter pub get
+          dart run build_runner build
+      - name: Build
+        run: >
+          flutter build apk --release
+          --target-platform android-arm,android-arm64
+          --dart-define-from-file=config/production.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
