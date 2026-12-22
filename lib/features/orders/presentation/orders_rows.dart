@@ -24,6 +24,7 @@ final class OrderEntry {
     this.type = ServiceType.unknown,
     this.number,
     this.delivery,
+    this.paid,
     this.extra,
     this.price,
     this.onTap,
@@ -41,6 +42,9 @@ final class OrderEntry {
 
   /// How long a running order takes, where that is known; else its [time] stands there.
   final String? delivery;
+
+  /// What a running order cost, where its own page does not say it.
+  final String? paid;
 
   /// One more fact under a finished order, such as its tax or how a verification stands.
   final String? extra;
@@ -131,6 +135,7 @@ class RunningOrderRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(order.delivery ?? order.time, style: AppType.caption.copyWith(color: soft)),
+                      if (order.paid case final paid?) Text(paid, style: AppType.caption.tabular.copyWith(color: soft)),
                     ],
                   ),
                 ),

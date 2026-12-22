@@ -95,8 +95,17 @@ class _MerchantOrder extends ConsumerWidget {
           name,
           event.createdAt,
           amount: event.type == OrderEventType.hold ? moneyText(ref, _order.totalPrice) : null,
+          note: _explained.contains(event.type) && event.message.trim().isNotEmpty ? event.message.trim() : null,
         ),
   ];
+
+  /// The events whose name does not say enough: with them stands what the shop wrote.
+  static const _explained = {
+    OrderEventType.release,
+    OrderEventType.refund,
+    OrderEventType.reopened,
+    OrderEventType.verification,
+  };
 
   static const _eventNames = {
     OrderEventType.created: 'Order received',

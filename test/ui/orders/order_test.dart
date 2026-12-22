@@ -187,6 +187,29 @@ void main() {
       expect(find.widgetWithText(ValueRow, 'Refunded'), findsOneWidget);
     });
 
+    for (final (state, order) in [('runs', runningOrder), ('is over', finishedOrder)]) {
+      testScreen('tells events of one name apart by what the shop wrote, while it $state', (screen) async {
+        await open(
+          screen,
+          order({
+            'events': [
+              {'id': 1, 'type': 'created', 'message': 'Order received via Portal', 'createdAt': ago(9)},
+              {'id': 2, 'type': 'verification', 'message': 'Verification requested', 'createdAt': ago(4)},
+              {'id': 3, 'type': 'reopened', 'message': ' ', 'createdAt': ago(3)},
+              {'id': 4, 'type': 'verification', 'message': ' The result is right. ', 'createdAt': ago(2)},
+            ],
+          }),
+        );
+        expect(find.text('Verification'), findsNWidgets(2));
+        expect(find.text('Verification requested'), findsOneWidget);
+        expect(find.text('The result is right.'), findsOneWidget);
+        expect(find.text('Reopened'), findsOneWidget);
+        expect(find.text(' '), findsNothing);
+        // Its name says enough.
+        expect(find.text('Order received via Portal'), findsNothing);
+      });
+    }
+
     testScreen('shows what the supplier wrote while it still runs', (screen) async {
       await open(
         screen,

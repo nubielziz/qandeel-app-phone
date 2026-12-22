@@ -107,6 +107,17 @@ class _TicketMessagesState extends ConsumerState<TicketMessages> {
     if (_atEnd) _seen = last;
     _report(last);
     final news = messages.where((message) => message.id > _seen && message.from != MessageSender.you).length;
+    // Outside the LayoutBuilder, whose builder runs with every frame of the keyboard.
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _RelatedOrder(widget.access),
+          SelectionArea(child: _rows(conversation)),
+        ],
+      ),
+    );
     return Stack(
       alignment: Alignment.topCenter,
       children: [
@@ -120,19 +131,7 @@ class _TicketMessagesState extends ConsumerState<TicketMessages> {
                 child: ConstrainedBox(
                   // A short conversation begins at the top.
                   constraints: BoxConstraints(minHeight: room.maxHeight),
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _RelatedOrder(widget.access),
-                          SelectionArea(child: _rows(conversation)),
-                        ],
-                      ),
-                    ),
-                  ),
+                  child: Align(alignment: Alignment.topCenter, child: content),
                 ),
               ),
             ],

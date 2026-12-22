@@ -139,6 +139,26 @@ void main() {
       expect(screen.api.requests.where((request) => request.path == '/store/v1/me/orders'), isEmpty);
     });
 
+    testScreen('an order with a status of a newer API runs for a merchant too, also beside the ring', (screen) async {
+      final semantics = screen.tester.ensureSemantics();
+      answerShop(screen.api);
+      await signInMerchant(
+        screen,
+        orders: [
+          merchantOrder(2483, 'Blacklist check', status: 'on_hold'),
+          merchantOrder(2481, 'iCloud Clean / Lost Check'),
+          merchantOrder(2479, 'Vodafone UK iPhone Unlock', status: 'rejected'),
+        ],
+      );
+      await screen.show(homeInShell());
+      expect(find.byType(RunningOrderCard), findsNWidgets(2));
+      expect(find.text('In progress'), findsOneWidget);
+
+      await scrollBy(screen, 700);
+      expect(find.bySemanticsLabel('2 live orders'), findsOneWidget);
+      semantics.dispose();
+    });
+
     testScreen('shrinks into a bar and opens again', (screen) async {
       final semantics = screen.tester.ensureSemantics();
       answerShop(screen.api);
@@ -272,6 +292,11 @@ void main() {
       expect(screen.routes.visited, const [AppDestination.order(orderToken)]);
       expect(find.textContaining(orderToken), findsNothing);
       expect(privateRequests(screen).where((path) => path.startsWith('/client')), isEmpty);
+
+      final semantics = screen.tester.ensureSemantics();
+      await scrollBy(screen, 700);
+      expect(find.bySemanticsLabel('2 live orders'), findsOneWidget);
+      semantics.dispose();
     });
 
     testScreen('nothing of an account stays after a sign-out', (screen) async {

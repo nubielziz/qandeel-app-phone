@@ -1,25 +1,23 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/days_sheet.dart';
-import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
-import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
+import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
 import 'package:imei_hub/features/orders/domain/order_filters.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The filters of a merchant's orders that have no place on the page, and the file of the orders they leave.
-Future<void> showOrderFilters(BuildContext context) =>
-    showSheet<void>(context, label: 'Filters', builder: (_) => const _OrderFilters());
+/// The filters of a merchant's orders that have no place on the page, and the file of the orders they leave. [onExport] makes that
+/// file and tells how it went; it goes on when the sheet is closed.
+Future<void> showOrderFilters(BuildContext context, {required Future<void> Function() onExport}) =>
+    showSheet<void>(context, label: 'Filters', builder: (_) => _OrderFilters(onExport));
 
 extension OrderFiltersInSheet on MerchantOrderFilter {
   /// How many filters are set that only the sheet shows.
@@ -32,7 +30,9 @@ extension OrderFiltersInSheet on MerchantOrderFilter {
 }
 
 class _OrderFilters extends ConsumerStatefulWidget {
-  const _OrderFilters();
+  const _OrderFilters(this.onExport);
+
+  final Future<void> Function() onExport;
 
   @override
   ConsumerState<_OrderFilters> createState() => _OrderFiltersState();
@@ -77,16 +77,16 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
   Future<void> _export() async {
     // The file holds what the list shows, so both follow the same filters.
     _apply();
-    final file = await ref.read(orderExportProvider.notifier).export();
-    if (file == null || !mounted) return;
-    unawaited(saveFile(context, ref, file));
+    await widget.onExport();
+    // Without a file the sheet stays, for other filters.
+    if (!mounted || ref.read(orderExportProvider) is! ActionDone) return;
     // A choice that was opened meanwhile lies on top, and it is not the one to close.
     if (ModalRoute.isCurrentOf(context) ?? false) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    final export = ref.watch(orderExportProvider);
+    final exports = ref.watch(orderExportProvider.select((export) => export.isRunning));
     final MerchantOrderFilter(:status, :type, :sort) = _draft;
     final statuses = {
       null: 'All',
@@ -107,26 +107,14 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
     return SheetMessage(
       title: 'Filters',
       actions: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Refusal.of(export.failure, padding: const EdgeInsets.only(bottom: 10)),
-            AppButton(
-              'Apply filters',
-              onTap: () {
-                _apply();
-                Navigator.pop(context);
-              },
-            ),
-          ],
-        ),
         AppButton(
-          'Export CSV',
-          icon: LucideIcons.download,
-          kind: ButtonKind.outline,
-          busy: export.isRunning,
-          onTap: _export,
+          'Apply filters',
+          onTap: () {
+            _apply();
+            Navigator.pop(context);
+          },
         ),
+        AppButton('Export CSV', icon: LucideIcons.download, kind: ButtonKind.outline, busy: exports, onTap: _export),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

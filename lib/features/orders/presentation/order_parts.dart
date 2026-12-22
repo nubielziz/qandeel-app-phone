@@ -16,16 +16,18 @@ import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Something that happened to an order, in the words of its page. [amount] is told in place of the time.
+/// Something that happened to an order, in the words of its page. [amount] is told in place of the time, and [note] is what the shop
+/// wrote about it.
 @immutable
 final class OrderMoment {
-  const OrderMoment(this.title, this.at, {this.amount});
+  const OrderMoment(this.title, this.at, {this.amount, this.note});
 
   static const rejected = 'Rejected';
 
   final String title;
   final DateTime at;
   final String? amount;
+  final String? note;
 }
 
 /// The day an order was over and how long a completed one took: "Nov 9, 2026, in 4 min".
@@ -71,11 +73,12 @@ class _OrderStepsState extends ConsumerState<OrderSteps> {
     return Surface(
       padding: const EdgeInsets.all(16),
       child: StepList([
-        for (final OrderMoment(:title, :at, :amount) in moments)
+        for (final OrderMoment(:title, :at, :amount, :note) in moments)
           OrderStep(
             title,
             state: title == OrderMoment.rejected ? StepPhase.refused : StepPhase.done,
             end: amount ?? formatRelativeTime(at, now: now),
+            note: note,
           ),
         ...switch (status) {
           OrderStatus.pending => const [
@@ -141,9 +144,30 @@ class OrderCard extends StatelessWidget {
 final _spaceInTime = RegExp(' (?=[AP]M|UTC)');
 
 /// The rows of the moments of an order, with their exact times. On a narrow phone the time stands whole under its day.
-List<Widget> momentRows(Iterable<OrderMoment> moments) => [
-  for (final moment in moments) ValueRow(moment.title, formatDateTime(moment.at).replaceAll(_spaceInTime, '\u00a0')),
-];
+List<Widget> momentRows(Iterable<OrderMoment> moments) => [for (final moment in moments) _MomentRow(moment)];
+
+class _MomentRow extends StatelessWidget {
+  const _MomentRow(this.moment);
+
+  final OrderMoment moment;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = ValueRow(moment.title, formatDateTime(moment.at).replaceAll(_spaceInTime, '\u00a0'));
+    final note = moment.note;
+    if (note == null) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(note, style: AppType.small.copyWith(color: context.colors.inkFaint)),
+        ),
+      ],
+    );
+  }
+}
 
 /// The money of an order came back.
 class ReturnedCard extends StatelessWidget {
