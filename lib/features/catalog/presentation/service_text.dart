@@ -92,7 +92,10 @@ class _Blocks extends StatelessWidget {
               children: [
                 ConstrainedBox(
                   constraints: const BoxConstraints(minWidth: 18),
-                  child: Text('$mark ', style: AppType.body.tabular.copyWith(color: context.colors.inkFaint)),
+                  child: ExcludeSemantics(
+                    excluding: mark == _dot,
+                    child: Text('$mark ', style: AppType.body.tabular.copyWith(color: context.colors.inkFaint)),
+                  ),
                 ),
                 Expanded(child: _Words(block)),
               ],
@@ -167,9 +170,11 @@ final class StaffBlock {
   final String text;
   final bool isHeading;
 
-  /// "•" or the number of the point.
+  /// [_dot] or the number of the point.
   final String? mark;
 }
+
+const _dot = '•';
 
 /// A run of words of one kind.
 typedef StaffWords = ({String text, bool isStrong, String? address});
@@ -207,7 +212,7 @@ List<StaffBlock> blocksOf(String markdown) {
       blocks.add(StaffBlock(heading[1]!, isHeading: true));
     } else if (_point.firstMatch(line) case final point?) {
       endParagraph();
-      blocks.add(StaffBlock(point[1]!, mark: '•'));
+      blocks.add(StaffBlock(point[1]!, mark: _dot));
     } else if (_numbered.firstMatch(line) case final point?) {
       endParagraph();
       blocks.add(StaffBlock(point[2]!, mark: '${point[1]}.'));
@@ -247,7 +252,7 @@ List<StaffWords> wordsOf(String text, {bool isStrong = false}) {
     end = match.end;
     if (match[2] case final address?) {
       // A picture is not shown here, only what it is called.
-      add(_plain(match[1]!), address: match[0]!.startsWith('!') ? null : address);
+      add(wordsOf(match[1]!).map((words) => words.text).join(), address: match[0]!.startsWith('!') ? null : address);
     } else if (match[3] case final address?) {
       add(address, address: address);
     } else if (match[5] case final strong?) {

@@ -74,8 +74,13 @@ class _Heading extends StatelessWidget {
 
   final String text;
 
+  static const _room = EdgeInsets.only(top: 22, bottom: 10);
+
   @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(top: 11.5), child: SectionTitle(text));
+  Widget build(BuildContext context) => Padding(
+    padding: _room,
+    child: Semantics(header: true, child: Text(text, style: AppType.subheading)),
+  );
 }
 
 /// The boxes of the order form, how many can be ordered and what staff ask the buyer to prepare.
@@ -455,43 +460,40 @@ class ServiceAboutBones extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: AppPage.side),
-    child: Breathing(
-      label: 'Loading the service',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _HeadingBone(118),
-          const RowBones(count: 2),
-          const _HeadingBone(96),
-          Row(
-            spacing: 10,
-            children: [
-              for (var i = 0; i < 3; i++)
-                const Expanded(
-                  child: Surface(
-                    radius: 18,
-                    padding: EdgeInsets.all(12),
-                    child: SizedBox(
-                      height: 82,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Bone(width: 20, height: 20, radius: 6),
-                          SizedBox(height: 13),
-                          Bone(width: 48),
-                          SizedBox(height: 9),
-                          Bone(height: 9),
-                          SizedBox(height: 7),
-                          FractionallySizedBox(widthFactor: 0.6, child: Bone(height: 9)),
-                        ],
-                      ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _HeadingBone(118),
+        const RowBones(count: 2),
+        const _HeadingBone(96),
+        Row(
+          spacing: 10,
+          children: [
+            for (var i = 0; i < 3; i++)
+              const Expanded(
+                child: Surface(
+                  radius: 18,
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox(
+                    height: 82,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Bone(width: 20, height: 20, radius: 6),
+                        SizedBox(height: 13),
+                        Bone(width: 48),
+                        SizedBox(height: 9),
+                        Bone(height: 9),
+                        SizedBox(height: 7),
+                        FractionallySizedBox(widthFactor: 0.6, child: Bone(height: 9)),
+                      ],
                     ),
                   ),
                 ),
-            ],
-          ),
-        ],
-      ),
+              ),
+          ],
+        ),
+      ],
     ),
   );
 }
@@ -502,10 +504,10 @@ class _HeadingBone extends StatelessWidget {
   final double width;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 55.5,
-    child: Padding(
-      padding: const EdgeInsets.only(top: 11.5),
+  Widget build(BuildContext context) => Padding(
+    padding: _Heading._room,
+    child: SizedBox(
+      height: context.lineOf(AppType.subheading),
       child: Align(
         alignment: Alignment.centerLeft,
         child: Bone(width: width, height: 14),

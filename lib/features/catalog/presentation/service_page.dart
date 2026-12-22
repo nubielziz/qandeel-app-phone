@@ -41,6 +41,8 @@ class ServicePage extends ConsumerStatefulWidget {
 }
 
 class _ServicePageState extends ConsumerState<ServicePage> {
+  static const _loading = 'Loading the service';
+
   final _scroll = ScrollController();
 
   @override
@@ -88,7 +90,7 @@ class _ServicePageState extends ConsumerState<ServicePage> {
               padding: const EdgeInsets.only(bottom: 24),
               child: LoadingSwap(
                 ready: service != null,
-                waiting: const _Bones(),
+                waiting: const Breathing(label: _loading, child: _Bones()),
                 child: service == null
                     ? const SizedBox.shrink()
                     : ServiceSheet(
@@ -102,7 +104,7 @@ class _ServicePageState extends ConsumerState<ServicePage> {
                             AfterFlight(
                               child: Loaded(
                                 answer.whenData((detail) => detail!),
-                                waiting: const ServiceAboutBones(),
+                                waiting: const Breathing(label: _loading, child: ServiceAboutBones()),
                                 onRetry: readAgain,
                                 failure: (failure) => Padding(
                                   padding: const EdgeInsets.fromLTRB(AppPage.side, 22, AppPage.side, 0),

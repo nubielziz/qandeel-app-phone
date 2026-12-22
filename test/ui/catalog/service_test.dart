@@ -1,13 +1,18 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/catalog/domain/service.dart';
 import 'package:imei_hub/features/catalog/presentation/service_page.dart';
 import 'package:imei_hub/features/catalog/presentation/service_text.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_api.dart';
@@ -68,10 +73,10 @@ Future<void> _customer(LiveScreen screen, Map<String, dynamic> detail, {String c
 
 Future<void> _visitor(LiveScreen screen, {Map<String, dynamic>? detail}) async {
   answerService(screen, detail: detail);
-  await _signedOut(screen);
+  await _restore(screen);
 }
 
-Future<void> _signedOut(LiveScreen screen) =>
+Future<void> _restore(LiveScreen screen) =>
     screen.tester.runAsync(screen.container.read(sessionControllerProvider.notifier).restore);
 
 const _guests = {'GUEST_CHECKOUT': 'true'};
@@ -107,7 +112,7 @@ void main() {
       for (final route in ['/store/v1/config', serviceRoute]) {
         screen.api.on('GET', route, (_) => FakeReply.unreachable());
       }
-      await _signedOut(screen);
+      await _restore(screen);
     },
     page: () => ServicePage(slug: 'gsx-full', known: knownService()),
   );
@@ -115,7 +120,7 @@ void main() {
     'service_loading',
     prepare: (screen) async {
       screen.api.on('GET', '/store/v1/config', (_) => Completer<FakeReply>().future);
-      await _signedOut(screen);
+      await _restore(screen);
     },
     page: () => const ServicePage(slug: 'gsx-full'),
   );
@@ -164,6 +169,19 @@ void main() {
       expect(find.text('How it runs'), findsNothing);
       await screen.tap(find.text('Contact support'));
       expect(screen.routes.visited, [const AppDestination.support()]);
+    });
+
+    testScreen('refuses no file service before it is known who is looking', (screen) async {
+      answerService(screen, detail: sampleService({'type': 'file'}));
+      // A merchant whose session is stored, but whose account cannot be read now.
+      await screen.tester.runAsync(() => screen.app.storeSession(AccountFamily.client));
+      screen.api.problem('GET', '/client/me', 500, 'INTERNAL_ERROR');
+      await _restore(screen);
+      expect(screen.container.read(sessionControllerProvider), isA<SessionUnreachable>());
+      await screen.show(const ServicePage(slug: 'gsx-full'));
+      expect(find.text('What you need'), findsOneWidget);
+      expect(find.text('Order now'), findsOneWidget);
+      expect(find.textContaining('File services are handled by our team.'), findsNothing);
     });
 
     testScreen('lets a merchant order a file service', (screen) async {
@@ -250,6 +268,16 @@ void main() {
     });
   });
 
+  testScreen('leaves a long price and its name room in a large text', size: smallPhone, text: 2, (screen) async {
+    await _merchant(screen, detail: _fullService()..['id'] = 40, prices: {40: '12345678.4700'});
+    await screen.show(const ServicePage(slug: 'galaxy-unlock'));
+    final price = screen.tester.getRect(find.text(r'$12,345,678.47'));
+    final name = screen.tester.getRect(find.text('Your price per unit'));
+    expect(price.right, lessThanOrEqualTo(smallPhone.width - 16));
+    expect(name.right, lessThanOrEqualTo(price.left));
+    expect(name.width, greaterThan(80));
+  });
+
   group('ways from the page', () {
     testScreen('share the address of the website', (screen) async {
       await _merchant(screen);
@@ -305,6 +333,15 @@ void main() {
     expect(find.text('What you need'), findsOneWidget);
   });
 
+  testScreen('turns the signs of the status bar with what is behind them', (screen) async {
+    await _merchant(screen, detail: _fullService()..addAll({'type': 'rent', 'brand': ''}));
+    await screen.show(const ServicePage(slug: 'galaxy-unlock'));
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.light);
+    await screen.tester.drag(find.byType(Scrollable).first, const Offset(0, -240));
+    await screen.pass();
+    expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
+  });
+
   testScreen('gives every target a name and room for a finger', (screen) async {
     final semantics = screen.tester.ensureSemantics();
     await _merchant(screen);
@@ -337,40 +374,59 @@ void main() {
     expect(screen.routes.visited, [const AppDestination.sitePage('terms')]);
   });
 
-  testScreen('stands there at once when the picture of a card flies to it', (screen) async {
-    final answer = Completer<FakeReply>();
-    screen.api.on('GET', serviceRoute, (_) => answer.future);
-    await _merchant(screen);
-    final service = knownService();
-    await screen.show(
-      Scaffold(
-        body: Builder(
-          builder: (context) => TextButton(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => ServicePage(slug: service.slug, known: service, heroTag: 'card'),
-              ),
-            ),
-            child: Hero(
-              tag: 'card',
-              child: SizedBox(width: 160, height: 108, child: service.art.picture()),
-            ),
+  group('from a card', () {
+    /// A tap on the card of [service] in a list, and the page it leads to a moment later, while the picture still flies.
+    Future<void> openFromCard(LiveScreen screen, Service service) async {
+      await screen.show(
+        Scaffold(
+          body: Center(
+            child: SizedBox(width: 180, child: ServiceTile(service, place: 'list')),
           ),
         ),
-      ),
-    );
-    await screen.tester.tap(find.byType(TextButton));
-    await screen.tester.pump();
-    await screen.tester.pump(const Duration(milliseconds: 50));
-    expect(find.text(service.title), findsOneWidget);
-    expect(find.text('Order now'), findsOneWidget);
-    answer.complete(FakeReply(200, sampleService()));
-    await screen.settle();
-    expect(find.text('What you need'), findsOneWidget);
-    await screen.tap(find.bySemanticsLabel('Back'));
-    await screen.pass(1000);
-    expect(find.byType(ServicePage), findsNothing);
+      );
+      await screen.tester.tap(find.byType(ServiceTile));
+      final (:heroTag, imei: _, service: known) = screen.routes.services.single;
+      unawaited(
+        Navigator.push(
+          screen.tester.element(find.byType(ServiceTile)),
+          MaterialPageRoute<void>(
+            builder: (_) => ServicePage(slug: known.slug, known: known, heroTag: heroTag),
+          ),
+        ),
+      );
+      await screen.tester.pump();
+      await screen.tester.pump(const Duration(milliseconds: 100));
+    }
+
+    testScreen('stands there at once, and the rest follows', (screen) async {
+      final answer = Completer<FakeReply>();
+      screen.api.on('GET', serviceRoute, (_) => answer.future);
+      await _merchant(screen);
+      final service = knownService();
+      await openFromCard(screen, service);
+      final page = find.byType(ServicePage);
+      expect(find.descendant(of: page, matching: find.text(service.title)), findsOneWidget);
+      expect(find.descendant(of: page, matching: find.text(r'$0.47')), findsOneWidget);
+      expect(find.text('Order now'), findsOneWidget);
+      // The logo is on its way: its place on the page is still empty.
+      expect(find.descendant(of: page, matching: find.byType(Plate)), findsNothing);
+      answer.complete(FakeReply(200, sampleService()));
+      await screen.settle();
+      expect(find.descendant(of: page, matching: find.byType(Plate)), findsOneWidget);
+      expect(find.text('What you need'), findsOneWidget);
+      await screen.tap(find.bySemanticsLabel('Back'));
+      await screen.pass(1000);
+      expect(page, findsNothing);
+    });
+
+    testScreen('keeps the photo in its place while the one of the card joins it', (screen) async {
+      const plain = {'brand': '', 'title': 'Check any phone'};
+      await _merchant(screen, detail: sampleService(plain));
+      await openFromCard(screen, knownService(plain));
+      expect(find.descendant(of: find.byType(ServicePage), matching: find.byType(ApiPicture)), findsWidgets);
+      await screen.settle();
+      expect(find.text('What you need'), findsOneWidget);
+    });
   });
 
   group('the text of staff', () {
@@ -414,6 +470,7 @@ void main() {
         (text: '. ', isStrong: false, address: null),
         (text: 'chart', isStrong: false, address: null),
       ]);
+      expect(wordsOf('[**Download**](/x)'), [(text: 'Download', isStrong: false, address: '/x')]);
     });
   });
 }

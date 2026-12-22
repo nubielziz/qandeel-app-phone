@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
@@ -106,9 +107,19 @@ class ServicePicture extends StatelessWidget {
     final colors = context.colors;
     final photo = ServiceArt(type: service.type);
     if (!hasPhoto(service)) {
-      return AnnotatedRegion<SystemUiOverlayStyle>(
-        value: systemBars(context, overDark: true, ground: colors.page),
-        child: const Stage(edge: false, child: SizedBox.expand()),
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          const Stage(edge: false, child: SizedBox.expand()),
+          // Light signs in the status bar for as long as the stage is seen behind them, not the part under the sheet.
+          Positioned.fill(
+            bottom: ServiceSheet._over,
+            child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: systemBars(context, overDark: true, ground: colors.page),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ],
       );
     }
     final width = MediaQuery.sizeOf(context).width;
@@ -118,15 +129,29 @@ class ServicePicture extends StatelessWidget {
       color: colors.boneWide,
       child: ColorFiltered(
         colorFilter: _shade(context.night),
-        child: SizedBox.expand(
-          child: ApiPicture(service.picturePath, width: width, instead: small),
+        child: ClipRect(
+          // Its lower edge lies under the sheet: what the picture shows moves up into the part that is seen.
+          child: FractionallySizedBox(
+            alignment: Alignment.topCenter,
+            heightFactor: 1.09,
+            child: ApiPicture(service.picturePath, width: width, instead: small),
+          ),
         ),
       ),
     );
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (heroTag case final tag?) Hero(tag: tag, child: picture) else picture,
+        if (heroTag case final tag?)
+          Hero(
+            tag: tag,
+            // It stands here from the start. The one that flies joins it, and lets the buttons and the logo on it through.
+            placeholderBuilder: (_, _, picture) => picture,
+            flightShuttleBuilder: _joining,
+            child: picture,
+          )
+        else
+          picture,
         IgnorePointer(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -144,6 +169,18 @@ class ServicePicture extends StatelessWidget {
       ],
     );
   }
+
+  /// The flying picture, which is gone when it is here. On the way back it comes out of this one.
+  static Widget _joining(
+    BuildContext _,
+    Animation<double> way,
+    HeroFlightDirection _,
+    BuildContext _,
+    BuildContext target,
+  ) => FadeTransition(
+    opacity: ReverseAnimation(way).drive(CurveTween(curve: const Interval(0, 0.5, curve: Motion.enterCurve))),
+    child: (target.widget as Hero).child,
+  );
 
   /// Darker and with more contrast at [night].
   static ColorFilter _shade(double night) {
@@ -337,7 +374,10 @@ class OnPictureButton extends StatelessWidget {
             AppColors.dark.sunken.withValues(alpha: 0.94),
             night,
           ),
-          border: Border.all(color: AppColors.stageQuiet.withValues(alpha: AppColors.stageQuiet.a * night)),
+          border: Border.all(
+            color: AppColors.stageQuiet.withValues(alpha: AppColors.stageQuiet.a * night),
+            strokeAlign: BorderSide.strokeAlignOutside,
+          ),
         ),
         child: AppIcon(icon, size: size, color: AppColors.onStage),
       ),

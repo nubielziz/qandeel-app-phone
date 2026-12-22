@@ -59,10 +59,10 @@ class ServiceBar extends ConsumerWidget {
         // Until the shop's settings are read the checkout itself decides.
         (ref.watch(shopConfigProvider).value?.guestCheckout ?? true);
     return switch (checkoutAccess(ref.watch(sessionControllerProvider), guestCheckout: guests)) {
-      AccessMerchant() => null,
+      AccessMerchant() || AccessUndecided() => null,
       _ when service.type == ServiceType.file => _Closed.file,
       AccessNeedsSignIn() => _Closed.signIn,
-      AccessUndecided() || AccessGuest() || AccessAccount() => null,
+      AccessGuest() || AccessAccount() => null,
     };
   }
 
@@ -182,11 +182,7 @@ class _Price extends ConsumerWidget {
     final value = SizedBox(
       height: context.lineOf(AppType.priceLarge),
       child: switch (amount) {
-        final amount? => FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: RollingText(amount, style: AppType.priceLarge.tabular),
-        ),
+        final amount? => RollingText(amount, style: AppType.priceLarge),
         null when price is PendingPrice => Semantics(
           label: 'Loading your price',
           child: const Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Bone(width: 76, height: 22)),
@@ -197,12 +193,18 @@ class _Price extends ConsumerWidget {
     );
     return MergeSemantics(
       child: large
-          ? Row(
-              children: [
-                Expanded(child: name),
-                const SizedBox(width: 12),
-                value,
-              ],
+          ? LayoutBuilder(
+              builder: (context, room) => Row(
+                children: [
+                  Expanded(child: name),
+                  const SizedBox(width: 12),
+                  // A long amount gets smaller before it takes the room of its name.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: room.maxWidth * 0.62),
+                    child: value,
+                  ),
+                ],
+              ),
             )
           : Column(
               mainAxisSize: MainAxisSize.min,
