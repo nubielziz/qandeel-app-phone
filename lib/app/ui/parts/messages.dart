@@ -21,6 +21,7 @@ class StageMessage extends StatelessWidget {
     this.reference,
     this.actions = const [],
     this.card = true,
+    this.live = false,
   });
 
   static const _ring = 236.0;
@@ -39,12 +40,38 @@ class StageMessage extends StatelessWidget {
   /// A card on the page; false where the message fills a dark page itself.
   final bool card;
 
+  /// Whether its words are read out when it takes the place of something else on the same page.
+  final bool live;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     // A phone with little room and large text gives its place to the words.
     final small = MediaQuery.sizeOf(context).height < 700;
     final ring = small ? _ring * 0.66 : _ring;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Heading(
+          Text(title, textAlign: TextAlign.center, style: AppType.title),
+          apart: !live,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: AppType.body.copyWith(color: colors.stageInkSoft),
+        ),
+        if (reference case final reference?) ...[
+          const SizedBox(height: 6),
+          Text(
+            reference,
+            textAlign: TextAlign.center,
+            style: AppType.caption.copyWith(color: colors.stageInkSoft),
+          ),
+        ],
+      ],
+    );
     final content = Padding(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
       child: Column(
@@ -77,21 +104,7 @@ class StageMessage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          Heading(Text(title, textAlign: TextAlign.center, style: AppType.title)),
-          const SizedBox(height: 8),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: AppType.body.copyWith(color: colors.stageInkSoft),
-          ),
-          if (reference case final reference?) ...[
-            const SizedBox(height: 6),
-            Text(
-              reference,
-              textAlign: TextAlign.center,
-              style: AppType.caption.copyWith(color: colors.stageInkSoft),
-            ),
-          ],
+          if (live) Semantics(container: true, liveRegion: true, child: words) else words,
           for (final (index, action) in actions.indexed) ...[SizedBox(height: index == 0 ? 22 : 10), action],
         ],
       ),
