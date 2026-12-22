@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -115,11 +116,7 @@ class MailSentPage extends ConsumerWidget {
                 liveRegion: true,
                 child: Column(
                   children: [
-                    Semantics(
-                      header: true,
-                      namesRoute: true,
-                      child: Text(title, textAlign: TextAlign.center, style: AppType.stageTitle),
-                    ),
+                    Heading.page(Text(title, textAlign: TextAlign.center, style: AppType.stageTitle), apart: false),
                     const SizedBox(height: 8),
                     Text.rich(
                       TextSpan(
@@ -192,7 +189,7 @@ class _MailRingState extends State<_MailRing> with SingleTickerProviderStateMixi
     final size = MailSentPage._ring * widget.scale;
     final corners = BorderRadius.circular(27 * widget.scale);
     // How dark the theme is, while one fades into the other: a dark plate shines at its edges.
-    final night = colors.stageEdge.a / AppColors.dark.stageEdge.a;
+    final night = colors.night;
     return ExcludeSemantics(
       child: Orbit(
         size: Size.square(size),

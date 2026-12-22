@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/take_back.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
@@ -48,6 +48,9 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   late final AnimationController _around = AnimationController(vsync: this, duration: Motion.orbit)..addListener(_draw);
   final _value = ValueNotifier(const OrbitValue(0));
   final _scrolled = ValueNotifier<double>(0);
+
+  /// Offers the refresh to those who cannot pull.
+  RefreshOfferState? _title;
 
   bool _held = false;
   bool _busy = false;
@@ -171,7 +174,14 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _title ??= RefreshOffer.maybeOf(context)?..offer(_refresh);
+  }
+
+  @override
   void dispose() {
+    _title?.withdraw(_refresh);
     _pull.dispose();
     _around.dispose();
     _value.dispose();
@@ -180,70 +190,67 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    customSemanticsActions: {const CustomSemanticsAction(label: 'Refresh'): () => unawaited(_refresh())},
-    child: NotificationListener<Notification>(
-      onNotification: _onNote,
-      child: Stack(
-        children: [
-          if (widget.onStage)
-            AnimatedBuilder(
-              animation: _pull,
-              // One pixel under the list, so that no line shows between the two.
-              builder: (context, _) =>
-                  SizedBox(height: _pull.value <= 0 ? 0 : _pull.value + 1, child: const StageAbove()),
-            ),
+  Widget build(BuildContext context) => NotificationListener<Notification>(
+    onNotification: _onNote,
+    child: Stack(
+      children: [
+        if (widget.onStage)
           AnimatedBuilder(
             animation: _pull,
-            builder: (context, child) => Transform.translate(offset: Offset(0, math.max(0, _pull.value)), child: child),
-            child: widget.child,
+            // One pixel under the list, so that no line shows between the two.
+            builder: (context, _) =>
+                SizedBox(height: _pull.value <= 0 ? 0 : _pull.value + 1, child: const StageAbove()),
           ),
+        AnimatedBuilder(
+          animation: _pull,
+          builder: (context, child) => Transform.translate(offset: Offset(0, math.max(0, _pull.value)), child: child),
+          child: widget.child,
+        ),
+        Positioned(
+          top: widget.top - _ring / 2,
+          left: 0,
+          right: 0,
+          height: _ring,
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _pull,
+              builder: (context, child) => Opacity(
+                opacity: (_pull.value / (_armed * 0.5)).clamp(0, 1),
+                child: Transform.translate(
+                  offset: Offset(0, _pull.value / 2),
+                  // It lies over the list and is never larger than the gap.
+                  child: Transform.scale(scale: (_pull.value / _ring).clamp(0, 1), child: child),
+                ),
+              ),
+              child: Center(
+                child: Orbit(
+                  size: const Size.square(_ring),
+                  value: _value,
+                  track: widget.onStage ? AppColors.stageTrack : context.colors.control,
+                  waits: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (widget.onStage)
           Positioned(
-            top: widget.top - _ring / 2,
+            top: 0,
             left: 0,
             right: 0,
-            height: _ring,
+            height: MediaQuery.paddingOf(context).top,
             child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: _pull,
-                builder: (context, child) => Opacity(
-                  opacity: (_pull.value / (_armed * 0.5)).clamp(0, 1),
-                  child: Transform.translate(
-                    offset: Offset(0, _pull.value / 2),
-                    // It lies over the list and is never larger than the gap.
-                    child: Transform.scale(scale: (_pull.value / _ring).clamp(0, 1), child: child),
-                  ),
-                ),
-                child: Center(
-                  child: Orbit(
-                    size: const Size.square(_ring),
-                    value: _value,
-                    track: widget.onStage ? AppColors.stageTrack : context.colors.control,
-                    waits: false,
-                  ),
+              child: AnnotatedRegion(
+                value: systemBars(context, overDark: true, ground: context.colors.page),
+                child: ValueListenableBuilder(
+                  valueListenable: _scrolled,
+                  builder: (context, way, _) =>
+                      ColoredBox(color: context.colors.stage.withValues(alpha: (way / _covered).clamp(0, 1))),
                 ),
               ),
             ),
           ),
-          if (widget.onStage)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: MediaQuery.paddingOf(context).top,
-              child: IgnorePointer(
-                child: AnnotatedRegion(
-                  value: systemBars(context, overDark: true, ground: context.colors.page),
-                  child: ValueListenableBuilder(
-                    valueListenable: _scrolled,
-                    builder: (context, way, _) =>
-                        ColoredBox(color: context.colors.stage.withValues(alpha: (way / _covered).clamp(0, 1))),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
+      ],
     ),
   );
 }

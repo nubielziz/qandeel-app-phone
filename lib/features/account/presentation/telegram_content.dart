@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -36,7 +37,7 @@ class TelegramSteps extends StatelessWidget {
         if (hasExpired) ...[const _Expired(), const SizedBox(height: 20)],
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 12),
-          child: Semantics(header: true, child: const Text('How it works', style: AppType.subheading)),
+          child: const Heading(Text('How it works', style: AppType.subheading)),
         ),
         for (final (index, (icon, text)) in _steps.skip(first).indexed) ...[
           if (index > 0) const SizedBox(height: 10),

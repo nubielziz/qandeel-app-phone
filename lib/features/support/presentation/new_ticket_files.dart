@@ -87,7 +87,7 @@ class _FileRow extends StatelessWidget {
       AttachmentUploading(:final sent, :final total) => (
         LucideIcons.upload,
         null,
-        total > 0 ? 'Uploading, ${100 * sent ~/ total}%' : 'Uploading',
+        total > 0 ? 'Uploading… ${100 * sent ~/ total}%' : 'Uploading…',
       ),
       AttachmentDone() => (LucideIcons.fileText, Tone.success, formatFileSize(file.size)),
       AttachmentRefused(:final issue) => (LucideIcons.circleAlert, Tone.danger, issueText(issue.code)),

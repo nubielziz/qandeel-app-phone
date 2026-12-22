@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,7 @@ import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/application/home_controllers.dart';
+import 'package:imei_hub/features/catalog/application/own_price_controllers.dart';
 import 'package:imei_hub/features/catalog/presentation/home_head.dart';
 import 'package:imei_hub/features/catalog/presentation/home_orders.dart';
 import 'package:imei_hub/features/catalog/presentation/home_parts.dart';
@@ -40,6 +43,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Future<Failure?> _readAgain() async {
     final account = ref.read(accountProvider);
+    unawaited(ref.read(ownPricesProvider.notifier).refresh());
     final failures = await Future.wait([
       ref.read(shopConfigProvider.notifier).refresh(),
       ref.read(homeBannersProvider.notifier).refresh(),

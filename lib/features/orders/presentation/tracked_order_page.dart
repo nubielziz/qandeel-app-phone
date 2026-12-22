@@ -11,7 +11,6 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
-import 'package:imei_hub/core/network/query.dart';
 import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/orders/domain/order_result.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
@@ -94,7 +93,13 @@ class _TrackedOrder extends ConsumerWidget {
         LucideIcons.link,
         label: 'Copy the link',
         color: AppColors.onStage,
-        onTap: () => copyText(context, ref, _address(ref), done: 'Link copied', secret: true),
+        onTap: () => copyText(
+          context,
+          ref,
+          '${ref.read(appLinksProvider).orderAddress(token)}',
+          done: 'Link copied',
+          secret: true,
+        ),
       ),
       headline: OrderHeadline(
         status: order.status,
@@ -139,9 +144,6 @@ class _TrackedOrder extends ConsumerWidget {
             ],
     );
   }
-
-  /// The page of the order on the website, which the app opens too.
-  String _address(WidgetRef ref) => '${ref.read(environmentProvider).shopOrigin}/en/account/orders/${segment(token)}';
 }
 
 /// Downloads the tax receipt. The shop writes it a little after the payment.

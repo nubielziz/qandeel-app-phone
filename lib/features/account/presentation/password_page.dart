@@ -17,6 +17,7 @@ import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/state/action_state.dart';
+import 'package:imei_hub/core/validation/person_checks.dart';
 import 'package:imei_hub/features/account/application/security_controllers.dart';
 import 'package:imei_hub/features/account/presentation/security_cards.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
@@ -203,15 +204,16 @@ class _TemporaryNote extends StatelessWidget {
 /// How far the new password meets what the shop asks for. The shop decides in the end: it also refuses common words.
 final class _Rules {
   _Rules({required String current, required String next, required String again})
-    : isLong = next.runes.length >= 10 && next.runes.length <= 128,
-      isVaried = next.runes.toSet().length >= 5,
+    : _own = passwordRules(next),
       isNew = next.isNotEmpty && next != current,
       isRepeated = next.isNotEmpty && next == again;
 
-  final bool isLong;
-  final bool isVaried;
+  final ({bool hasLength, bool hasVariety}) _own;
   final bool isNew;
   final bool isRepeated;
+
+  bool get isLong => _own.hasLength;
+  bool get isVaried => _own.hasVariety;
 
   /// The new password itself, whatever the other boxes say.
   bool get isGood => isLong && isVaried && isNew;

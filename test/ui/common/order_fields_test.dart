@@ -104,19 +104,11 @@ void main() {
       }
     });
 
-    testScreen('says when it may stay empty, and is locked while the form is sent', (screen) async {
+    testScreen('says when it may stay empty', (screen) async {
       await screen.show(
-        partsPage([
-          OrderFieldBox(
-            field: _field(OrderFieldType.imei, required: false),
-            value: '',
-            enabled: false,
-            onChanged: (_) {},
-          ),
-        ]),
+        partsPage([OrderFieldBox(field: _field(OrderFieldType.imei, required: false), value: '', onChanged: (_) {})]),
       );
       expect(find.text('Box (optional)'), findsOneWidget);
-      expect(screen.tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
     });
 
     testScreen('takes over a value from outside', (screen) async {
@@ -223,10 +215,10 @@ void main() {
   testScreen('a list of IMEIs counts its lines', (screen) async {
     final form = _Form(_field(OrderFieldType.imeiBulk));
     await screen.show(form.page);
-    expect(find.text('One in each line, 30 at most. 0 so far.'), findsOneWidget);
+    expect(find.text('One IMEI per line, up to 30. 0 so far.'), findsOneWidget);
     await screen.type(_box, '$_imei\n$_other\n\n4901');
     await screen.pass();
-    expect(find.text('One in each line, 30 at most. 3 so far.'), findsOneWidget);
+    expect(find.text('One IMEI per line, up to 30. 3 so far.'), findsOneWidget);
   });
 
   testScreen('a compact button is as wide as its words', (screen) async {

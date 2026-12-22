@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -246,7 +247,7 @@ class CheckRow extends StatelessWidget {
     this.attempt = 0,
   });
 
-  /// Its links are spans with a recognizer; a screen reader finds them beside the checkbox.
+  /// Its links are spans with a [TapGestureRecognizer]; a screen reader and a keyboard find them beside the checkbox.
   final InlineSpan sentence;
   final bool on;
   final ValueChanged<bool>? onChanged;
@@ -257,6 +258,29 @@ class CheckRow extends StatelessWidget {
 
   static const _padding = EdgeInsets.symmetric(horizontal: 16, vertical: 12);
   static const _beforeText = 36.0;
+
+  /// A sentence with links. Only they are read again after the checkbox, and each is a widget that a keyboard reaches.
+  static InlineSpan _drawn(InlineSpan span) => switch (span) {
+    TextSpan(:final text?, :final style, recognizer: TapGestureRecognizer(:final onTap)) => WidgetSpan(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: Pressable(
+        onTap: onTap,
+        button: false,
+        link: true,
+        radius: BorderRadius.circular(4),
+        // It is scaled together with the sentence.
+        child: Text(text, textScaler: TextScaler.noScaling, style: AppType.body.merge(style)),
+      ),
+    ),
+    TextSpan(:final text, :final style, :final children) => TextSpan(
+      text: text,
+      semanticsLabel: text == null ? null : '',
+      style: style,
+      children: [...?children?.map(_drawn)],
+    ),
+    _ => span,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -294,7 +318,7 @@ class CheckRow extends StatelessWidget {
                       const SizedBox(width: _beforeText - 24),
                       Expanded(
                         child: Text.rich(
-                          sentence,
+                          links ? _drawn(sentence) : sentence,
                           style: error == null ? AppType.body : AppType.body.copyWith(color: context.colors.danger),
                         ),
                       ),
@@ -331,20 +355,24 @@ class RadioRow extends StatelessWidget {
     radius: BorderRadius.circular(12),
     child: ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 64),
-      child: _Dimmed(
-        when: onTap == null,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
-          child: Row(
-            children: [
-              if (leading case final leading?) ...[leading, const SizedBox(width: 12)],
-              Expanded(
-                child: _Words(title: title, note: note),
-              ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
+        child: Row(
+          children: [
+            if (leading case final leading?) ...[
+              _Dimmed(when: onTap == null, child: leading),
               const SizedBox(width: 12),
-              RadioPicture(on: on),
             ],
-          ),
+            // The note can be the reason, so it stays readable.
+            Expanded(
+              child: _Words(title: title, note: note, titleOff: onTap == null),
+            ),
+            const SizedBox(width: 12),
+            _Dimmed(
+              when: onTap == null,
+              child: RadioPicture(on: on),
+            ),
+          ],
         ),
       ),
     ),
@@ -363,9 +391,10 @@ class _Dimmed extends StatelessWidget {
 }
 
 class _Words extends StatelessWidget {
-  const _Words({required this.title, required this.note});
+  const _Words({required this.title, required this.note, this.titleOff = false});
 
   final String title;
+  final bool titleOff;
   final String? note;
 
   @override
@@ -373,7 +402,10 @@ class _Words extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(title, style: AppType.bodyStrong),
+      _Dimmed(
+        when: titleOff,
+        child: Text(title, style: AppType.bodyStrong),
+      ),
       if (note case final note?) Text(note, style: AppType.small.copyWith(color: context.colors.inkFaint)),
     ],
   );

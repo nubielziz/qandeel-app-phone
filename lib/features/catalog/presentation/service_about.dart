@@ -12,6 +12,7 @@ import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
@@ -80,7 +81,7 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: _room,
-    child: Semantics(header: true, child: Text(text, style: AppType.subheading)),
+    child: Heading(Text(text, style: AppType.subheading)),
   );
 }
 
@@ -484,9 +485,7 @@ class _SameCategoryState extends ConsumerState<SameCategory> {
             padding: const EdgeInsets.symmetric(horizontal: AppPage.side),
             child: Row(
               children: [
-                Expanded(
-                  child: Semantics(header: true, child: const Text('Same category', style: AppType.heading)),
-                ),
+                const Expanded(child: Heading(Text('Same category', style: AppType.heading))),
                 const SizedBox(width: 12),
                 LinkButton(
                   'View all',

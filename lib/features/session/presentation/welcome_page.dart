@@ -8,6 +8,7 @@ import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -44,7 +45,7 @@ class WelcomePage extends StatelessWidget {
         children: [
           const Image(image: _wordmark, height: 20, semanticLabel: 'IMEI-HUB'),
           const SizedBox(height: 16),
-          Semantics(header: true, child: const Text('Premium IMEI checks and carrier unlocks', style: AppType.welcome)),
+          const Heading(Text('Premium IMEI checks and carrier unlocks', style: AppType.welcome)),
           const SizedBox(height: 10),
           Text(
             'Choose a service, pay securely and follow your order in your account.',
@@ -130,7 +131,7 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     // How dark the theme is, while one fades into the other.
-    final night = colors.stageEdge.a / AppColors.dark.stageEdge.a;
+    final night = colors.night;
     return LayoutBuilder(
       builder: (context, room) {
         // A little wider than the phone, as in the design; not larger than the picture itself on a tablet.
@@ -253,7 +254,7 @@ class _RingShadow extends CustomPainter {
   void paint(Canvas canvas, Size size) => canvas
     ..clipRect(Rect.fromLTRB(_from * scale, 0, _to * scale, size.height))
     ..translate(0, _below * scale)
-    ..drawPath(shape.band(value.value, OrbitHalf.front), Paint()..color = const Color(0x57000000));
+    ..drawPath(shape.band(value.value, OrbitHalf.front), Paint()..color = AppColors.ringShade);
 
   @override
   bool shouldRepaint(_RingShadow old) => old.shape != shape || old.scale != scale || old.value != value;

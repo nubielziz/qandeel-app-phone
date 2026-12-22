@@ -77,11 +77,6 @@ class PrivacyPage extends ConsumerWidget {
   }
 }
 
-/// Each kind of request has a controller of its own: the answer to one stays on screen while the other is asked for, and both
-/// are forgotten with the account. No route lists the requests; asking again answers with the one that still waits.
-final _requestProvider = NotifierProvider.autoDispose
-    .family<DataRequestController, ActionState<DataRequest>, DataRequestKind>((_) => DataRequestController());
-
 void _feelAnswer(ActionState<DataRequest>? _, ActionState<DataRequest> state) {
   if (state is ActionDone<DataRequest>) Haptics.success();
 }
@@ -91,7 +86,7 @@ class _ExportCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = _requestProvider(DataRequestKind.export);
+    final provider = dataRequestProvider(DataRequestKind.export);
     ref.listen(provider, _feelAnswer);
     final state = ref.watch(provider);
     return PrivacyRequestCard(
@@ -118,7 +113,7 @@ class _ErasureCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = _requestProvider(DataRequestKind.erasure);
+    final provider = dataRequestProvider(DataRequestKind.erasure);
     ref.listen(provider, _feelAnswer);
     final state = ref.watch(provider);
     return PrivacyRequestCard(

@@ -63,7 +63,7 @@ class RingMotionPage extends StatelessWidget {
         radius: BorderRadius.circular(22),
         edge: false,
         padding: const EdgeInsets.all(24),
-        child: const Center(child: OrbitSpinner(size: 64, track: AppColors.stageTrack)),
+        child: const Center(child: OrbitSpinner(size: 64)),
       ),
     ),
   ]);

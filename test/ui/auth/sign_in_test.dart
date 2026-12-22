@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -13,7 +12,6 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
-import 'package:imei_hub/features/auth/application/auth_controllers.dart';
 import 'package:imei_hub/features/auth/presentation/link_request_page.dart';
 import 'package:imei_hub/features/auth/presentation/link_sent_page.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_page.dart';
@@ -27,7 +25,6 @@ import '../support/live.dart';
 import '../support/pump.dart';
 
 const _signIn = '/client/auth/sign-in';
-const _code = '/client/auth/2fa';
 const _signInLink = '/store/v1/auth/magic-link';
 const _passwordLink = '/client/auth/password/forgot';
 const _address = 'ops@zainmobilehub.example';
@@ -95,19 +92,6 @@ final class _Phone {
   Future<void>? gate;
 }
 
-/// The app's root as far as these pages know it: it says why a session ended.
-class _Root extends ConsumerWidget {
-  const _Root();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(sessionControllerProvider, (_, session) {
-      if (session case SignedOut(:final endedBy?)) NoticeHost.of(context).problem(failureText(endedBy));
-    });
-    return const SignInPage();
-  }
-}
-
 void main() {
   setUpAll(loadAppFont);
 
@@ -116,9 +100,9 @@ void main() {
   screenPictures(
     'auth_in_sign_in_wrong',
     prepare: (screen) async => screen.api.problem('POST', _signIn, 401, 'UNAUTHORIZED'),
-    page: () => const SignInPage(email: _address),
+    page: SignInPage.new,
     after: (screen) async {
-      await screen.type(_passwordBox, _password);
+      await _fill(screen);
       await screen.tap(_button('Sign in'));
     },
   );
@@ -127,9 +111,9 @@ void main() {
     'auth_in_sign_in_refused',
     prepare: (screen) async =>
         screen.api.problem('POST', _signIn, 429, 'RATE_LIMITED', headers: const {'retry-after': '40'}),
-    page: () => const SignInPage(email: _address),
+    page: SignInPage.new,
     after: (screen) async {
-      await screen.type(_passwordBox, _password);
+      await _fill(screen);
       await screen.tap(_button('Sign in'));
     },
   );
@@ -305,41 +289,12 @@ void main() {
       expect(find.byType(Placeholder, skipOffstage: false), findsOneWidget, reason: 'one web view in one place');
     });
 
-    group('a second step that took too long', () {
-      Future<void> wait(LiveScreen screen, {required bool expires}) async {
-        screen.api.on('POST', _signIn, (_) => _opened(screen, 'totp'));
-        await screen.show(const _Root());
-        await _fill(screen);
-        await screen.tap(_button('Sign in'));
-        // The page of the second step covers this one.
-        final over = Navigator.of(screen.tester.element(find.byType(SignInPage)));
-        unawaited(over.push(MaterialPageRoute<void>(builder: (_) => const Scaffold())));
-        await screen.pass(1000);
-        if (expires) {
-          screen.api.problem('POST', _code, 401, 'UNAUTHORIZED');
-          screen.container.listen(signInCodeProvider, (_, _) {});
-          final code = screen.container.read(signInCodeProvider.notifier);
-          await screen.tester.runAsync(() => code.submit('123456'));
-        } else {
-          screen.api.reply('POST', '/client/auth/logout', null);
-          await screen.tester.runAsync(screen.container.read(sessionControllerProvider.notifier).signOut);
-        }
-        over.pop();
-        await screen.pass(1000);
-      }
-
-      testScreen('says so, once', (screen) async {
-        await wait(screen, expires: true);
-        expect(screen.container.read(sessionControllerProvider), isA<SignedOut>());
-        expect(find.text('Your sign-in expired. Start again.'), findsOneWidget);
-        expect(find.byType(Notice), findsOneWidget);
-      });
-
-      testScreen('says nothing when the person went back', (screen) async {
-        await wait(screen, expires: false);
-        expect(screen.container.read(sessionControllerProvider), isA<SignedOut>());
-        expect(find.byType(Notice), findsNothing);
-      });
+    testScreen('takes the link of an email whose page is long gone', (screen) async {
+      final phone = _Phone(screen, copied: 'https://shop.example/en/set-password?token=xyz');
+      await screen.show(const SignInPage());
+      expect(phone.read, 0);
+      await screen.tap(find.text('Paste a link from an email'));
+      expect(screen.routes.visited, [const AppDestination.setPasswordLink('xyz')]);
     });
   });
 
@@ -385,7 +340,8 @@ void main() {
       final gate = Completer<void>();
       screen.app.human.gate = gate.future;
       screen.api.reply('POST', _signInLink, null);
-      await screen.show(const SignInPage(email: _address));
+      await screen.show(const SignInPage());
+      await screen.type(_emailBox, _address);
       await screen.tap(find.text('Email me a sign-in link'));
       await screen.settle();
       await screen.tap(_button('Email me the link'));
@@ -488,7 +444,8 @@ void main() {
       final gate = Completer<void>();
       final phone = _Phone(screen, copied: _link)..gate = gate.future;
       screen.api.reply('POST', _signInLink, null);
-      await screen.show(const SignInPage(email: _address));
+      await screen.show(const SignInPage());
+      await screen.type(_emailBox, _address);
       await screen.tap(find.text('Email me a sign-in link'));
       await screen.settle();
       await screen.tap(_button('Email me the link'));

@@ -173,20 +173,18 @@ class _BallPainter extends CustomPainter {
 
 /// A small ring whose ball keeps orbiting: something is on its way.
 class OrbitSpinner extends StatelessWidget {
-  const OrbitSpinner({super.key, this.size = 30, this.color = AppColors.gold, this.track});
+  const OrbitSpinner({super.key, this.size = 30, this.color = AppColors.gold});
 
   /// How long the band behind the ball is.
   static const tail = 230.0;
 
   final double size;
   final Color color;
-  final Color? track;
 
   @override
   Widget build(BuildContext context) => Loop(
     period: Motion.orbit,
-    builder: (context, loop) =>
-        Orbit(size: Size.square(size), value: _Orbiting(loop), color: color, track: track, waits: false),
+    builder: (context, loop) => Orbit(size: Size.square(size), value: _Orbiting(loop), color: color, waits: false),
   );
 }
 

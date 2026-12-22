@@ -326,7 +326,7 @@ class _UnknownBalance extends StatelessWidget {
     children: [
       Expanded(
         child: Text(
-          'Your balance could not be read.',
+          'We could not load your balance.',
           style: AppType.body.copyWith(color: context.colors.stageInkSoft),
         ),
       ),

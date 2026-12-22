@@ -12,10 +12,12 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/wallet/presentation/top_up_page.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
 import '../common/helpers.dart';
+import '../common/on_its_side.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 
@@ -155,6 +157,27 @@ void main() {
     expect(find.text('This reference was already used. Check the reference on your receipt.'), findsOneWidget);
   });
 
+  for (final (size, keyboard) in onItsSide) {
+    testScreen('the reference and why it was refused stay in sight on a phone ${size.width.toInt()} wide', size: size, (
+      screen,
+    ) async {
+      await _signIn(screen, _topUp());
+      await showOnItsSide(screen, const TopUpPage(42));
+      await _addReceipt(screen);
+      screen.api.problem('POST', _receiptPath, 422, 'VALIDATION_FAILED', errors: [(field: 'reference', code: 'taken')]);
+      await screen.tap(find.byType(EditableText));
+      await moveKeyboard(screen, keyboard);
+      expectInSight(screen.tester, find.byType(TextField));
+
+      await screen.type(find.byType(EditableText), 'TRX5521');
+      await moveKeyboard(screen, 0);
+      await screen.tap(find.text('Send receipt'));
+      await moveKeyboard(screen, keyboard);
+      expectInSight(screen.tester, find.byType(TextField));
+      expectInSight(screen.tester, find.textContaining('already'));
+    });
+  }
+
   testScreen('cancels after a question', (screen) async {
     await _open(screen, _topUp());
     await screen.tap(find.text('Cancel top-up'));
@@ -235,7 +258,7 @@ void main() {
     expect(find.text('Cancel this top-up?'), findsNothing);
     expect(find.text('This top-up can no longer be changed.'), findsOneWidget);
     expect(find.text(r'$50.00 was added to your balance on Nov 9, 2026.'), findsOneWidget);
-    await screen.tap(find.text('Go to your wallet'));
+    await screen.tap(find.text('Back to wallet'));
     expect(screen.routes.replaced, [const AppDestination.wallet()]);
   });
 
@@ -364,7 +387,7 @@ void main() {
     screen.api.problem('GET', _path, 404, 'NOT_FOUND');
     await screen.show(const TopUpPage(42));
     expect(find.text('We could not find this top-up'), findsOneWidget);
-    await screen.tap(find.text('Go to your wallet'));
+    await screen.tap(find.text('Back to wallet'));
     expect(screen.routes.replaced, [const AppDestination.wallet()]);
   });
 

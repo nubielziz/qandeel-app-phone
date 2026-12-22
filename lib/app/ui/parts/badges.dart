@@ -27,8 +27,6 @@ enum Tone {
 class StateBadge extends StatelessWidget {
   const StateBadge(this.label, {super.key, this.tone = Tone.quiet, this.icon});
 
-  const StateBadge.pending({super.key}) : label = 'Pending', tone = Tone.quiet, icon = LucideIcons.clock;
-  const StateBadge.processing({super.key}) : label = 'Processing', tone = Tone.warning, icon = LucideIcons.circleDashed;
   const StateBadge.completed({super.key}) : label = 'Completed', tone = Tone.success, icon = LucideIcons.circleCheck;
   const StateBadge.rejected({super.key}) : label = 'Rejected', tone = Tone.danger, icon = LucideIcons.circleX;
 

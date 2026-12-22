@@ -189,7 +189,7 @@ class _StagePainter extends CustomPainter {
     }
 
     // How dark the theme is, so that both looks fade into each other while the theme changes.
-    final night = colors.stageEdge.a / AppColors.dark.stageEdge.a;
+    final night = colors.night;
     if (night < 1) {
       final blue = AppColors.light.stageAccent;
       light(

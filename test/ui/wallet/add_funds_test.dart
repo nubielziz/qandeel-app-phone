@@ -142,6 +142,22 @@ void main() {
     expect(amount(r'$0'), findsOneWidget);
   });
 
+  testScreen('a hardware keyboard writes the amount as well', (screen) async {
+    await merchantWith(screen, designMethods);
+    await screen.show(const AddFundsPage());
+    for (final key in [
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.period,
+      LogicalKeyboardKey.digit2,
+      LogicalKeyboardKey.digit7,
+      LogicalKeyboardKey.backspace,
+    ]) {
+      await screen.tester.sendKeyEvent(key);
+    }
+    await screen.pass();
+    expect(amount(r'$5.2'), findsOneWidget);
+  });
+
   testScreen('a merchant gets an invoice to pay, in place of the form', (screen) async {
     await merchantWith(screen, designMethods);
     screen.api.reply('POST', invoices.invoicesRoute, invoices.createdJson());
@@ -469,7 +485,7 @@ void main() {
     await quick(screen, r'$50');
     await screen.tap(find.text('Continue'));
 
-    await screen.tap(find.text('Open your wallet'));
+    await screen.tap(find.text('Open wallet'));
 
     expect(screen.routes.visited, const [AppDestination.wallet()]);
   });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
@@ -16,6 +18,7 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
+import 'package:imei_hub/features/catalog/application/own_price_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_query.dart';
 import 'package:imei_hub/features/catalog/domain/search_result.dart' show SearchEngine, SearchInfo;
 import 'package:imei_hub/features/catalog/domain/service.dart';
@@ -58,7 +61,10 @@ class SearchResults extends ConsumerWidget {
       builder: (services) {
         void more() => ref.read(list.notifier).loadMore();
         return PullToRefresh(
-          onRefresh: () => refreshOrTell(context, ref.read(list.notifier).refresh),
+          onRefresh: () {
+            unawaited(ref.read(ownPricesProvider.notifier).refresh());
+            return refreshOrTell(context, ref.read(list.notifier).refresh);
+          },
           child: LoadsMore(
             onMore: more,
             child: Arrivals(

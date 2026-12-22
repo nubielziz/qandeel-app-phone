@@ -31,9 +31,6 @@ class MerchantOrders extends ConsumerStatefulWidget {
 }
 
 class _MerchantOrdersState extends ConsumerState<MerchantOrders> {
-  /// The API is asked once the typing stops.
-  static const _pause = Duration(milliseconds: 300);
-
   final _search = TextEditingController();
   Timer? _typing;
 
@@ -42,7 +39,7 @@ class _MerchantOrdersState extends ConsumerState<MerchantOrders> {
   void _type(String text) {
     _typing?.cancel();
     final search = text.trim();
-    _typing = Timer(search.isEmpty ? Duration.zero : _pause, () {
+    _typing = Timer(search.isEmpty ? Duration.zero : SearchBox.typingPause, () {
       final filter = ref.read(merchantOrderFilterProvider);
       if (filter.search != search) _apply(filter.copyWith(search: search));
     });

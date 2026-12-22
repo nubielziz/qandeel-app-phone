@@ -12,6 +12,7 @@ import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -328,10 +329,7 @@ class _Words extends StatelessWidget {
               style: AppType.bodyStrong.copyWith(color: AppColors.gold),
             ),
             const SizedBox(height: 4),
-            Semantics(
-              header: true,
-              child: Text(title, textAlign: TextAlign.center, style: AppType.stageTitle),
-            ),
+            Heading(Text(title, textAlign: TextAlign.center, style: AppType.stageTitle), apart: false),
             const SizedBox(height: 8),
             Text(
               text,
@@ -364,7 +362,7 @@ class _NotRead extends StatelessWidget {
         child: Column(
           children: [
             Text(
-              'The newest state of your order could not be read. ${failureText(problem)}',
+              'We could not load the newest state of your order. ${failureText(problem)}',
               textAlign: TextAlign.center,
               style: AppType.small.copyWith(color: context.colors.stageInkSoft),
             ),

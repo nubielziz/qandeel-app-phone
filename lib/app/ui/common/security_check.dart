@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -50,6 +51,9 @@ class SecurityCheckCard extends ConsumerStatefulWidget {
 class _SecurityCheckCardState extends ConsumerState<SecurityCheckCard> {
   /// The widget of the check asks for at least 65.
   static const _boxHeight = 70.0;
+
+  /// The least it asks for across, which a narrow phone does not have.
+  static const _boxWidth = 300.0;
 
   late final SecurityWidget _check = ref.read(securityWidgetProvider);
 
@@ -162,7 +166,7 @@ class _SecurityCheckCardState extends ConsumerState<SecurityCheckCard> {
                   height: _boxHeight,
                   child: ExcludeSemantics(
                     excluding: !open,
-                    child: IgnorePointer(ignoring: !open, child: _holds ? _check.view : null),
+                    child: IgnorePointer(ignoring: !open, child: _holds ? _box() : null),
                   ),
                 ),
                 Column(
@@ -181,6 +185,14 @@ class _SecurityCheckCardState extends ConsumerState<SecurityCheckCard> {
       },
     );
   }
+
+  Widget _box() => LayoutBuilder(
+    builder: (_, room) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: SizedBox(width: math.max(_boxWidth, room.maxWidth), height: _boxHeight, child: _check.view),
+    ),
+  );
 
   Widget _row(AppColors colors, TurnstileState state) => ConstrainedBox(
     constraints: const BoxConstraints(minHeight: 56),

@@ -4,6 +4,7 @@ import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -61,11 +62,7 @@ class TelegramWords extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       // The state can change while the person is in the other app or by itself.
-      Semantics(
-        header: true,
-        liveRegion: true,
-        child: Text(title, textAlign: TextAlign.center, style: AppType.title),
-      ),
+      Heading(Text(title, textAlign: TextAlign.center, style: AppType.title), live: true),
       if (text case final text?) ...[
         const SizedBox(height: 8),
         Text.rich(

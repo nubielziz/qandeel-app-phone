@@ -7,20 +7,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// The box that finds an entry of a list on the same page. The search of the shop has a page of its own.
 class SearchBox extends StatelessWidget {
-  const SearchBox({
-    required this.controller,
-    required this.hint,
-    required this.onChanged,
-    super.key,
-    this.autofocus = false,
-  });
+  const SearchBox({required this.controller, required this.hint, required this.onChanged, super.key});
+
+  /// How long somebody has to stop typing before the API is asked.
+  static const typingPause = Duration(milliseconds: 300);
 
   final TextEditingController controller;
 
   /// Also its name for a screen reader.
   final String hint;
   final ValueChanged<String> onChanged;
-  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +40,6 @@ class SearchBox extends StatelessWidget {
                 label: hint,
                 child: TextField(
                   controller: controller,
-                  autofocus: autofocus,
                   autocorrect: false,
                   textInputAction: TextInputAction.search,
                   style: AppType.input.copyWith(color: colors.ink, fontWeight: FontWeight.w400),

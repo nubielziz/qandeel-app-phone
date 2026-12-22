@@ -35,7 +35,7 @@ class NotificationPreferencesPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => AppPage(
-    bar: const TopBar('Notifications'),
+    bar: const TopBar('Notifications', spokenTitle: 'Notification settings'),
     child: SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, MediaQuery.paddingOf(context).bottom + 24),
       child: switch (ref.watch(accountProvider.select((account) => account?.canSetNotificationPreferences))) {

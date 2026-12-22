@@ -10,9 +10,6 @@ String clockTime(DateTime moment) => _format(moment, 'HH:mm');
 /// "07:31 UTC", where a person could take the time for that of the phone.
 String clockTimeUtc(DateTime moment) => '${clockTime(moment)} UTC';
 
-/// "March 2025", where the day says nothing.
-String monthAndYear(DateTime moment) => _format(moment, 'MMMM y');
-
 /// "Today", "Yesterday" or "Nov 6, 2026".
 String dayWord(DateTime moment, {required DateTime now}) => _near(moment, now) ?? formatDate(moment);
 

@@ -93,12 +93,7 @@ class LabelMark extends StatelessWidget {
     ),
     child: Text(
       label.text,
-      style: AppType.tiny.copyWith(
-        fontSize: 10.5,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 0.42,
-        color: label.isTextBlack ? const Color(0xff0b0b0c) : const Color(0xffffffff),
-      ),
+      style: AppType.label.copyWith(color: label.isTextBlack ? const Color(0xff0b0b0c) : const Color(0xffffffff)),
     ),
   );
 }

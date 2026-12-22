@@ -193,15 +193,7 @@ class _BusyState extends State<_Busy> {
 
 /// An icon that is a button, 48 dp wide and high.
 class AppIconButton extends StatelessWidget {
-  const AppIconButton(
-    this.icon, {
-    required this.label,
-    required this.onTap,
-    super.key,
-    this.size = 22,
-    this.color,
-    this.ground,
-  });
+  const AppIconButton(this.icon, {required this.label, required this.onTap, super.key, this.size = 22, this.color});
 
   final LucideIcon icon;
 
@@ -211,9 +203,6 @@ class AppIconButton extends StatelessWidget {
   final double size;
   final Color? color;
 
-  /// The circle behind the icon, where it lies on a picture.
-  final Color? ground;
-
   @override
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
@@ -221,11 +210,8 @@ class AppIconButton extends StatelessWidget {
     radius: BorderRadius.circular(24),
     child: SizedBox.square(
       dimension: 48,
-      child: DecoratedBox(
-        decoration: BoxDecoration(color: ground, shape: BoxShape.circle),
-        child: Center(
-          child: AppIcon(icon, size: size, color: color),
-        ),
+      child: Center(
+        child: AppIcon(icon, size: size, color: color),
       ),
     ),
   );

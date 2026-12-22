@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/common/times.dart';
+import 'package:imei_hub/core/format/dates.dart';
 
 import '../support/live.dart';
 
@@ -9,7 +10,7 @@ void main() {
   test('every time is in UTC, whatever the zone it came in', () {
     expect(clockTime(at('2026-11-09T01:30:00+03:00')), '22:30');
     expect(clockTimeUtc(at('2026-11-09T07:05:59Z').toLocal()), '07:05 UTC');
-    expect(monthAndYear(at('2025-03-01T01:00:00+03:00')), 'February 2025');
+    expect(formatMonth(at('2025-03-01T01:00:00+03:00')), 'February 2025');
   });
 
   test('a day is named by its word, then by its date', () {

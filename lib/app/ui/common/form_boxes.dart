@@ -157,20 +157,22 @@ class _BoxInViewState extends State<BoxInView> {
       NotificationListener<ScrollMetricsNotification>(onNotification: _roomChanged, child: widget.child);
 }
 
-/// Scrolls to the box around [focus], or only to what has the focus where there is no room for its box. The sentence of a box can
-/// be [opening] still.
+/// Scrolls to the box around [focus]. Where there is no room for all of it, its name goes first: what is typed and what is wrong
+/// with it stand at its lower end. Where even that is too much, it scrolls to what has the focus. The sentence of a box can be
+/// [opening] still.
 void _show(FocusNode focus, Duration duration, {bool opening = false}) {
   const margin = 14.0;
   final context = focus.context!;
   final box = focus.ancestors.whereType<_Box>().firstOrNull?.context ?? context;
   final (part, whole) = (context.findRenderObject()! as RenderBox, box.findRenderObject()! as RenderBox);
   final room = (RenderAbstractViewport.maybeOf(whole) as RenderBox?)?.size.height ?? double.infinity;
-  final free = room - whole.size.height - 2 * margin;
-  final shown = free < 0 ? part : whole;
-  final rect = (Offset.zero & shown.size).inflate(margin);
+  final all = (Offset.zero & whole.size).inflate(margin);
+  final free = room - all.height;
   final sentence = opening && free > 0 ? math.min(free, MediaQuery.textScalerOf(context).scale(44)) : 0.0;
-  shown.showOnScreen(
-    rect: Rect.fromLTRB(rect.left, rect.top, rect.right, rect.bottom + sentence),
+  final seen = Rect.fromLTRB(all.left, free < 0 ? all.bottom - room : all.top, all.right, all.bottom + sentence);
+  final fits = part.localToGlobal(Offset.zero, ancestor: whole).dy >= seen.top;
+  (fits ? whole : part).showOnScreen(
+    rect: fits ? seen : (Offset.zero & part.size).inflate(margin),
     duration: context.motion(duration),
     curve: Motion.enterCurve,
   );

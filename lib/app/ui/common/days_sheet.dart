@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -156,10 +156,9 @@ class _Month extends StatelessWidget {
               onTap: () => onMonth(DateTime.utc(month.year, month.month - 1)),
             ),
             Expanded(
-              child: Semantics(
-                header: true,
-                liveRegion: true,
-                child: Text(monthAndYear(month), textAlign: TextAlign.center, style: AppType.bodyStrong),
+              child: Heading(
+                Text(formatMonth(month), textAlign: TextAlign.center, style: AppType.bodyStrong),
+                live: true,
               ),
             ),
             AppIconButton(

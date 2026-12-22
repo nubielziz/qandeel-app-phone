@@ -117,14 +117,14 @@ void main() {
       final semantics = screen.tester.ensureSemantics();
       await screen.show(const _Code());
       String said() => spoken(screen.tester).first;
-      expect(said(), '6-digit code: Empty');
+      expect(said(), '6-digit code, empty');
       for (final digit in '4829137'.split('')) {
         await screen.tap(find.descendant(of: find.byType(Keypad), matching: find.text(digit)));
       }
-      expect(said(), '6-digit code: 4 8 2 9 1 3', reason: 'a full code takes no seventh digit');
+      expect(said(), '6-digit code, 4 8 2 9 1 3', reason: 'a full code takes no seventh digit');
       await screen.tap(find.bySemanticsLabel('Delete'));
-      expect(said(), '6-digit code: 4 8 2 9 1');
-      expect(find.semantics.byLabel('6-digit code'), isSemantics(isLiveRegion: true));
+      expect(said(), '6-digit code, 4 8 2 9 1');
+      expect(find.semantics.byLabel(RegExp('^6-digit code')), isSemantics(isLiveRegion: true));
       semantics.dispose();
     });
 
@@ -156,7 +156,7 @@ void main() {
       await screen.tap(find.text('Paste the code'));
       await screen.pass();
       expect(find.text(nothing), findsNothing);
-      expect(spoken(screen.tester).first, '6-digit code: 4 8 2 9 1 3');
+      expect(spoken(screen.tester).first, '6-digit code, 4 8 2 9 1 3');
       semantics.dispose();
     });
 
@@ -215,6 +215,41 @@ void main() {
       await screen.pass(4000);
       expect(find.text('File saved'), findsNothing);
       expect(opened, 0);
+    });
+
+    testScreen('stays for a person who listens until it is used or dismissed', (screen) async {
+      final semantics = screen.tester.ensureSemantics();
+      screen.tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        accessibleNavigation: true,
+      );
+      await show(screen);
+      await screen.pass(60000);
+      expect(find.text('File saved'), findsOneWidget);
+      screen.tester.semantics.dismiss(find.semantics.byLabel('File saved'));
+      await screen.pass();
+      expect(find.text('File saved'), findsNothing);
+
+      await show(screen);
+      await screen.tap(find.text('Open').last);
+      expect(find.text('File saved'), findsNothing);
+      expect(opened, 1);
+      semantics.dispose();
+    });
+
+    testScreen('leaves early when its reason is gone, also for a person who listens', (screen) async {
+      screen.tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        accessibleNavigation: true,
+      );
+      late VoidCallback leave;
+      await screen.show(
+        openerPage((context) => leave = NoticeHost.of(context).done('New', action: (label: 'View', onTap: () {}))),
+      );
+      await screen.tester.tap(find.byType(GestureDetector).first);
+      await screen.pass(10000);
+      expect(find.text('New'), findsOneWidget);
+      leave();
+      await screen.pass();
+      expect(find.text('New'), findsNothing);
     });
 
     testScreen('does it once and goes', (screen) async {

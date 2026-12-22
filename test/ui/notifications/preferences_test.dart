@@ -36,6 +36,15 @@ void main() {
 
   screenPictures('alerts_settings', prepare: _prepare, page: _page, height: 948);
 
+  testScreen('has a spoken name of its own, since the inbox has the same title', (screen) async {
+    final semantics = screen.tester.ensureSemantics();
+    await _prepare(screen);
+    await screen.show(_page());
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.semantics.byLabel('Notification settings'), isSemantics(namesRoute: true, isHeader: true));
+    semantics.dispose();
+  });
+
   screenPictures(
     'alerts_settings_refused',
     prepare: (screen) async {

@@ -96,7 +96,7 @@ void main() {
       'services_filter_sheet',
       prepare: (screen) async => openShop(screen),
       page: servicesTab,
-      after: (screen) => screen.tap(find.bySemanticsLabel('Filter and sort')),
+      after: (screen) => screen.tap(find.bySemanticsLabel('Filters')),
     );
 
     screenPictures(
@@ -189,6 +189,36 @@ void main() {
       await screen.show(const ServicesPage(start: start));
       expect(find.byType(TabHeader), findsNothing);
       expect(find.byType(TopBar), findsOneWidget);
+    });
+
+    testScreen('over the tab says what it shows, since the tab has the same title', (screen) async {
+      final semantics = screen.tester.ensureSemantics();
+      openShop(screen);
+      for (final (start, name) in const [
+        (ServicesDestination(types: ['server']), 'Services, Server'),
+        (ServicesDestination(categories: ['3-samsung']), 'Services, Samsung Frp BY IMEI'),
+        (ServicesDestination(search: 'griffin'), 'Selected services'),
+      ]) {
+        await screen.show(ServicesPage(key: ValueKey(name), start: start));
+        final title = find.semantics.byPredicate((node) => node.getSemanticsData().flagsCollection.namesRoute);
+        expect(title.evaluate().map((node) => node.label), [name]);
+        expect(find.text('Services'), findsOneWidget);
+      }
+      semantics.dispose();
+    });
+
+    testScreen("shows a merchant's new price after a pull", (screen) async {
+      var price = '0.4200';
+      openShop(screen);
+      screen.api.on('GET', merchantRoute, (_) => rows([merchantJson(11, 'GSX Check', price)]));
+      await screen.signIn(AccountFamily.client);
+      await screen.show(servicesTab());
+      expect(find.textContaining(r'$0.42'), findsOneWidget);
+
+      price = '0.3700';
+      await pull(screen);
+      expect(find.textContaining(r'$0.37'), findsOneWidget);
+      expect(find.textContaining(r'$0.42'), findsNothing);
     });
 
     testScreen('has the price list for a merchant only', (screen) async {
@@ -310,7 +340,7 @@ void main() {
     testScreen('of the sheet reach the shop', (screen) async {
       openShop(screen);
       await screen.show(servicesTab());
-      await screen.tap(find.bySemanticsLabel('Filter and sort'));
+      await screen.tap(find.bySemanticsLabel('Filters'));
       await screen.settle();
       await screen.tap(find.bySemanticsLabel(RegExp('^Sort by, ')));
       await screen.settle();
@@ -343,7 +373,7 @@ void main() {
       });
       expect(find.text(r'Price: $10 to $30'), findsOneWidget);
       expect(find.text('Sorted by: Price: high to low'), findsOneWidget);
-      expect(find.bySemanticsLabel('Filter and sort, 5 filters on'), findsOneWidget);
+      expect(find.bySemanticsLabel('Filters, 5 set'), findsOneWidget);
 
       await screen.tap(find.text('Clear all'));
       await screen.settle();
@@ -353,7 +383,7 @@ void main() {
     testScreen('take countries by their name', (screen) async {
       openShop(screen);
       await screen.show(servicesTab());
-      await screen.tap(find.bySemanticsLabel('Filter and sort'));
+      await screen.tap(find.bySemanticsLabel('Filters'));
       await screen.settle();
       await screen.tap(find.bySemanticsLabel(RegExp('^Country, ')));
       await screen.settle();
@@ -371,7 +401,7 @@ void main() {
       openShop(screen);
       final chosen = [for (final country in countries.where((country) => country.code != 'JO').take(20)) country.code];
       await screen.show(ServicesPage(start: ServicesDestination(countries: chosen)));
-      await screen.tap(find.bySemanticsLabel('Filter and sort, 20 filters on'));
+      await screen.tap(find.bySemanticsLabel('Filters, 20 set'));
       await screen.settle();
       await screen.tap(find.bySemanticsLabel(RegExp('^Country, ')));
       await screen.settle();
@@ -394,7 +424,7 @@ void main() {
       screen.api.on('GET', merchantRoute, (_) => rows(merchantServices));
       await screen.signIn(AccountFamily.client);
       await screen.show(servicesTab());
-      await screen.tap(find.bySemanticsLabel('Filter and sort'));
+      await screen.tap(find.bySemanticsLabel('Filters'));
       await screen.settle();
       expect(find.textContaining('Price from'), findsNothing);
       await screen.tap(find.bySemanticsLabel(RegExp('^Sort by, ')));
@@ -523,7 +553,7 @@ void main() {
       expect(find.text('Something went wrong on our side. Try again in a moment.'), findsOneWidget);
       expect(find.byType(OfflineBanner), findsNothing);
       expect(find.byType(ServiceTile), findsWidgets);
-      expect(find.bySemanticsLabel('Filter and sort'), findsOneWidget);
+      expect(find.bySemanticsLabel('Filters'), findsOneWidget);
     });
   });
 

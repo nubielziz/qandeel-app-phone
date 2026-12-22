@@ -30,7 +30,6 @@ class OrderFieldBox extends StatefulWidget {
     this.focus,
     this.error,
     this.attempt = 0,
-    this.enabled = true,
   });
 
   final OrderField field;
@@ -39,7 +38,6 @@ class OrderFieldBox extends StatefulWidget {
   final FocusNode? focus;
   final String? error;
   final int attempt;
-  final bool enabled;
 
   @override
   State<OrderFieldBox> createState() => _OrderFieldBoxState();
@@ -108,7 +106,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
   /// What to type, in the shop's words.
   String? get _note => switch (widget.field.type) {
     OrderFieldType.imei => 'Dial *#06# on the phone to see it.',
-    OrderFieldType.imeiBulk => 'One in each line, $maxImeis at most. ${imeiCount(widget.value)} so far.',
+    OrderFieldType.imeiBulk => 'One IMEI per line, up to $maxImeis. ${imeiCount(widget.value)} so far.',
     OrderFieldType.imeisv => '16 digits. Spaces and dashes are removed.',
     OrderFieldType.iccid => '18 to 22 digits, starting with 89. Spaces and dashes are removed.',
     OrderFieldType.eid => '32 digits. Spaces and dashes are removed.',
@@ -122,7 +120,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
 
   @override
   Widget build(BuildContext context) {
-    final OrderFieldBox(:field, :value, :error, :attempt, :enabled) = widget;
+    final OrderFieldBox(:field, :value, :error, :attempt) = widget;
     // A list without choices takes any text, as the shop's own check does.
     if (field.type == OrderFieldType.select && field.options.isNotEmpty) {
       return ChoiceField(
@@ -131,7 +129,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
         value: value.isEmpty ? null : value,
         error: error,
         attempt: attempt,
-        onTap: enabled ? _choose : null,
+        onTap: _choose,
       );
     }
     if (_isImei && _boxed && isValidImei(value)) {
@@ -145,7 +143,6 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
       focus: _focus,
       error: error,
       attempt: attempt,
-      enabled: enabled,
       hint: switch (field.type) {
         OrderFieldType.imei => '15 digits',
         OrderFieldType.serial => 'Serial number',
@@ -206,7 +203,8 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
               : null,
         ),
         Remark(error: widget.error, padding: const EdgeInsets.only(top: 9)),
-        if (widget.enabled) ...[const SizedBox(height: 13), SoftButton('Edit', icon: LucideIcons.pencil, onTap: _edit)],
+        const SizedBox(height: 13),
+        SoftButton('Edit', icon: LucideIcons.pencil, onTap: _edit),
       ],
     );
   }

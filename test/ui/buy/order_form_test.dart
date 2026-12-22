@@ -236,7 +236,7 @@ void main() {
       final answer = Completer<FakeReply>();
       screen.api.on('POST', _filesRoute, (_) => answer.future);
       await _chooseFile(screen);
-      expect(find.text('Uploading'), findsOneWidget);
+      expect(find.text('Uploading…'), findsOneWidget);
       expect(find.text('Attach the file this service needs.'), findsNothing);
       await screen.tap(find.text(_continue));
       expect(find.text('Your file is still being uploaded.'), findsOneWidget);
@@ -352,7 +352,7 @@ void main() {
       await screen.signIn(AccountFamily.client);
       await screen.show(_filled);
       await _toReview(screen);
-      expect(find.text('Your balance could not be read.'), findsOneWidget);
+      expect(find.text('We could not load your balance.'), findsOneWidget);
       expect(find.text('Balance after the order'), findsNothing);
       screen.api.reply('GET', walletRoute, walletAnswer());
       await screen.tap(find.text('Try again'));

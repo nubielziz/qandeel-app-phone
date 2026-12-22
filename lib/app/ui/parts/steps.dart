@@ -77,11 +77,11 @@ class _StepRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final size = onStage ? 24.0 : 22.0;
-    final rest = onStage ? const Color(0x4dffffff) : colors.lineStrong;
+    final rest = onStage ? AppColors.stageStepRest : colors.lineStrong;
     final soft = onStage ? colors.stageInkSoft : colors.inkFaint;
     final (ground, icon) = switch (step.state) {
       StepPhase.done => (
-        onStage ? const Color(0x29ffffff) : colors.successSoft,
+        onStage ? AppColors.stageStep : colors.successSoft,
         AppIcon(LucideIcons.check, size: size - 9, stroke: 3, color: onStage ? AppColors.onStage : colors.success),
       ),
       StepPhase.now => (

@@ -2,12 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
-import 'package:flutter/semantics.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/take_back.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -203,7 +203,6 @@ class _SheetState extends State<_Sheet> {
           namesRoute: true,
           explicitChildNodes: true,
           label: widget.label,
-          customSemanticsActions: {const CustomSemanticsAction(label: 'Close'): () => Navigator.maybePop(context)},
           child: Container(
             width: double.infinity,
             clipBehavior: Clip.antiAlias,
@@ -280,7 +279,7 @@ class SheetMessage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (icon case final icon?) ...[Align(alignment: Alignment.centerLeft, child: icon), const SizedBox(height: 16)],
-        Semantics(header: true, child: Text(title, style: AppType.title)),
+        Heading.sheet(Text(title, style: AppType.title), onClose: () => Navigator.maybePop(context)),
         for (final paragraph in text?.split('\n') ?? const <String>[]) ...[
           const SizedBox(height: 10),
           Text(paragraph, style: AppType.body.copyWith(color: context.colors.inkSoft)),
@@ -314,9 +313,7 @@ class ListSheet extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 6, 4, 0),
         child: Row(
           children: [
-            Expanded(
-              child: Semantics(header: true, child: Text(title, style: AppType.title)),
-            ),
+            Expanded(child: Heading.sheet(Text(title, style: AppType.title))),
             AppIconButton(LucideIcons.x, label: 'Close', onTap: () => Navigator.maybePop(context)),
           ],
         ),

@@ -475,7 +475,7 @@ class _WayOut extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LinkButton(
-    merchant ? 'Open your invoices' : 'Open your wallet',
+    merchant ? 'Open your invoices' : 'Open wallet',
     icon: LucideIcons.arrowRight,
     color: context.colors.danger,
     onTap: () => Go.of(context).to(merchant ? const AppDestination.invoices() : const AppDestination.wallet()),

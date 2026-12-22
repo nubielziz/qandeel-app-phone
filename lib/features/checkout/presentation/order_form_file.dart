@@ -65,7 +65,7 @@ class OrderFileBox extends ConsumerWidget {
           const SizedBox(height: 7),
           switch (upload) {
             UploadRunning(:final sent, :final total) => _FileRow(
-              name: 'Uploading',
+              name: 'Uploading…',
               note: '${(100 * sent / total).floor().clamp(0, 100)}%',
               progress: (sent / total).clamp(0, 1),
               remove: 'Cancel the upload',

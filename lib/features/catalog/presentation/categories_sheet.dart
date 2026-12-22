@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/common/service_tile.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/search_box.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
@@ -195,10 +196,7 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 14, bottom: 6),
-    child: Semantics(
-      header: true,
-      child: Text(text, style: AppType.smallStrong.copyWith(color: context.colors.inkFaint)),
-    ),
+    child: Heading(Text(text, style: AppType.smallStrong.copyWith(color: context.colors.inkFaint))),
   );
 }
 

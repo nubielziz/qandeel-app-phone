@@ -26,6 +26,7 @@ import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/application/home_controllers.dart';
+import 'package:imei_hub/features/catalog/application/own_price_controllers.dart';
 import 'package:imei_hub/features/catalog/application/search_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_query.dart';
 import 'package:imei_hub/features/catalog/domain/category_groups.dart';
@@ -121,6 +122,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     final hasServices = ref.read(catalogListProvider(shown)).hasValue;
     final wasOutOfReach = _outOfReach == shown;
     unawaited(ref.read(catalogCategoriesProvider.notifier).refresh());
+    unawaited(ref.read(ownPricesProvider.notifier).refresh());
     await refreshOrTell(context, () async {
       final failure = await ref.read(catalogListProvider(shown).notifier).refresh();
       if (!mounted) return null;
@@ -187,7 +189,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     final body = _body(context, opened, types, end: isTab ? AppNavigationBar.roomOf(context) : _pageEnd(context));
     if (!isTab) {
       return AppPage(
-        bar: TopBar('Services', actions: [?priceList]),
+        bar: TopBar('Services', spokenTitle: _spokenTitle(_chosen ?? opened.value), actions: [?priceList]),
         child: body,
       );
     }
@@ -203,6 +205,13 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
       ],
     );
   }
+
+  /// The tab with all services has the same title, and the page can open over it.
+  static String _spokenTitle(CatalogQuery? query) => switch (query) {
+    CatalogQuery(categories: [final category]) => 'Services, ${category.name}',
+    CatalogQuery(types: [final type]) => 'Services, ${nameOfType(type)}',
+    _ => 'Selected services',
+  };
 
   static double _pageEnd(BuildContext context) => MediaQuery.viewPaddingOf(context).bottom + AppPage.side;
 
@@ -281,7 +290,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
                 sliver: SliverToBoxAdapter(
                   child: Loaded(
                     list,
-                    waiting: const ServicesBones(rows: 3),
+                    waiting: const ServicesBones(),
                     onRetry: () => _refresh(shown),
                     builder: (_) =>
                         _Nothing(query: shown, plain: plain, filtered: filters.isNotEmpty, onChanged: _show),
@@ -309,7 +318,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     children: [
       Loaded(
         opened,
-        waiting: const ServicesBones(rows: 3),
+        waiting: const ServicesBones(),
         onRetry: () => refreshOrTell(context, ref.read(catalogCategoriesProvider.notifier).refresh),
         builder: (_) => const SizedBox.shrink(),
       ),

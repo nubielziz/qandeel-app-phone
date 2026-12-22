@@ -99,7 +99,7 @@ class _Unread extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Your preferences could not be read.', style: AppType.body),
+                const Text('We could not load your preferences.', style: AppType.body),
                 // Beside a large text it would leave no room for the sentence.
                 if (large) retry,
               ],

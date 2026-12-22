@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -32,7 +33,7 @@ class AccountEmailNotice extends ConsumerWidget {
         if (active) unawaited(ref.read(sessionControllerProvider.notifier).reloadAccount());
       })
       ..listen(resendVerificationProvider, (_, state) {
-        if (_isConfirmed(state)) NoticeHost.of(context).done('Your email address is confirmed.');
+        if (_isConfirmed(state)) NoticeHost.of(context).done('Your email is verified');
       });
     return Opening(child: _isConfirmed(ref.watch(resendVerificationProvider)) ? null : const _Card());
   }
@@ -72,15 +73,12 @@ class _Card extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Semantics(
-                        header: true,
-                        child: const Text('Confirm your email address', style: AppType.bodyStrong),
-                      ),
+                      const Heading(Text('Confirm your email address', style: AppType.bodyStrong)),
                       Semantics(
                         liveRegion: sent,
                         child: Text(
                           sent
-                              ? 'A new email is on its way to $email. Copy the link in it and paste it here.'
+                              ? 'A new link is on its way to $email. Copy it from the email and paste it here.'
                               : 'Copy the link in the email we sent to $email and paste it here.',
                           style: AppType.small.copyWith(color: context.colors.inkFaint),
                         ),

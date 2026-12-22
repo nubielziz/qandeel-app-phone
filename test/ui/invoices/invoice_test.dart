@@ -12,10 +12,12 @@ import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/invoices/presentation/invoice_page.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
 import '../common/helpers.dart';
+import '../common/on_its_side.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 import 'invoice_data.dart';
@@ -195,7 +197,7 @@ void main() {
     screen.api.on('POST', '/client/files', (_) => answer.future);
     await screen.tap(find.text('Choose file'));
     expect(find.text('receipt.pdf'), findsOneWidget);
-    expect(find.textContaining('Uploading, '), findsOneWidget);
+    expect(find.textContaining('Uploading… '), findsOneWidget);
     expect(_button(screen.tester, 'Uploading your receipt').onTap, isNull);
     await screen.tap(find.bySemanticsLabel('Remove file'));
     expect(find.text('Choose file'), findsOneWidget);
@@ -255,6 +257,27 @@ void main() {
     expect(find.textContaining('already'), findsNothing);
     expect(find.text('Ready to send'), findsOneWidget);
   });
+
+  for (final (size, keyboard) in onItsSide) {
+    testScreen('the reference and why it was refused stay in sight on a phone ${size.width.toInt()} wide', size: size, (
+      screen,
+    ) async {
+      await _signIn(screen, invoiceDetail());
+      await showOnItsSide(screen, const InvoicePage(1042));
+      await _addReceipt(screen);
+      screen.api.problem('POST', _receiptPath, 422, 'VALIDATION_FAILED', errors: [(field: 'reference', code: 'taken')]);
+      await screen.tap(find.byType(EditableText));
+      await moveKeyboard(screen, keyboard);
+      expectInSight(screen.tester, find.byType(TextField));
+
+      await screen.type(find.byType(EditableText), 'IPN 77120');
+      await moveKeyboard(screen, 0);
+      await screen.tap(find.text('Send receipt'));
+      await moveKeyboard(screen, keyboard);
+      expectInSight(screen.tester, find.byType(TextField));
+      expectInSight(screen.tester, find.textContaining('already'));
+    });
+  }
 
   testScreen('an invoice that moved on says why the receipt was refused and shows what it is now', (screen) async {
     await _open(screen, invoiceDetail());
@@ -418,7 +441,7 @@ void main() {
 
   testScreen('an online invoice without a page to pay it on leads to the support', (screen) async {
     await _open(screen, onlineInvoice()..remove('paymentUrl'));
-    expect(find.text('The payment page is not available'), findsOneWidget);
+    expect(find.text('The payment page is not available any more'), findsOneWidget);
     await screen.tap(find.text('Contact support'));
     expect(screen.routes.visited, [const AppDestination.newTicket()]);
   });

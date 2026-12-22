@@ -3,6 +3,7 @@ import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/core/error/failure.dart';
@@ -40,6 +41,10 @@ class _FormState extends State<_Form> {
   void answer(Failure? failure) => setState(() => boxes.follow(failure));
   void change(String name) => setState(() => boxes.changed(name));
 
+  /// Whether there is something to send.
+  bool _sends = true;
+  void sends(bool now) => setState(() => _sends = now);
+
   @override
   void dispose() {
     boxes.dispose();
@@ -71,7 +76,7 @@ class _FormState extends State<_Form> {
         for (final name in _names) Padding(padding: const EdgeInsets.only(bottom: 14), child: _box(name)),
       ],
     );
-    final button = AppButton('Save', onTap: () {});
+    final button = _sends ? AppButton('Save', onTap: () {}) : null;
     final refusal = Refusal.of(boxes.refusal);
     return AppPage(
       bar: const TopBar('Profile'),
@@ -263,6 +268,31 @@ void main() {
       await shown.keyboard(0);
       await shown.answer(_limited);
       expect(find.text(_hint), findsNothing);
+    });
+
+    testScreen('opens and closes its bar with what there is to send', (screen) async {
+      final shown = await _Shown.open(screen);
+      final (open, page) = (shown.room.bottom, designPhone.height);
+      shown.form.sends(false);
+      await screen.pass(50);
+      await screen.pass(50);
+      expect(shown.room.bottom, inExclusiveRange(open, page), reason: 'the bar takes its time');
+      await screen.pass();
+      expect(shown.room.bottom, page);
+      expect(find.byType(AppButton), findsNothing);
+      shown.form.sends(true);
+      await screen.pass();
+      expect(shown.room.bottom, open);
+    });
+
+    testScreen('keeps a notice over its bar', (screen) async {
+      final shown = await _Shown.open(screen);
+      NoticeHost.of(shown._key.currentContext!).done('Profile updated');
+      await screen.pass();
+      expect(shown.of(find.byType(Notice)).bottom, lessThan(shown.of(find.byType(BottomBar)).top));
+      await shown.keyboard(300);
+      expect(shown.of(find.byType(Notice)).bottom, lessThan(shown.of(find.byType(BottomBar)).top));
+      await screen.pass(8000);
     });
 
     testScreen('ends with its button on a phone that lies on its side', size: _onItsSide, (screen) async {

@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/shares_bar.dart';
@@ -76,9 +77,7 @@ class _TitleRow extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 56),
       child: Row(
         children: [
-          Expanded(
-            child: Semantics(header: true, namesRoute: true, child: const Text('Wallet', style: AppType.heading)),
-          ),
+          const Expanded(child: Heading.page(Text('Wallet', style: AppType.heading))),
           const AccountBell(color: AppColors.onStage),
         ],
       ),

@@ -5,6 +5,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -166,10 +167,9 @@ class ValueRow extends StatelessWidget {
 
 /// The title of a part of a page, with a link to all of it.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.title, {super.key, this.end, this.quiet = false});
+  const SectionTitle(this.title, {super.key, this.quiet = false});
 
   final String title;
-  final Widget? end;
 
   /// The small grey title above a group of settings or the rows of one day, with its room above and below.
   final bool quiet;
@@ -178,19 +178,12 @@ class SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     constraints: BoxConstraints(minHeight: quiet ? 0 : 44),
     padding: quiet ? const EdgeInsets.fromLTRB(2, 22, 2, 9) : null,
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: quiet ? AppType.smallStrong.copyWith(color: context.colors.inkFaint) : AppType.subheading,
-            ),
-          ),
-        ),
-        ?end,
-      ],
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      heightFactor: 1,
+      child: Heading(
+        Text(title, style: quiet ? AppType.smallStrong.copyWith(color: context.colors.inkFaint) : AppType.subheading),
+      ),
     ),
   );
 }

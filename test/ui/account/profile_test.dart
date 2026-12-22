@@ -223,7 +223,7 @@ void main() {
       await screen.tap(_button('Send the email again'));
       expect(find.text('Too many attempts. Wait a moment and try again.'), findsOneWidget);
       await screen.tap(_button('Send the email again'));
-      expect(find.text('We sent a new email to ops@zainmobilehub.example.'), findsOneWidget);
+      expect(find.text('A new link is on its way to ops@zainmobilehub.example'), findsOneWidget);
     });
   });
 
@@ -316,7 +316,7 @@ void main() {
       screen.api.on('GET', '/store/v1/config', (_) => FakeReply.unreachable());
       await screen.signIn(AccountFamily.store, account: customer);
       await screen.show(const ProfilePage());
-      expect(find.text('Your preferences could not be read.'), findsOneWidget);
+      expect(find.text('We could not load your preferences.'), findsOneWidget);
       expect(_typed(screen.tester, 'Full name'), 'Lina Saleh');
       screen.api.example('GET', '/store/v1/config');
       await screen.tap(_button('Try again'));

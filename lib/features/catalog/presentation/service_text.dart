@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
@@ -100,7 +101,7 @@ class _Blocks extends StatelessWidget {
                 Expanded(child: _Words(block)),
               ],
             ),
-            StaffBlock(isHeading: true) => Semantics(header: true, child: _Words(block)),
+            StaffBlock(isHeading: true) => Heading(_Words(block)),
             _ => _Words(block),
           },
         ),

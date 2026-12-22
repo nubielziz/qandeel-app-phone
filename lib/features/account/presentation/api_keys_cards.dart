@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -37,7 +38,7 @@ class ApiKeyCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 3,
                 children: [
-                  Semantics(header: true, child: Text(name, style: AppType.subheading)),
+                  Heading(Text(name, style: AppType.subheading)),
                   _Prefix(prefix),
                   // Beside a large text it would leave no room for the name.
                   if (large) badge,

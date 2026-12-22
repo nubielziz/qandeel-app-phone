@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/restore_button.dart';
-import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/shares_bar.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
@@ -16,6 +16,7 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
+import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
@@ -75,7 +76,7 @@ class AccountHead extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         _Mark(merchant ? 'Merchant' : 'Retail'),
-                        _Mark('Since ${monthAndYear(account.createdAt)}'),
+                        _Mark('Since ${formatMonth(account.createdAt)}'),
                       ],
                     ),
                   ],
@@ -136,7 +137,7 @@ class _OrderNumbers extends ConsumerWidget {
         child: Column(
           children: [
             Text(
-              'Your order numbers could not be read.',
+              'We could not load your order numbers.',
               textAlign: TextAlign.center,
               style: AppType.small.copyWith(color: context.colors.stageInkSoft),
             ),
@@ -320,7 +321,7 @@ class UnreachableHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _CentredHead(
     icon: unreachableIcon(failure),
-    title: 'Your account could not be read',
+    title: 'We could not load your account',
     text: failureText(failure),
     reference: failureReference(failure),
     child: const RestoreButton(),
@@ -395,10 +396,7 @@ class _CentredHead extends StatelessWidget {
                 child: AppIcon(icon, size: 34, stroke: 1.8, color: AppColors.onStage),
               ),
               const SizedBox(height: 14),
-              Semantics(
-                header: true,
-                child: Text(title, textAlign: TextAlign.center, style: AppType.title),
-              ),
+              Heading(Text(title, textAlign: TextAlign.center, style: AppType.title)),
               const SizedBox(height: 6),
               Text(
                 text,

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
@@ -592,24 +591,13 @@ void main() {
       expect((tester.top('First'), tester.hasRunningAnimations), (0, false));
     });
 
-    testWidgets('works without animations and from a screen reader', (tester) async {
+    testWidgets('works without animations', (tester) async {
       await open(tester, stillMotion: true);
       await (await pull(tester, 240)).up();
       await tester.pump();
       expect(reads, hasLength(1));
       expect(tester.top('First'), greaterThan(0));
       expect(tester.hasRunningAnimations, isFalse);
-      reads.last.complete();
-      await tester.play(40);
-      expect(tester.top('First'), 0);
-
-      for (var i = 0; i < 2; i++) {
-        tester.semantics.customAction(
-          find.semantics.byAction(SemanticsAction.customAction),
-          const CustomSemanticsAction(label: 'Refresh'),
-        );
-      }
-      expect(reads, hasLength(2));
       reads.last.complete();
       await tester.play(40);
       expect((tester.top('First'), tester.hasRunningAnimations), (0, false));
