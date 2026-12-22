@@ -4,14 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
-import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
-import 'package:imei_hub/app/ui/motion/motion.dart';
-import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
+import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
@@ -159,6 +157,8 @@ class _FormState extends State<_Form> {
 
   void _saveAmount() {
     if (_amountDiffers) {
+      // The keyboard's "done" would close it. A saved amount does that, a refused one is typed again.
+      _focus.requestFocus();
       setState(() => _amountToSave = _amount.text);
       unawaited(_send());
     } else {
@@ -265,6 +265,45 @@ class _FormState extends State<_Form> {
     Haptics.refusal();
   }
 
+  /// The amount with its sign before it, larger than the text of a form. While it differs from what is saved, a button saves it.
+  Widget _amountField(BuildContext context) {
+    final style = AppType.heading.tabular;
+    // Back at what is saved, nothing is refused.
+    final refused = _amountDiffers ? _refusedAmount : null;
+    final busy = _amountToSave != null;
+    final save = _amountDiffers || busy
+        ? AppButton('Save', kind: ButtonKind.text, busy: busy, onTap: _saveAmount)
+        : null;
+    // A large amount needs the whole width for itself.
+    final under = context.largeText;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppField(
+          name: 'Alert me when my available balance falls below, in US dollars',
+          controller: _amount,
+          focus: _focus,
+          start: Padding(
+            padding: const EdgeInsets.only(left: 15, right: 8),
+            child: ExcludeSemantics(
+              child: Text(r'$', style: style.copyWith(color: context.colors.inkFaint)),
+            ),
+          ),
+          hint: 'Off',
+          style: style,
+          error: refused == null ? null : fieldText(refused),
+          attempt: _attempt,
+          note: 'Leave empty to turn the alert off.',
+          keyboard: const TextInputType.numberWithOptions(decimal: true),
+          action: TextInputAction.done,
+          onSubmitted: (_) => _saveAmount(),
+          end: under ? null : save,
+        ),
+        if (under) ?save,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -299,19 +338,7 @@ class _FormState extends State<_Form> {
                 ],
               ),
               const SizedBox(height: 14),
-              ListenableBuilder(
-                listenable: _amount,
-                builder: (context, _) => _AmountField(
-                  controller: _amount,
-                  focus: _focus,
-                  // Back at what is saved, nothing is refused.
-                  failure: _amountDiffers ? _refusedAmount : null,
-                  attempt: _attempt,
-                  onSave: _saveAmount,
-                  differs: _amountDiffers,
-                  busy: _amountToSave != null,
-                ),
-              ),
+              ListenableBuilder(listenable: _amount, builder: (context, _) => _amountField(context)),
             ],
           ),
         ),
@@ -399,112 +426,6 @@ class _EventRow extends StatelessWidget {
         SwitchRow(icon: icon, title: title, note: note, on: on, onChanged: onChanged),
         Remark(error: failure == null ? null : fieldText(failure!), padding: const EdgeInsets.fromLTRB(62, 0, 16, 12)),
       ],
-    );
-  }
-}
-
-/// The amount with its sign before it, larger than the text of a form. While it differs from what is saved, a button at its end
-/// saves it.
-class _AmountField extends StatelessWidget {
-  const _AmountField({
-    required this.controller,
-    required this.focus,
-    required this.failure,
-    required this.attempt,
-    required this.onSave,
-    required this.differs,
-    required this.busy,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focus;
-
-  /// Why the amount was not taken.
-  final FieldFailure? failure;
-  final int attempt;
-  final VoidCallback onSave;
-  final bool differs;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final style = AppType.heading.tabular;
-    final corners = BorderRadius.circular(14);
-    final error = failure == null ? null : fieldText(failure!);
-    final button = differs || busy ? AppButton('Save', kind: ButtonKind.text, busy: busy, onTap: onSave) : null;
-    // A large amount needs the whole width for itself.
-    final under = context.largeText;
-    return Shake(
-      signal: error == null ? null : (error, attempt),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GestureDetector(
-            // The sign and the margins belong to the field.
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: focus.requestFocus,
-            child: ListenableBuilder(
-              listenable: focus,
-              builder: (context, child) => Between(
-                on: focus.hasFocus,
-                duration: Motion.touch,
-                builder: (context, focused, child) => Container(
-                  constraints: const BoxConstraints(minHeight: 54),
-                  padding: EdgeInsets.fromLTRB(16, 3, button == null || under ? 16 : 3, 3),
-                  decoration: BoxDecoration(color: colors.over, borderRadius: corners),
-                  foregroundDecoration: BoxDecoration(
-                    borderRadius: corners,
-                    border: Border.all(
-                      color: error == null ? Color.lerp(colors.control, colors.primary, focused)! : colors.danger,
-                      width: error == null ? 1 + focused : 2,
-                    ),
-                  ),
-                  child: child,
-                ),
-                child: child,
-              ),
-              child: Row(
-                children: [
-                  ExcludeSemantics(
-                    child: Text(r'$', style: style.copyWith(color: colors.inkFaint)),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: Semantics(
-                        label: ['Alert me when my available balance falls below, in US dollars', ?error].join(', '),
-                        child: TextField(
-                          controller: controller,
-                          focusNode: focus,
-                          style: style.copyWith(color: colors.ink),
-                          autocorrect: false,
-                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          textInputAction: TextInputAction.done,
-                          // A wrong amount keeps the keyboard; a saved one closes it.
-                          onEditingComplete: onSave,
-                          decoration: InputDecoration(
-                            isDense: true,
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                            hintText: 'Off',
-                            hintStyle: style.copyWith(color: colors.inkFaint),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (!under) ?button,
-                ],
-              ),
-            ),
-          ),
-          if (under) ?button,
-          Remark(error: error, note: 'Leave empty to turn the alert off.', padding: const EdgeInsets.only(top: 8)),
-        ],
-      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -60,7 +61,7 @@ class OrderFileBox extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(required ? 'Input file' : 'Input file (optional)', style: AppType.smallStrong),
+          FieldLabel('Input file', optional: !required),
           const SizedBox(height: 7),
           switch (upload) {
             UploadRunning(:final sent, :final total) => _FileRow(

@@ -4,6 +4,7 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
+import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/core/validation/order_field.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -86,6 +87,19 @@ void main() {
         expect(text.textInputAction, lines > 1 ? TextInputAction.newline : TextInputAction.next, reason: type.name);
         await screen.type(_box, 'A' * 1200);
         expect(form.sent.last, hasLength(length), reason: type.name);
+      }
+    });
+
+    testScreen('says what to type', (screen) async {
+      for (final (type, words) in [
+        (OrderFieldType.imei, '15 digits'),
+        (OrderFieldType.imei, 'Dial *#06# on the phone to see it.'),
+        (OrderFieldType.serial, 'Serial number'),
+        (OrderFieldType.eid, '32 digits. Spaces and dashes are removed.'),
+        (OrderFieldType.macAddress, '12 hexadecimal characters, like AA:BB:CC:DD:EE:FF.'),
+      ]) {
+        await screen.show(_Form(_field(type)).page);
+        expect(find.text(words), findsOneWidget);
       }
     });
 
@@ -198,6 +212,23 @@ void main() {
     await screen.type(_box, '$_imei\n$_other\n\n4901');
     await screen.pass();
     expect(find.text('One in each line, 30 at most. 3 so far.'), findsOneWidget);
+  });
+
+  testScreen('a compact button is as wide as its words', (screen) async {
+    await screen.show(
+      partsPage([
+        Row(
+          children: [
+            const Expanded(child: Text('Result')),
+            SoftButton('Copy', compact: true, onTap: () {}),
+          ],
+        ),
+        SoftButton('Edit', onTap: () {}),
+      ]),
+    );
+    final compact = screen.tester.getSize(find.byType(SoftButton).first).width;
+    expect(compact, screen.tester.getSize(find.text('Copy')).width + 2 * 14);
+    expect(screen.tester.getSize(find.byType(SoftButton).last).width, designPhone.width - 2 * AppPage.side);
   });
 
   group('a choice', () {

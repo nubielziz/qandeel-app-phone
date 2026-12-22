@@ -516,7 +516,7 @@ class _QuantityBoxState extends State<_QuantityBox> {
       keyboard: TextInputType.number,
       action: TextInputAction.next,
       formatters: [LengthLimitingTextInputFormatter(6)],
-      tabular: true,
+      style: AppType.input.tabular,
       onChanged: widget.onChanged,
       end: Row(
         mainAxisSize: MainAxisSize.min,

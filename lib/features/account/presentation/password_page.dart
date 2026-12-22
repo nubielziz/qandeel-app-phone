@@ -53,6 +53,7 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
   final _typed = {for (final box in _Box.values) box: TextEditingController()};
   final _focus = {for (final box in _Box.values) box: FocusNode()};
   int _attempt = 0;
+  bool _shown = false;
 
   /// Typed into since the last answer: what it said about these boxes is old.
   final _edited = <_Box>{};
@@ -189,15 +190,14 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
             error: _edited.contains(box) ? null : wrong[box],
             attempt: _attempt,
             secret: true,
+            shown: _shown,
+            end: box == _Box.current
+                ? SecretEye(shown: _shown, several: true, onTap: () => setState(() => _shown = !_shown))
+                : null,
             autofill: [box.hint],
             action: box == _Box.again ? TextInputAction.done : TextInputAction.next,
             onChanged: (_) => _typedInto(box),
-            // By itself "next" would stop at the eye behind the box.
-            onSubmitted: (_) => switch (box) {
-              _Box.current => _focus[_Box.next]!.requestFocus(),
-              _Box.next => _focus[_Box.again]!.requestFocus(),
-              _Box.again => unawaited(_change()),
-            },
+            onSubmitted: box == _Box.again ? (_) => unawaited(_change()) : null,
           ),
           SizedBox(height: box == _Box.again ? 18 : 16),
         ],

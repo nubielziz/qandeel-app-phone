@@ -112,35 +112,51 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
     if (chosen != null && mounted) widget.onChanged(chosen);
   }
 
+  /// What to type, in the shop's words.
+  String? get _note => switch (widget.field.type) {
+    OrderFieldType.imei => 'Dial *#06# on the phone to see it.',
+    OrderFieldType.imeiBulk => 'One in each line, $maxImeis at most. ${imeiCount(widget.value)} so far.',
+    OrderFieldType.imeisv => '16 digits. Spaces and dashes are removed.',
+    OrderFieldType.iccid => '18 to 22 digits, starting with 89. Spaces and dashes are removed.',
+    OrderFieldType.eid => '32 digits. Spaces and dashes are removed.',
+    OrderFieldType.meid => '14 hexadecimal characters (0-9, A-F), or 18 digits.',
+    OrderFieldType.ecid => '8 to 16 hexadecimal characters (0x first is fine), or up to 20 digits.',
+    OrderFieldType.macAddress => '12 hexadecimal characters, like AA:BB:CC:DD:EE:FF.',
+    OrderFieldType.miLockCode => '6 to 64 letters, digits and dashes.',
+    OrderFieldType.boxSn => '4 to 32 letters, digits and dashes. Spaces are removed.',
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final OrderFieldBox(:field, :value, :error, :attempt, :enabled) = widget;
-    final label = field.required ? field.label : '${field.label} (optional)';
     // A list without choices takes any text, as the shop's own check does.
     if (field.type == OrderFieldType.select && field.options.isNotEmpty) {
       return ChoiceField(
-        label: label,
+        label: field.label,
+        optional: !field.required,
         value: value.isEmpty ? null : value,
         error: error,
         attempt: attempt,
         onTap: enabled ? _choose : null,
       );
     }
-    if (_isImei && _boxed && isValidImei(value)) return _imei(context, label);
+    if (_isImei && _boxed && isValidImei(value)) return _imei(context);
     final input = field.input;
     return AppField(
-      label: label,
+      label: field.label,
+      optional: !field.required,
       controller: _text,
       focus: _focus,
       error: error,
       attempt: attempt,
       enabled: enabled,
-      hint: _isImei ? '15 digits' : null,
-      note: switch (field.type) {
-        OrderFieldType.imei when error == null => 'Dial *#06# on the phone to see it.',
-        OrderFieldType.imeiBulk => 'One in each line, $maxImeis at most. ${imeiCount(value)} so far.',
+      hint: switch (field.type) {
+        OrderFieldType.imei => '15 digits',
+        OrderFieldType.serial => 'Serial number',
         _ => null,
       },
+      note: _note,
       lines: input.rows,
       keyboard: switch (input.keyboard) {
         FieldKeyboard.digits => TextInputType.number,
@@ -150,23 +166,23 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
       action: input.isArea ? TextInputAction.newline : TextInputAction.next,
       capitals: input.capitals ? TextCapitalization.characters : TextCapitalization.none,
       formatters: [LengthLimitingTextInputFormatter(input.maxLength)],
-      tabular: input.keyboard != FieldKeyboard.text,
+      style: input.keyboard == FieldKeyboard.text ? AppType.input : AppType.input.tabular,
       onChanged: _type,
     );
   }
 
-  Widget _imei(BuildContext context, String label) {
+  Widget _imei(BuildContext context) {
     final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(child: Text(widget.field.label, style: AppType.cardTitle)),
+            Expanded(child: Text(widget.field.label, style: AppType.subheading)),
             const SizedBox(width: 8),
             Text(
               widget.field.required ? 'Required' : 'Optional',
-              style: AppType.caption.copyWith(fontWeight: FontWeight.w600, color: colors.inkFaint),
+              style: AppType.captionStrong.copyWith(color: colors.inkFaint),
             ),
           ],
         ),
@@ -201,12 +217,14 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
   }
 }
 
-/// A quiet blue button inside a card, half as important as the one at the end of the page.
+/// A quiet blue button inside a card, half as important as the one at the end of the page. It is as wide as the card, or
+/// [compact]: as wide as its words.
 class SoftButton extends StatelessWidget {
-  const SoftButton(this.label, {required this.onTap, super.key, this.icon});
+  const SoftButton(this.label, {required this.onTap, super.key, this.icon, this.compact = false});
 
   final String label;
   final LucideIcon? icon;
+  final bool compact;
   final VoidCallback? onTap;
 
   @override
@@ -218,9 +236,10 @@ class SoftButton extends StatelessWidget {
       radius: corners,
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 12, vertical: 8),
         decoration: BoxDecoration(color: colors.accentSoft, borderRadius: corners),
         child: Row(
+          mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (icon case final icon?) ...[AppIcon(icon, size: 17, color: colors.accentInk), const SizedBox(width: 7)],

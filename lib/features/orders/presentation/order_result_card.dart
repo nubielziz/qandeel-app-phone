@@ -121,11 +121,9 @@ class _CopyButtonState extends ConsumerState<_CopyButton> {
   Widget build(BuildContext context) => Semantics(
     container: true,
     liveRegion: true,
-    child: IntrinsicWidth(
-      child: _end == null
-          ? SoftButton(widget.label, icon: LucideIcons.copy, onTap: _copy)
-          : SoftButton('Copied', icon: LucideIcons.check, onTap: _copy),
-    ),
+    child: _end == null
+        ? SoftButton(widget.label, icon: LucideIcons.copy, compact: true, onTap: _copy)
+        : SoftButton('Copied', icon: LucideIcons.check, compact: true, onTap: _copy),
   );
 }
 

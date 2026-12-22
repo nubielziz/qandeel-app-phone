@@ -65,9 +65,6 @@ Future<List<UploadFile>> chooseFiles(
   List<String> mimeTypes = documentKinds,
   bool several = false,
 }) async {
-  final notices = NoticeHost.of(context);
-  final choice = ref.read(fileChoiceProvider);
-  final phone = ref.read(phoneProvider);
   final source = await showSheet<_Source>(
     context,
     label: 'Add a file',
@@ -96,13 +93,25 @@ Future<List<UploadFile>> chooseFiles(
       ],
     ),
   );
-  try {
-    return switch (source) {
+  if (source == null || !context.mounted) return const [];
+  final files = await takeFrom(
+    context,
+    ref,
+    (choice) async => switch (source) {
       _Source.camera => [?await choice.takePhoto()],
       _Source.gallery => [?await choice.pickPhoto()],
       _Source.files => await choice.pickFiles(mimeTypes: mimeTypes, several: several),
-      null => const [],
-    };
+    },
+  );
+  return files ?? const [];
+}
+
+/// Brings what [choose] takes from the phone. Null when that was closed or failed, and a failure says why and what helps.
+Future<T?> takeFrom<T>(BuildContext context, WidgetRef ref, Future<T?> Function(FileChoice choice) choose) async {
+  final notices = NoticeHost.of(context);
+  final phone = ref.read(phoneProvider);
+  try {
+    return await choose(ref.read(fileChoiceProvider));
   } on ChoiceFailure catch (failure) {
     switch (failure.problem) {
       case ChoiceProblem.cameraRefused:
@@ -111,6 +120,6 @@ Future<List<UploadFile>> chooseFiles(
         notices.problem('This file could not be read. Choose another one.');
     }
     Haptics.refusal();
-    return const [];
+    return null;
   }
 }

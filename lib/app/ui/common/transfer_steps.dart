@@ -8,7 +8,6 @@ import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/logos.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/device/file_choice.dart';
-import 'package:imei_hub/app/ui/device/phone_channel.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
@@ -329,23 +328,9 @@ class ReceiptStep extends StatelessWidget {
       children: [
         ReceiptBox(key: box, slot: slot, error: fileError, attempt: attempt, enabled: enabled, onChanged: onChanged),
         const SizedBox(height: 16),
-        ExcludeSemantics(
-          child: Text.rich(
-            TextSpan(
-              text: 'Reference ',
-              children: [
-                TextSpan(
-                  text: '(optional)',
-                  style: AppType.smallMedium.copyWith(color: context.colors.inkFaint),
-                ),
-              ],
-            ),
-            style: AppType.smallStrong,
-          ),
-        ),
-        const SizedBox(height: 7),
         AppField(
-          name: 'Reference, optional',
+          label: 'Reference',
+          optional: true,
           controller: reference,
           focus: focus,
           hint: 'As shown on the receipt',
@@ -385,7 +370,7 @@ class ReceiptBox extends ConsumerStatefulWidget {
 }
 
 class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
-  /// The chosen file: its name is shown while it goes up, and a failed upload can be tried again.
+  /// The chosen file while it goes up, for its name and for another try. After that the app lets go of it.
   UploadFile? _file;
   bool _choosing = false;
 
@@ -394,21 +379,11 @@ class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
   Future<void> _take(Future<UploadFile?> Function(FileChoice choice) choose) async {
     if (_choosing) return;
     _choosing = true;
-    final notices = NoticeHost.of(context);
-    final phone = ref.read(phoneProvider);
     try {
-      final file = await choose(ref.read(fileChoiceProvider));
+      final file = await takeFrom(context, ref, choose);
       if (file == null || !mounted) return;
       widget.onChanged();
       _send(file);
-    } on ChoiceFailure catch (failure) {
-      switch (failure.problem) {
-        case ChoiceProblem.cameraRefused:
-          notices.problem('IMEI-HUB may not use the camera.', action: (label: 'Settings', onTap: phone.openSettings));
-        case ChoiceProblem.unreadable:
-          notices.problem('This file could not be read. Choose another one.');
-      }
-      Haptics.refusal();
     } finally {
       _choosing = false;
     }
@@ -427,6 +402,9 @@ class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    ref.listen(fileUploadProvider(widget.slot), (_, upload) {
+      if (upload is! UploadRunning && upload is! UploadFailed) _file = null;
+    });
     final upload = ref.watch(fileUploadProvider(widget.slot));
     final name = _file?.name ?? 'Your file';
     final error = switch (upload) {
@@ -435,7 +413,7 @@ class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
     };
     final onRemove = widget.enabled ? _remove : null;
     return Shake(
-      signal: error == null ? null : (error, widget.attempt, _file),
+      signal: error == null ? null : (error, widget.attempt, upload),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -857,11 +835,17 @@ class OnlinePaymentBar extends ConsumerStatefulWidget {
 }
 
 class _OnlinePaymentBarState extends ConsumerState<OnlinePaymentBar> {
+  bool _opening = false;
   bool _checking = false;
 
   Future<void> _open() async {
+    // A second tap before the browser is there would open the page twice.
+    if (_opening) return;
+    _opening = true;
     final notices = NoticeHost.of(context);
-    if (await ref.read(externalLauncherProvider).openInBrowserTab(widget.page)) {
+    final opened = await ref.read(externalLauncherProvider).openInBrowserTab(widget.page);
+    _opening = false;
+    if (opened) {
       if (mounted) widget.onOpened();
     } else {
       notices.problem('The payment page could not be opened. Try again.');
