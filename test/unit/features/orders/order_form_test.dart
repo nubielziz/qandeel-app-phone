@@ -601,7 +601,58 @@ void main() {
       expect(open().isSending, isFalse);
       expect(open().step, OrderStep.details);
       expect(open().draft.quantityText, '5');
+      expect(open().messages[quantityBox], 'Enter a quantity from 5 to 10.');
     });
+
+    for (final (change, before, typed, after, message) in [
+      (
+        'one per order to exactly 5',
+        serviceAnswer(fields: []),
+        null,
+        serviceAnswer(min: 5, max: 5, fields: []),
+        'This service sells 5 per order.',
+      ),
+      (
+        'exactly 5 to exactly 10',
+        serviceAnswer(min: 5, max: 5, fields: []),
+        null,
+        serviceAnswer(min: 10, max: 10, fields: []),
+        'This service sells 10 per order.',
+      ),
+      (
+        'a range to exactly 25',
+        serviceAnswer(min: 1, max: 50, fields: []),
+        '3',
+        serviceAnswer(min: 25, max: 25, fields: []),
+        'This service sells 25 per order.',
+      ),
+      (
+        'a range to one per order',
+        serviceAnswer(min: 1, max: 50, fields: []),
+        '3',
+        serviceAnswer(fields: []),
+        'This service sells 1 per order.',
+      ),
+      (
+        'packs to one pack',
+        serviceAnswer(packs: [5, 10], fields: []),
+        null,
+        serviceAnswer(packs: [100], fields: []),
+        'This service sells 100 per order.',
+      ),
+    ]) {
+      formTest('sends nothing when the quantity went from $change', () {
+        openForm(before);
+        if (typed != null) form().setQuantity(typed);
+        expect(form().proceed(), isNull);
+        serviceNow(after);
+        place();
+        expect(sends(), isEmpty);
+        expect(open().isSending, isFalse);
+        expect(open().step, OrderStep.details);
+        expect(open().messages[quantityBox], message);
+      });
+    }
 
     formTest('shows the details with the message when its checks find a problem', () {
       reachReview();
@@ -678,6 +729,16 @@ void main() {
       expect(open().step, OrderStep.details);
     });
 
+    formTest('that changes a fixed quantity takes the review back to the details and says why', () {
+      openForm(serviceAnswer(min: 1, max: 50, fields: []));
+      form().setQuantity('3');
+      form().proceed();
+      app.api.reply('GET', _serviceRoute, serviceAnswer(min: 25, max: 25, fields: []));
+      priceEvent();
+      expect(open().step, OrderStep.details);
+      expect(open().messages[quantityBox], 'This service sells 25 per order.');
+    });
+
     formTest('reads nothing while the order is sent, nor after it was placed', () {
       reachReview();
       final answer = Completer<FakeReply>();
@@ -742,6 +803,72 @@ void main() {
       place();
       time.elapse(second);
       expect(readsBehind(), [1, 1]);
+    });
+  });
+
+  group('a send again after a lost answer', () {
+    final note = field('note', required: false);
+
+    /// The first answer is lost, the service changes, and the same form is sent once more.
+    void lose(Map<String, Object?> before, Map<String, Object?> after) {
+      openForm(before);
+      form().setField('imei', imei);
+      form().proceed();
+      app.api.on('POST', _orders, (_) => FakeReply.unreachable());
+      place();
+      app.api.reply('GET', _serviceRoute, after);
+    }
+
+    for (final (change, before, after) in [
+      ('allows more than one per order', serviceAnswer(), serviceAnswer(max: 10)),
+      ('dropped an optional field', serviceAnswer(fields: [imeiField, note]), serviceAnswer()),
+      ('moved its fields', serviceAnswer(fields: [imeiField, note]), serviceAnswer(fields: [note, imeiField])),
+    ]) {
+      formTest('is the same body and key when the service $change', () {
+        openForm(before);
+        form()
+          ..setField('imei', imei)
+          ..setField('note', 'hello');
+        form().proceed();
+        app.api.on('POST', _orders, (_) => FakeReply.unreachable());
+        place();
+        app.api.reply('GET', _serviceRoute, after);
+        place();
+        final [first, again] = sends();
+        expect(again.body, first.body);
+        expect(keys().toSet(), hasLength(1));
+      });
+    }
+
+    formTest('stays so through an answer that says to slow down', () {
+      lose(serviceAnswer(), serviceAnswer(max: 10));
+      app.api.problem('POST', _orders, 429, ApiCodes.rateLimited);
+      place();
+      place();
+      expect(keys(), hasLength(3));
+      expect(keys().toSet(), hasLength(1));
+    });
+
+    formTest('is over once the API refuses the order', () {
+      lose(serviceAnswer(), serviceAnswer(max: 10));
+      app.api.problem('POST', _orders, 409, ApiCodes.insufficientFunds);
+      place();
+      app.api.on('POST', _orders, _placed);
+      place();
+      expect(sends().last.body, containsPair('quantity', 1));
+      expect(keys().last, isNot(keys().first));
+    });
+
+    formTest('is not used once something else was entered', () {
+      lose(serviceAnswer(), serviceAnswer());
+      form().setField('imei', otherImei);
+      app.api.on('POST', _orders, _placed);
+      place();
+      expect(sends().last.body, {
+        'serviceId': 42,
+        'inputs': {'imei': otherImei},
+      });
+      expect(keys().toSet(), hasLength(2));
     });
   });
 

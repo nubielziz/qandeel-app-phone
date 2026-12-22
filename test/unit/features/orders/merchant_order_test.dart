@@ -273,6 +273,21 @@ void main() {
       });
     });
 
+    test('a read that fails after an event does not lose what the lists show', () {
+      run((time, app) {
+        openAll(time, app);
+        app.api
+          ..problem('GET', _route, 500, 'INTERNAL_ERROR')
+          ..reply('GET', _route, orderAnswer(status: 'rejected'));
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(second);
+        expect(readsOfAll(app), [2, 2, 2, 2]);
+        time.elapse(half);
+        expect(shown(app).status, OrderStatus.rejected);
+        expect(readsOfAll(app), [4, 3, 3, 3]);
+      });
+    });
+
     test('a cancelled order is read once more, not told twice', () {
       run((time, app) {
         openAll(time, app);
