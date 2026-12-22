@@ -13,8 +13,9 @@ class Refusal extends StatefulWidget {
   const Refusal(this.sentence, {super.key, this.reference, this.action, this.padding = EdgeInsets.zero});
 
   /// The sentence of a failed call; null shows nothing.
-  Refusal.of(Failure? failure, {super.key, this.action, this.padding = EdgeInsets.zero})
-    : sentence = failure == null ? null : failureText(failure),
+  Refusal.of(Failure? failure, {super.key, this.padding = EdgeInsets.zero})
+    : action = null,
+      sentence = failure == null ? null : failureText(failure),
       reference = failure == null ? null : failureReference(failure);
 
   final String? sentence;

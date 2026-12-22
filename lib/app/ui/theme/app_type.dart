@@ -7,6 +7,7 @@ abstract final class AppType {
   static const amount = _Inter(60, 64, FontWeight.w800, -0.04, [FontVariation('opsz', 32)]);
   static const amountSmall = _Inter(46, 50, FontWeight.w800, -0.035, [FontVariation('opsz', 32)]);
   static const balance = _Inter(40, 42, FontWeight.w800, -0.035, [FontVariation('opsz', 32)]);
+  static const balanceSmall = _Inter(19, 25, FontWeight.w800, -0.02, [FontVariation('opsz', 19)]);
   static const welcome = _Inter(34, 39, FontWeight.w800, -0.035, [FontVariation('opsz', 32)]);
   static const largeTitle = _Inter(32, 36, FontWeight.w800, -0.03, [FontVariation('opsz', 32)]);
   static const tabTitle = _Inter(30, 36, FontWeight.w800, -0.03, [FontVariation('opsz', 30)]);
@@ -18,6 +19,7 @@ abstract final class AppType {
   static const heading = _Inter(20, 26, FontWeight.w700, -0.02, [FontVariation('opsz', 20)]);
   static const subheading = _Inter(17, 23, FontWeight.w600, -0.01, [FontVariation('opsz', 17)]);
   static const price = _Inter(17, 22, FontWeight.w800, -0.02, [FontVariation('opsz', 17)]);
+  static const priceNew = _Inter(18, 22, FontWeight.w800, -0.02, [FontVariation('opsz', 18)]);
   static const buttonLarge = _Inter(17, 23, FontWeight.w700, -0.01, [FontVariation('opsz', 17)]);
   static const button = _Inter(16, 22, FontWeight.w700, -0.01, [FontVariation('opsz', 16)]);
   static const buttonSmall = _Inter(15, 22, FontWeight.w700, -0.01, [FontVariation('opsz', 15)]);
@@ -25,6 +27,7 @@ abstract final class AppType {
   static const body = _Inter(15, 22, FontWeight.w400, 0, [FontVariation('opsz', 15)]);
   static const bodyStrong = _Inter(15, 22, FontWeight.w600, 0, [FontVariation('opsz', 15)]);
   static const cardTitle = _Inter(14, 18, FontWeight.w700, -0.01);
+  static const cardTitleLarge = _Inter(15, 19, FontWeight.w700, -0.01, [FontVariation('opsz', 15)]);
   static const segment = _Inter(14, 20, FontWeight.w700, 0);
   static const small = _Inter(13, 19, FontWeight.w400, 0);
   static const smallMedium = _Inter(13, 19, FontWeight.w500, 0);
@@ -33,6 +36,7 @@ abstract final class AppType {
   static const caption = _Inter(12, 16, FontWeight.w400, 0);
   static const captionStrong = _Inter(12, 16, FontWeight.w600, 0);
   static const tiny = _Inter(11, 14, FontWeight.w600, 0);
+  static const label = _Inter(10.5, 14, FontWeight.w800, 0.04);
   static const digit = _Inter(18, 24, FontWeight.w700, 0, [FontVariation('opsz', 18)]);
   static const codeDigit = _Inter(27, 32, FontWeight.w800, 0, [FontVariation('opsz', 27)]);
   static const key = _Inter(25, 30, FontWeight.w600, 0, [FontVariation('opsz', 25)]);

@@ -78,9 +78,6 @@ class _PriceList extends ConsumerStatefulWidget {
 }
 
 class _PriceListState extends ConsumerState<_PriceList> {
-  /// The list is asked for when the person stops typing.
-  static const _typingPause = Duration(milliseconds: 300);
-
   final _typed = TextEditingController();
   Timer? _pause;
 
@@ -107,7 +104,7 @@ class _PriceListState extends ConsumerState<_PriceList> {
     if (text.isEmpty) {
       setState(() => _search = '');
     } else {
-      _pause = Timer(_typingPause, () => setState(() => _search = text));
+      _pause = Timer(SearchBox.typingPause, () => setState(() => _search = text));
     }
   }
 

@@ -265,12 +265,6 @@ void main() {
       expect(form.sent.last, '+962 7991234567');
     });
 
-    testScreen('one that cannot be changed opens nothing', (screen) async {
-      await screen.show(partsPage([PhoneField(value: '+962 7', enabled: false, onChanged: (_) => fail('changed'))]));
-      await screen.tap(find.byType(Flag));
-      expect(find.byType(CountryList), findsNothing);
-    });
-
     testScreen('is one field and one button for a screen reader', (screen) async {
       final semantics = screen.tester.ensureSemantics();
       await screen.show(partsPage([PhoneField(value: '+1 242 5550100', error: 'Wrong.', onChanged: (_) {})]));
@@ -485,7 +479,6 @@ void main() {
       PhoneField(value: '+962 7 9000 0000', onChanged: (_) {}),
       PhoneField(value: '+1 242 555 0100', onChanged: (_) {}),
       PhoneField(value: '+962 7', error: 'Enter a phone number with 7 to 15 digits.', onChanged: (_) {}),
-      PhoneField(value: '+962 7 9000 0000', enabled: false, onChanged: (_) {}),
     ]),
   );
 }

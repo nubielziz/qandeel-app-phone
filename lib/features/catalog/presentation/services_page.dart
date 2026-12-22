@@ -288,7 +288,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
                 sliver: SliverToBoxAdapter(
                   child: Loaded(
                     list,
-                    waiting: const ServicesBones(rows: 3),
+                    waiting: const ServicesBones(),
                     onRetry: () => _refresh(shown),
                     builder: (_) =>
                         _Nothing(query: shown, plain: plain, filtered: filters.isNotEmpty, onChanged: _show),
@@ -316,7 +316,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     children: [
       Loaded(
         opened,
-        waiting: const ServicesBones(rows: 3),
+        waiting: const ServicesBones(),
         onRetry: () => refreshOrTell(context, ref.read(catalogCategoriesProvider.notifier).refresh),
         builder: (_) => const SizedBox.shrink(),
       ),

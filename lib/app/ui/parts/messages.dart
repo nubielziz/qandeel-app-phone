@@ -25,7 +25,6 @@ class StageMessage extends StatelessWidget {
   });
 
   static const _ring = 236.0;
-  static const _track = Color(0x57ffffff);
 
   final LucideIcon icon;
   final String title;
@@ -87,7 +86,7 @@ class StageMessage extends StatelessWidget {
                   size: Size.square(ring),
                   shape: OrbitShape.box(ring, ball: 0.856),
                   value: const AlwaysStoppedAnimation(OrbitValue(22)),
-                  track: _track,
+                  track: AppColors.stageOrbit,
                   waits: false,
                   child: Container(
                     width: ring * 0.39,

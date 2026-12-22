@@ -127,7 +127,7 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     // How dark the theme is, while one fades into the other.
-    final night = colors.stageEdge.a / AppColors.dark.stageEdge.a;
+    final night = colors.night;
     return LayoutBuilder(
       builder: (context, room) {
         // A little wider than the phone, as in the design; not larger than the picture itself on a tablet.
@@ -236,7 +236,7 @@ class _RingShadow extends CustomPainter {
   void paint(Canvas canvas, Size size) => canvas
     ..clipRect(Rect.fromLTRB(_from * scale, 0, _to * scale, size.height))
     ..translate(0, _below * scale)
-    ..drawPath(shape.band(_Hero._value.value, OrbitHalf.front), Paint()..color = const Color(0x57000000));
+    ..drawPath(shape.band(_Hero._value.value, OrbitHalf.front), Paint()..color = AppColors.ringShade);
 
   @override
   bool shouldRepaint(_RingShadow old) => old.shape != shape || old.scale != scale;

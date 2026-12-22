@@ -241,7 +241,7 @@ class _Price extends ConsumerWidget {
                         decoration: TextDecoration.lineThrough,
                       ),
                     ),
-                    Text(now, style: AppType.price.tabular.copyWith(fontSize: 18, height: 22 / 18)),
+                    Text(now, style: AppType.priceNew.tabular),
                   ],
                 ),
                 if (change != null)

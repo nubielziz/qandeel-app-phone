@@ -83,8 +83,6 @@ class _ControlsPageState extends State<ControlsPage> {
         spacing: 8,
         runSpacing: 8,
         children: [
-          StateBadge.pending(),
-          StateBadge.processing(),
           StateBadge.completed(),
           StateBadge.rejected(),
           StateBadge('Paid', tone: Tone.success),

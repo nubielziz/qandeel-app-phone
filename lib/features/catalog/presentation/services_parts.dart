@@ -288,9 +288,9 @@ class ImeiNote extends StatelessWidget {
 
 /// The place of the services while they are read.
 class ServicesBones extends StatelessWidget {
-  const ServicesBones({required this.rows, super.key});
+  const ServicesBones({super.key});
 
-  final int rows;
+  static const _rows = 3;
 
   @override
   Widget build(BuildContext context) => Breathing(
@@ -298,7 +298,7 @@ class ServicesBones extends StatelessWidget {
     child: Column(
       spacing: ServiceRow.gap,
       children: [
-        for (var i = 0; i < rows; i++)
+        for (var i = 0; i < _rows; i++)
           ServiceRow([for (var j = 0; j < ServiceRow.columnsOf(context); j++) const ServiceCardBones()]),
       ],
     ),

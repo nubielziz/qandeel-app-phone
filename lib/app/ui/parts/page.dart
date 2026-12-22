@@ -92,7 +92,7 @@ class TopBar extends StatelessWidget {
   /// The colour of the title and the arrow, on a stage or a picture.
   final Color? color;
 
-  /// Whether the page closes instead of going back, as the camera does.
+  /// Whether the page closes instead of going back, as Add funds and a placed order do.
   final bool close;
   final VoidCallback? onBack;
 

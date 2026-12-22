@@ -237,7 +237,7 @@ class CardLogo extends StatelessWidget {
               color: context.colors.plate,
               borderRadius: BorderRadius.circular(tall ? 20 : 18),
               boxShadow: const [
-                BoxShadow(color: Color(0xb3000000), offset: Offset(0, 10), blurRadius: 20, spreadRadius: -10),
+                BoxShadow(color: AppColors.plateShade, offset: Offset(0, 10), blurRadius: 20, spreadRadius: -10),
               ],
             ),
             child: logo,
@@ -293,7 +293,7 @@ class RunningOrderCard extends StatelessWidget {
                     title,
                     maxLines: context.largeText ? null : 2,
                     overflow: context.largeText ? null : TextOverflow.ellipsis,
-                    style: AppType.cardTitle.copyWith(color: AppColors.onStage, fontSize: large ? 15 : null),
+                    style: (large ? AppType.cardTitleLarge : AppType.cardTitle).copyWith(color: AppColors.onStage),
                   ),
                   if (note case final note?) ...[
                     SizedBox(height: large ? 4 : 2),

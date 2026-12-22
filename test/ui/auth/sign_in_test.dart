@@ -100,9 +100,9 @@ void main() {
   screenPictures(
     'auth_in_sign_in_wrong',
     prepare: (screen) async => screen.api.problem('POST', _signIn, 401, 'UNAUTHORIZED'),
-    page: () => const SignInPage(email: _address),
+    page: SignInPage.new,
     after: (screen) async {
-      await screen.type(_passwordBox, _password);
+      await _fill(screen);
       await screen.tap(_button('Sign in'));
     },
   );
@@ -111,9 +111,9 @@ void main() {
     'auth_in_sign_in_refused',
     prepare: (screen) async =>
         screen.api.problem('POST', _signIn, 429, 'RATE_LIMITED', headers: const {'retry-after': '40'}),
-    page: () => const SignInPage(email: _address),
+    page: SignInPage.new,
     after: (screen) async {
-      await screen.type(_passwordBox, _password);
+      await _fill(screen);
       await screen.tap(_button('Sign in'));
     },
   );
@@ -340,7 +340,8 @@ void main() {
       final gate = Completer<void>();
       screen.app.human.gate = gate.future;
       screen.api.reply('POST', _signInLink, null);
-      await screen.show(const SignInPage(email: _address));
+      await screen.show(const SignInPage());
+      await screen.type(_emailBox, _address);
       await screen.tap(find.text('Email me a sign-in link'));
       await screen.settle();
       await screen.tap(_button('Email me the link'));
@@ -443,7 +444,8 @@ void main() {
       final gate = Completer<void>();
       final phone = _Phone(screen, copied: _link)..gate = gate.future;
       screen.api.reply('POST', _signInLink, null);
-      await screen.show(const SignInPage(email: _address));
+      await screen.show(const SignInPage());
+      await screen.type(_emailBox, _address);
       await screen.tap(find.text('Email me a sign-in link'));
       await screen.settle();
       await screen.tap(_button('Email me the link'));

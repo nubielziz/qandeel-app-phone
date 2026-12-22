@@ -25,17 +25,14 @@ import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 
 /// The one sign-in form, for customers and merchants alike. What follows shows in the session, which the app's root listens to.
 class SignInPage extends ConsumerStatefulWidget {
-  const SignInPage({super.key, this.email = ''});
-
-  /// An address that is already known, such as the one a new password was set for.
-  final String email;
+  const SignInPage({super.key});
 
   @override
   ConsumerState<SignInPage> createState() => _SignInPageState();
 }
 
 class _SignInPageState extends ConsumerState<SignInPage> {
-  late final _email = TextEditingController(text: widget.email);
+  final _email = TextEditingController();
   final _password = TextEditingController();
 
   /// A wrong address and a wrong password are answered alike, and the sentence for both stands under the password.

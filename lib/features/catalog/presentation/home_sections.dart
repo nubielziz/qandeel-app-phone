@@ -94,7 +94,7 @@ class _Highlight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final night = nightOf(colors);
+    final night = colors.night;
     final ground = Color.lerp(colors.accentSoft, colors.page, night / 2)!;
     return DecoratedBox(
       decoration: BoxDecoration(

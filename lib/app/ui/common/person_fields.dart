@@ -21,11 +21,9 @@ class CountryField extends StatelessWidget {
     required this.onChanged,
     super.key,
     this.label = 'Country',
-    this.hint = 'Select your country',
     this.error,
     this.attempt = 0,
     this.note,
-    this.enabled = true,
   });
 
   /// ISO 3166-1 alpha-2, or empty while none is chosen.
@@ -35,22 +33,20 @@ class CountryField extends StatelessWidget {
   final List<Country>? offered;
   final ValueChanged<String> onChanged;
   final String label;
-  final String hint;
   final String? error;
   final int attempt;
   final String? note;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) => ChoiceField(
     label: label,
-    hint: hint,
+    hint: 'Select your country',
     value: country.isEmpty ? null : countryName(country),
     leading: Flag(country),
     error: error,
     attempt: attempt,
     note: note,
-    onTap: enabled && offered != null
+    onTap: offered != null
         ? () async {
             FocusManager.instance.primaryFocus?.unfocus();
             final chosen = await showCountrySheet(context, countries: offered!, chosen: country);
@@ -75,8 +71,6 @@ class PhoneField extends StatefulWidget {
     this.focus,
     this.error,
     this.attempt = 0,
-    this.note,
-    this.enabled = true,
     this.action = TextInputAction.next,
     this.onSubmitted,
   });
@@ -91,8 +85,6 @@ class PhoneField extends StatefulWidget {
   final FocusNode? focus;
   final String? error;
   final int attempt;
-  final String? note;
-  final bool enabled;
   final TextInputAction action;
   final ValueChanged<String>? onSubmitted;
 
@@ -232,8 +224,6 @@ class _PhoneFieldState extends State<PhoneField> {
       focus: _focus,
       error: widget.error,
       attempt: widget.attempt,
-      note: widget.note,
-      enabled: widget.enabled,
       keyboard: TextInputType.phone,
       action: widget.action,
       autofill: const [AutofillHints.telephoneNumber],
@@ -250,7 +240,7 @@ class _PhoneFieldState extends State<PhoneField> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Pressable(
-            onTap: widget.enabled ? _choose : null,
+            onTap: _choose,
             radius: BorderRadius.circular(13),
             label: dial == null ? 'Choose the calling code' : 'Calling code $dial, ${countryName(_flag!)}',
             child: ConstrainedBox(
@@ -265,10 +255,7 @@ class _PhoneFieldState extends State<PhoneField> {
                       const SizedBox(width: 7),
                       Text(
                         dial,
-                        style: AppType.input.tabular.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: widget.enabled ? colors.ink : colors.disabledInk,
-                        ),
+                        style: AppType.input.tabular.copyWith(fontWeight: FontWeight.w600, color: colors.ink),
                       ),
                     ],
                     const SizedBox(width: 5),

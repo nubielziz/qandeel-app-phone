@@ -104,19 +104,11 @@ void main() {
       }
     });
 
-    testScreen('says when it may stay empty, and is locked while the form is sent', (screen) async {
+    testScreen('says when it may stay empty', (screen) async {
       await screen.show(
-        partsPage([
-          OrderFieldBox(
-            field: _field(OrderFieldType.imei, required: false),
-            value: '',
-            enabled: false,
-            onChanged: (_) {},
-          ),
-        ]),
+        partsPage([OrderFieldBox(field: _field(OrderFieldType.imei, required: false), value: '', onChanged: (_) {})]),
       );
       expect(find.text('Box (optional)'), findsOneWidget);
-      expect(screen.tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
     });
 
     testScreen('takes over a value from outside', (screen) async {

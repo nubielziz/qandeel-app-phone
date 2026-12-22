@@ -231,6 +231,17 @@ final class AppColors extends ThemeExtension<AppColors> {
   static const stageMark = Color(0x24ffffff);
   static const stageTrack = Color(0x2effffff);
 
+  /// The whole ring around the sign of a message, which nothing runs along.
+  static const stageOrbit = Color(0x57ffffff);
+
+  /// The steps of an order on the stage: those that are done, and the rings of those to come.
+  static const stageStep = Color(0x29ffffff);
+  static const stageStepRest = Color(0x4dffffff);
+
+  /// Under a logo that lies on a photo, and under the ring over the picture of the welcome page.
+  static const plateShade = Color(0xb3000000);
+  static const ringShade = Color(0x57000000);
+
   /// Words on the stage that lead somewhere, and those that say what is wrong.
   static const stageLink = Color(0xffa9cbf5);
   static const stageWarning = Color(0xfff7a8a8);
@@ -249,6 +260,9 @@ final class AppColors extends ThemeExtension<AppColors> {
   static const done = Color(0xff15803d);
 
   static const scrim = Color(0x8f000000);
+
+  /// 0 in the light theme and 1 in the dark one, and between them while one fades into the other.
+  double get night => stageEdge.a / dark.stageEdge.a;
 
   final Color page;
 

@@ -286,10 +286,7 @@ class _SmallBalance extends ConsumerWidget {
     final amount = FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
-      child: BalanceText(
-        balance.available,
-        style: AppType.heading.tabular.copyWith(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.onStage),
-      ),
+      child: BalanceText(balance.available, style: AppType.balanceSmall.tabular.copyWith(color: AppColors.onStage)),
     );
     if (!_isOpen(ref)) return amount;
     return Pressable(

@@ -21,7 +21,6 @@ class ApiPicture extends ConsumerWidget {
     super.key,
     this.fit = BoxFit.cover,
     this.width = 220,
-    this.label,
     this.ground,
   });
 
@@ -32,9 +31,6 @@ class ApiPicture extends ConsumerWidget {
 
   /// About how wide it is shown: a large picture is decoded no larger than that.
   final double width;
-
-  /// What it shows, for a picture that says something the text beside it does not.
-  final String? label;
 
   /// The light plate a logo lies on: the white around the logo takes this colour.
   final Color? ground;
@@ -54,8 +50,7 @@ class ApiPicture extends ConsumerWidget {
       colorBlendMode: BlendMode.modulate,
       width: double.infinity,
       height: double.infinity,
-      excludeFromSemantics: label == null,
-      semanticLabel: label,
+      excludeFromSemantics: true,
       gaplessPlayback: true,
       errorBuilder: (_, _, _) => instead,
       frameBuilder: (context, child, frame, atOnce) => atOnce

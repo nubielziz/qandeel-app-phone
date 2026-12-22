@@ -189,7 +189,7 @@ class _MailRingState extends State<_MailRing> with SingleTickerProviderStateMixi
     final size = MailSentPage._ring * widget.scale;
     final corners = BorderRadius.circular(27 * widget.scale);
     // How dark the theme is, while one fades into the other: a dark plate shines at its edges.
-    final night = colors.stageEdge.a / AppColors.dark.stageEdge.a;
+    final night = colors.night;
     return ExcludeSemantics(
       child: Orbit(
         size: Size.square(size),

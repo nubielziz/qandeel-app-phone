@@ -37,19 +37,9 @@ import 'package:imei_hub/features/shop/domain/shop_menu.dart';
 /// Between two sections of the home page.
 const homeGap = 22.0;
 
-/// How dark the theme is, from 0 to 1, so that both looks fade into each other while it changes.
-double nightOf(AppColors colors) => colors.stageEdge.a / AppColors.dark.stageEdge.a;
-
 /// The title of a part of the home page, with the staff's label and the way to all of it.
 class HomeTitle extends StatelessWidget {
-  const HomeTitle(
-    this.title, {
-    super.key,
-    this.subtitle,
-    this.label,
-    this.onAll,
-    this.padding = const EdgeInsets.symmetric(horizontal: AppPage.side),
-  });
+  const HomeTitle(this.title, {super.key, this.subtitle, this.label, this.onAll});
 
   /// The height of a title of one line, for the grey shape in its place.
   static double heightOf(BuildContext context) => math.max(48, context.lineOf(AppType.heading));
@@ -58,11 +48,10 @@ class HomeTitle extends StatelessWidget {
   final String? subtitle;
   final ShopLabel? label;
   final VoidCallback? onAll;
-  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: padding,
+    padding: const EdgeInsets.symmetric(horizontal: AppPage.side),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -201,7 +190,7 @@ class _TypeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     // The bright pictures sink into the cards of the dark theme.
-    final night = nightOf(colors);
+    final night = colors.night;
     final picture = switch (type) {
       ServiceType.rent ||
       ServiceType.unknown => Center(child: AppIcon(iconOfType(type), size: 32, stroke: 1.8, color: colors.accentInk)),

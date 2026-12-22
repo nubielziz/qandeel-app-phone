@@ -119,7 +119,7 @@ class ServicePicture extends StatelessWidget {
     final picture = ColoredBox(
       color: colors.boneWide,
       child: ColorFiltered(
-        colorFilter: _shade(context.night),
+        colorFilter: _shade(colors.night),
         child: ClipRect(
           // Its lower edge lies under the sheet: what the picture shows moves up into the part that is seen.
           child: FractionallySizedBox(
@@ -150,7 +150,7 @@ class ServicePicture extends StatelessWidget {
                 center: const Alignment(0.06, -0.32),
                 radius: 0.9,
                 colors: [
-                  for (final shade in const [0, 0.25, 0.72, 1]) colors.page.withValues(alpha: shade * context.night),
+                  for (final shade in const [0, 0.25, 0.72, 1]) colors.page.withValues(alpha: shade * colors.night),
                 ],
                 stops: const [0.3, 0.58, 0.84, 1],
               ),
@@ -345,7 +345,7 @@ class OnPictureButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final night = dark ? 1.0 : context.night;
+    final night = dark ? 1.0 : context.colors.night;
     return Pressable(
       onTap: onTap,
       label: label,
@@ -370,11 +370,6 @@ class OnPictureButton extends StatelessWidget {
       ),
     );
   }
-}
-
-extension ServiceNight on BuildContext {
-  /// 0 in the light theme and 1 in the dark one, and between them while the theme fades.
-  double get night => colors.stageEdge.a / AppColors.dark.stageEdge.a;
 }
 
 /// Whether there is a photo for the head of the page. Without one it is the dark stage.
