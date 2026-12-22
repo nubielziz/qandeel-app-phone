@@ -58,7 +58,7 @@ class _LinkRequestPageState extends ConsumerState<LinkRequestPage> {
   void _answered(ActionState<String>? _, ActionState<String> now) {
     switch (now) {
       case ActionFailed(:final failure):
-        if (FormProblems.of(failure, boxes: const [_emailBox]).first != null) _emailFocus.requestFocus();
+        if (FormProblems.of(failure, boxes: const [_emailBox]).first != null) goToBox(_emailFocus);
       // Who went back while it was sent is on another page already, which must stay.
       case ActionDone(value: final address) when ModalRoute.of(context)?.isCurrent ?? false:
         unawaited(

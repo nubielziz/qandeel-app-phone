@@ -81,13 +81,18 @@ final class _Phone {
       ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method != 'Clipboard.getData') return null;
         read++;
-        return copied == null ? null : {'text': copied};
+        final text = copied;
+        if (gate case final gate?) await gate;
+        return text == null ? null : {'text': text};
       });
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
   }
 
   String? copied;
   int read = 0;
+
+  /// While it is open the clipboard has not answered yet.
+  Future<void>? gate;
 }
 
 /// The app's root as far as these pages know it: it says why a session ended.
@@ -164,11 +169,16 @@ void main() {
       screen.api
         ..on('POST', _signIn, (_) => _opened(screen, 'done'))
         ..example('GET', '/store/v1/me');
+      final gate = Completer<void>();
+      screen.app.human.gate = gate.future;
       await screen.show(const SignInPage());
       expect(_errorOf(screen, 'Password'), isNull);
       await _fill(screen, email: ' $_address ');
       await screen.tester.tap(_button('Sign in'));
       await screen.tester.tap(_button('Sign in'));
+      await screen.pass();
+      expect(screen.tester.widget<AppButton>(_button('Sign in')).busy, isTrue);
+      gate.complete();
       await screen.pass();
       final request = screen.api.sent('POST', _signIn).single;
       expect(request.body, {'email': _address, 'password': _password});
@@ -189,6 +199,18 @@ void main() {
       expect(_errorOf(screen, 'Password'), _required);
       expect(_focused(screen, _passwordBox), isTrue);
       expect(screen.api.requests, isEmpty);
+    });
+
+    testScreen('brings a wrong box back that was scrolled away from the keyboard', size: smallPhone, (screen) async {
+      screen.tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await screen.show(const SignInPage());
+      await screen.type(_emailBox, 'ops');
+      await screen.tap(_button('Sign in'));
+      await screen.pass();
+      expect(_focused(screen, _emailBox), isTrue);
+      final (label, sentence) = (find.text('Email address'), find.text(_required).first);
+      expect(screen.tester.getTopLeft(label).dy, greaterThan(100), reason: 'under the bar');
+      expect(screen.tester.getBottomLeft(sentence).dy, lessThan(360), reason: 'over the keyboard');
     });
 
     testScreen('says under the password that one of the two is wrong, and keeps both', (screen) async {
@@ -336,7 +358,8 @@ void main() {
         expect(find.text(title), findsOneWidget);
         expect(_typed(screen, _emailBox), _address);
 
-        await screen.tap(_button(submit));
+        await screen.tester.tap(_button(submit));
+        await screen.tester.tap(_button(submit));
         await screen.settle();
         expect(screen.api.sent('POST', route).single.body, {'email': _address});
         expect(find.byType(LinkRequestPage, skipOffstage: false), findsNothing);
@@ -448,6 +471,36 @@ void main() {
       expect(screen.routes.visited, [const AppDestination.setPasswordLink('xyz')]);
       await screen.pass(1000);
       expect(box, findsNothing);
+    });
+
+    testScreen('opens one sheet for two quick taps', (screen) async {
+      final gate = Completer<void>();
+      _Phone(screen).gate = gate.future;
+      await show(screen);
+      await screen.tap(_button('Paste the link'));
+      await screen.tap(_button('Paste the link'));
+      gate.complete();
+      await screen.pass(1000);
+      expect(_button('Open the link'), findsOneWidget);
+    });
+
+    testScreen('opens nothing for who went back before the clipboard answered', (screen) async {
+      final gate = Completer<void>();
+      final phone = _Phone(screen, copied: _link)..gate = gate.future;
+      screen.api.reply('POST', _signInLink, null);
+      await screen.show(const SignInPage(email: _address));
+      await screen.tap(find.text('Email me a sign-in link'));
+      await screen.settle();
+      await screen.tap(_button('Email me the link'));
+      await screen.settle();
+      await screen.tester.tap(_button('Paste the link'));
+      await screen.tester.tap(_button('Use a different email'));
+      await screen.tester.pump(const Duration(milliseconds: 20));
+      gate.complete();
+      await screen.settle();
+      expect(phone.read, 1);
+      expect(screen.routes.visited, isEmpty);
+      expect(find.byType(SignInPage), findsOneWidget);
     });
 
     testScreen('goes nowhere when the sheet is closed', (screen) async {

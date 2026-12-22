@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -116,6 +117,20 @@ class EmailField extends StatelessWidget {
     action: action,
     autofill: autofill,
     onSubmitted: onSubmitted,
+  );
+}
+
+/// Leads to a wrong box. The focus alone does not bring back a box that has it already and was scrolled away on the way to the
+/// button.
+void goToBox(FocusNode box) {
+  box.requestFocus();
+  final context = box.context!;
+  final field = context.findRenderObject()! as RenderBox;
+  field.showOnScreen(
+    // Its name and its problem come along.
+    rect: (Offset.zero & field.size).inflate(MediaQuery.textScalerOf(context).scale(48)),
+    duration: context.motion(Motion.change),
+    curve: Motion.enterCurve,
   );
 }
 

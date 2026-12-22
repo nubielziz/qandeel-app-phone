@@ -21,7 +21,8 @@ Future<void> pasteEmailedLink(BuildContext context, WidgetRef ref) async {
   final routes = Go.of(context);
   final notices = NoticeHost.of(context);
   final copied = (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
-  if (!context.mounted) return;
+  // Who tapped twice or went back meanwhile is on another page.
+  if (!context.mounted || !(ModalRoute.isCurrentOf(context) ?? false)) return;
   final destination = copied.isEmpty
       ? await showSheet<AppDestination>(context, label: 'Paste the link', builder: (_) => const _LinkSheet())
       : links.fromEmailedLink(copied);

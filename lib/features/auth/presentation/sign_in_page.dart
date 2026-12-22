@@ -69,9 +69,9 @@ class _SignInPageState extends ConsumerState<SignInPage> {
       case ActionFailed(:final failure):
         switch (_problemsOf(failure).first) {
           case _emailBox:
-            _emailFocus.requestFocus();
+            goToBox(_emailFocus);
           case _passwordBox:
-            _passwordFocus.requestFocus();
+            goToBox(_passwordFocus);
         }
       case ActionDone():
         // Now the phone may offer to keep the password.
