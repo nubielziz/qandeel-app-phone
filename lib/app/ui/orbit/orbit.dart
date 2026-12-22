@@ -61,8 +61,9 @@ class Orbit extends StatelessWidget {
         clipBehavior: Clip.none,
         alignment: Alignment.center,
         children: [
-          band(OrbitHalf.behind),
-          ball(OrbitHalf.behind),
+          // A painted box would take the taps meant for what lies beside the ring.
+          IgnorePointer(child: band(OrbitHalf.behind)),
+          IgnorePointer(child: ball(OrbitHalf.behind)),
           ?child,
           IgnorePointer(child: band(OrbitHalf.front)),
           IgnorePointer(child: ball(OrbitHalf.front)),

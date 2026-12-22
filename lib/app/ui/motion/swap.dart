@@ -73,11 +73,14 @@ class PageSwap extends StatelessWidget {
   /// Another key or another type is another page.
   final Widget child;
 
+  /// One and the same function for every build: with a new one the switcher would start the pages that already leave again.
+  static Widget _over(Widget child, Animation<double> shown) => FadeTransition(opacity: _OnlyIn(shown), child: child);
+
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
     duration: context.motion(Motion.enter),
     switchInCurve: Motion.enterCurve,
-    transitionBuilder: (child, shown) => FadeTransition(opacity: _OnlyIn(shown), child: child),
+    transitionBuilder: _over,
     layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
     child: child,
   );

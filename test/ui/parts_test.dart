@@ -1,0 +1,776 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/icons/app_icon.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/icons/svg_path.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/once.dart';
+import 'package:imei_hub/app/ui/orbit/orbit.dart';
+import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
+import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/cards.dart';
+import 'package:imei_hub/app/ui/parts/choices.dart';
+import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
+import 'package:imei_hub/app/ui/parts/keypad.dart';
+import 'package:imei_hub/app/ui/parts/messages.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
+import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/rows.dart';
+import 'package:imei_hub/app/ui/parts/skeletons.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/app/ui/theme/theme_choice.dart';
+import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/storage/json_store.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/pump.dart';
+
+const _imei = '353012345678901';
+const _otherImei = '490154203237518';
+const _problem = 'Enter a valid email address.';
+
+Widget _column(List<Widget> children, {Brightness brightness = Brightness.light}) => themed(
+  SafeArea(child: Column(children: children)),
+  brightness: brightness,
+);
+
+/// Lets [time] pass frame by frame, as on a phone.
+Future<void> _run(WidgetTester tester, Duration time) async {
+  const frame = Duration(milliseconds: 16);
+  for (var past = Duration.zero; past <= time; past += frame) {
+    await tester.pump(frame);
+  }
+}
+
+String _words(SemanticsNode node) => node.getSemanticsData().label.replaceAll('\n', ', ');
+
+/// What TalkBack reads, one entry for every stop.
+List<String> _spoken(WidgetTester tester) => [
+  for (final node in tester.semantics.simulatedAccessibilityTraversal()) _words(node),
+];
+
+/// The stop where TalkBack reads [words], with its state and what a double tap does.
+SemanticsFinder _stop(String words) => find.semantics.byPredicate(
+  (node) => !node.isMergedIntoParent && _words(node) == words,
+  describeMatch: (_) => 'stop "$words"',
+);
+
+/// The movement that [part] gives to what it holds.
+Matrix4 _movement(WidgetTester tester, Type part) =>
+    tester.widget<Transform>(find.descendant(of: find.byType(part), matching: find.byType(Transform)).first).transform;
+
+/// Opens a page with a [NoticeHost]; the state shows its notices.
+Future<NoticeHostState> _noticeHost(WidgetTester tester) async {
+  await tester.pumpWidget(themed(const NoticeHost(child: SizedBox.expand())));
+  return tester.state(find.byType(NoticeHost));
+}
+
+void main() {
+  setUpAll(loadAppFont);
+
+  group('Buttons', () {
+    var paid = 0;
+    setUp(() => paid = 0);
+    Widget pay({bool busy = false, Brightness brightness = Brightness.light}) =>
+        _column([AppButton('Pay', busy: busy, onTap: () => paid++)], brightness: brightness);
+    final button = find.byType(AppButton);
+
+    testWidgets('a busy button takes no tap, keeps its size and asks to wait', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(pay());
+      final size = tester.getSize(button);
+      await tester.tap(button);
+      expect(paid, 1);
+
+      await tester.pumpWidget(pay(busy: true));
+      await _run(tester, Motion.enter);
+      expect(find.byType(OrbitSpinner), findsOneWidget);
+      expect(tester.getSize(button), size);
+      await tester.tap(button);
+      expect(paid, 1);
+      expect(_stop('Pay, please wait'), isSemantics(isButton: true, isEnabled: false, hasTapAction: false));
+
+      await tester.pumpWidget(pay());
+      await _run(tester, Motion.enter);
+      expect(find.byType(OrbitSpinner), findsNothing);
+      await tester.tap(button);
+      expect(paid, 2);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a fast answer shows no ring', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(pay(busy: true));
+      await tester.pump(Motion.touch - const Duration(milliseconds: 10));
+      expect(find.byType(OrbitSpinner), findsNothing);
+      await tester.pumpWidget(pay());
+      await _run(tester, Motion.exit);
+      expect(find.byType(OrbitSpinner), findsNothing);
+    });
+
+    testWidgets('a button that becomes busy under the finger does not stay pressed', (tester) async {
+      usePhone(tester);
+      double width() => tester.getRect(find.text('Pay')).width;
+      await tester.pumpWidget(pay());
+      final atRest = width();
+      final finger = await tester.startGesture(tester.getCenter(button));
+      await _run(tester, kPressTimeout + Motion.touch);
+      expect(width(), closeTo(atRest * Motion.pressed, 0.01));
+
+      await tester.pumpWidget(pay(busy: true));
+      await finger.up();
+      await _run(tester, const Duration(seconds: 1));
+      expect(width(), closeTo(atRest, 0.01));
+      expect(paid, 0);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a button without an action is announced as disabled', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(_column(const [AppButton('Verify and sign in', onTap: null)]));
+      expect(
+        _stop('Verify and sign in'),
+        isSemantics(isButton: true, hasEnabledState: true, isEnabled: false, hasTapAction: false),
+      );
+    });
+
+    testWidgets('a button has the colour of the theme in the middle of its fade', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(pay());
+      await tester.pumpWidget(pay(brightness: Brightness.dark));
+      await tester.pump(const Duration(milliseconds: 100));
+      final ground = tester.widget<Container>(find.descendant(of: button, matching: find.byType(Container)));
+      final colour = (ground.decoration! as BoxDecoration).color;
+      expect(colour, tester.element(button).colors.primary);
+      expect([AppColors.light.primary, AppColors.dark.primary], isNot(contains(colour)));
+    });
+  });
+
+  group('Fields', () {
+    late TextEditingController text;
+    setUp(() => text = TextEditingController());
+    tearDown(() => text.dispose());
+
+    Widget email({String? error, int attempt = 0}) =>
+        _column([AppField(controller: text, label: 'Email address', error: error, attempt: attempt)]);
+
+    /// How far the field goes from its place while a shake lasts.
+    Future<double> widestMove(WidgetTester tester) async {
+      var widest = 0.0;
+      for (var past = Duration.zero; past < Motion.shake; past += const Duration(milliseconds: 10)) {
+        await tester.pump(const Duration(milliseconds: 10));
+        widest = math.max(widest, _movement(tester, Shake).getTranslation().x.abs());
+      }
+      return widest;
+    }
+
+    testWidgets('the name is read once, with the problem as long as there is one', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(email());
+      expect(_spoken(tester), ['Email address']);
+
+      await tester.pumpWidget(email(error: _problem));
+      await _run(tester, Motion.change);
+      expect(_spoken(tester), ['Email address, $_problem', _problem]);
+      expect(_stop(_problem), isSemantics(isLiveRegion: true));
+
+      await tester.pumpWidget(email());
+      expect(
+        tester.getSize(find.byType(AppField)).height,
+        greaterThan(90),
+        reason: 'the problem is still on its way out',
+      );
+      expect(_spoken(tester), ['Email address']);
+    });
+
+    testWidgets('a wrong field shakes for every try, and not when it is only built again', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(email(error: _problem));
+      expect(await widestMove(tester), 0, reason: 'it was wrong when the page opened');
+
+      await tester.pumpWidget(email(error: _problem, attempt: 1));
+      expect(await widestMove(tester), closeTo(Motion.shakeBy, 1));
+      await tester.pumpWidget(email(error: _problem, attempt: 1));
+      expect(await widestMove(tester), 0);
+      await tester.pumpWidget(email(error: _problem, attempt: 2));
+      expect(await widestMove(tester), closeTo(Motion.shakeBy, 1));
+
+      await tester.pumpWidget(email(attempt: 3));
+      expect(await widestMove(tester), 0, reason: 'nothing is wrong any more');
+    });
+
+    testWidgets('two fields that turn red at once are felt once', (tester) async {
+      usePhone(tester);
+      final felt = <Object?>[];
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+          return null;
+        });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      Future<void> show({String? error, int attempt = 0}) => tester.pumpWidget(
+        _column([
+          AppField(controller: text, label: 'Email address', error: error, attempt: attempt),
+          AppField(controller: text, label: 'Password', error: error, attempt: attempt),
+        ]),
+        duration: const Duration(seconds: 1),
+      );
+
+      await show();
+      await show(error: _problem);
+      expect(felt, ['HapticFeedbackType.errorNotification']);
+      await show(error: _problem, attempt: 1);
+      expect(felt, hasLength(2));
+      await show(attempt: 2);
+      expect(felt, hasLength(2));
+    });
+
+    testWidgets('without animations the problem is there at once and nothing moves', (tester) async {
+      usePhone(tester, stillMotion: true);
+      await tester.pumpWidget(email());
+      await tester.pumpWidget(email(error: _problem));
+      final height = tester.getSize(find.byType(AppField)).height;
+      expect(_spoken(tester), contains(_problem));
+      expect(await widestMove(tester), 0);
+      expect(tester.getSize(find.byType(AppField)).height, height);
+    });
+
+    testWidgets('the eye shows and hides the password, and the cursor stays', (tester) async {
+      usePhone(tester);
+      text.text = 'secret';
+      await tester.pumpWidget(_column([AppField(controller: text, label: 'Password', secret: true)]));
+      await tester.tap(find.byType(EditableText));
+      await tester.pump();
+      expect(_stop('Password'), isSemantics(isObscured: true, value: '••••••'));
+
+      tester.semantics.tap(_stop('Show the password'));
+      await tester.pump();
+      expect(_stop('Password'), isSemantics(isObscured: false, isFocused: true, value: 'secret'));
+
+      tester.semantics.tap(_stop('Hide the password'));
+      await tester.pump();
+      expect(_stop('Password'), isSemantics(isObscured: true, isFocused: true, value: '••••••'));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a field that cannot be used says so', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(_column([AppField(controller: text, label: 'Email address', enabled: false)]));
+      expect(_stop('Email address'), isSemantics(isTextField: true, hasEnabledState: true, isEnabled: false));
+    });
+  });
+
+  group('Choices', () {
+    const title = 'Hide my balance';
+    final rows = <String, (Widget Function({required bool on, ValueChanged<bool>? onChanged}), Matcher Function(bool))>{
+      'a switch': (
+        ({required on, onChanged}) => SwitchRow(title: title, on: on, onChanged: onChanged),
+        (on) => isSemantics(hasToggledState: true, isToggled: on),
+      ),
+      'a checkbox': (
+        ({required on, onChanged}) => CheckRow(
+          sentence: const TextSpan(text: title),
+          on: on,
+          onChanged: onChanged,
+        ),
+        (on) => isSemantics(hasCheckedState: true, isChecked: on, isInMutuallyExclusiveGroup: false),
+      ),
+      'a radio button': (
+        ({required on, onChanged}) =>
+            RadioRow(title: title, on: on, onTap: onChanged == null ? null : () => onChanged(true)),
+        (on) => isSemantics(hasCheckedState: true, isChecked: on, isInMutuallyExclusiveGroup: true),
+      ),
+    };
+    for (final MapEntry(key: name, value: (row, saysState)) in rows.entries) {
+      testWidgets('$name says its state and reports the change', (tester) async {
+        usePhone(tester);
+        final changes = <bool>[];
+        await tester.pumpWidget(_column([row(on: false, onChanged: changes.add)]));
+        expect(_spoken(tester), [title]);
+        expect(_stop(title), saysState(false));
+        await tester.tap(find.text(title));
+        tester.semantics.tap(_stop(title));
+        expect(changes, [true, true]);
+
+        await tester.pumpWidget(_column([row(on: true)]));
+        expect(_stop(title), saysState(true));
+        expect(_stop(title), isSemantics(hasEnabledState: true, isEnabled: false, hasTapAction: false));
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+
+    testWidgets('a link in the sentence of a checkbox opens and does not tick it', (tester) async {
+      usePhone(tester);
+      final taps = <String>[];
+      final link = TapGestureRecognizer()..onTap = () => taps.add('terms');
+      addTearDown(link.dispose);
+      final sentence = TextSpan(
+        text: 'I have read the ',
+        children: [TextSpan(text: 'terms', recognizer: link)],
+      );
+      await tester.pumpWidget(
+        _column([CheckRow(sentence: sentence, on: false, onChanged: (on) => taps.add('ticked $on'))]),
+      );
+      await tester.tapOnText(find.textRange.ofSubstring('terms'));
+      expect(taps, ['terms']);
+      await tester.tapOnText(find.textRange.ofSubstring('have read'));
+      expect(taps, ['terms', 'ticked true']);
+    });
+
+    testWidgets('the tick turns round where it is', (tester) async {
+      usePhone(tester);
+      double drawn() => tester.widget<AppIcon>(find.byType(AppIcon)).progress!.value;
+      await tester.pumpWidget(_column(const [CheckPicture(on: false)]));
+      await tester.pumpWidget(_column(const [CheckPicture(on: true)]));
+      await _run(tester, Motion.tick ~/ 2);
+      final half = drawn();
+      expect(half, inExclusiveRange(0.2, 0.9));
+
+      await tester.pumpWidget(_column(const [CheckPicture(on: false)]));
+      expect(drawn(), half);
+      await _run(tester, const Duration(milliseconds: 30));
+      expect(drawn(), inExclusiveRange(0, half));
+      await _run(tester, Motion.touch);
+      expect(drawn(), 0);
+    });
+
+    testWidgets('without animations the tick is there at once', (tester) async {
+      usePhone(tester, stillMotion: true);
+      await tester.pumpWidget(_column(const [CheckPicture(on: false)]));
+      await tester.pumpWidget(_column(const [CheckPicture(on: true)]));
+      expect(tester.widget<AppIcon>(find.byType(AppIcon)).progress!.value, 1);
+    });
+
+    testWidgets('connected buttons say which one is chosen and report the other', (tester) async {
+      usePhone(tester);
+      final chosen = <String>[];
+      await tester.pumpWidget(
+        _column([
+          ConnectedButtons(
+            label: 'Notifications',
+            choices: const [Choice('all', 'All'), Choice('unread', 'Unread', count: 3)],
+            value: 'all',
+            onChanged: chosen.add,
+          ),
+        ]),
+      );
+      expect(_spoken(tester), ['Notifications', 'All', 'Unread, 3']);
+      expect(_stop('All'), isSemantics(isButton: true, isSelected: true));
+      expect(_stop('Unread, 3'), isSemantics(isButton: true, hasSelectedState: true, isSelected: false));
+      await tester.tap(find.text('Unread'));
+      expect(chosen, ['unread']);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the pill turns round from where it is', (tester) async {
+      usePhone(tester);
+      Widget page(int value) => _column([
+        ConnectedButtons(
+          label: 'Invoices',
+          choices: const [Choice(0, 'All'), Choice(1, 'Unpaid'), Choice(2, 'Paid')],
+          value: value,
+          onChanged: (_) {},
+        ),
+      ]);
+      // A word has another colour while the pill lies under it, so the colours tell where the pill is.
+      List<Color?> inks() => [
+        for (final word in ['All', 'Unpaid', 'Paid']) tester.widget<Text>(find.text(word)).style!.color,
+      ];
+      final (chosen, other) = (AppColors.light.onSegmentChosen, AppColors.light.inkSoft);
+
+      await tester.pumpWidget(page(0));
+      expect(inks(), [chosen, other, other]);
+      await tester.pumpWidget(page(2));
+      await _run(tester, const Duration(milliseconds: 70));
+      final onItsWay = inks();
+      expect(onItsWay, isNot(contains(chosen)));
+      await tester.pumpWidget(page(0));
+      expect(inks(), onItsWay);
+      await _run(tester, const Duration(seconds: 1));
+      expect(inks(), [chosen, other, other]);
+    });
+  });
+
+  testWidgets('the number pad reports its keys, and has no point where none is asked for', (tester) async {
+    usePhone(tester);
+    final keys = <String>[];
+    Widget pad({VoidCallback? onPoint}) =>
+        _column([Keypad(onDigit: keys.add, onDelete: () => keys.add('<'), onPoint: onPoint)]);
+
+    await tester.pumpWidget(pad(onPoint: () => keys.add('.')));
+    for (final key in ['1', '0', 'Decimal point', '5', 'Delete']) {
+      await tester.tap(find.bySemanticsLabel(key));
+    }
+    expect(keys, ['1', '0', '.', '5', '<']);
+
+    await tester.pumpWidget(pad());
+    expect(_spoken(tester), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Delete']);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('Notices', () {
+    testWidgets('a notice is announced and leaves by itself', (tester) async {
+      usePhone(tester);
+      (await _noticeHost(tester)).done('Profile updated');
+      await _run(tester, Motion.enter);
+      expect(_stop('Profile updated'), isSemantics(isLiveRegion: true));
+      await _run(tester, Motion.notice);
+      expect(find.byType(Notice), findsNothing);
+    });
+
+    testWidgets('a new notice takes the place of the old one and stays its whole time', (tester) async {
+      usePhone(tester);
+      final host = await _noticeHost(tester)
+        ..done('Profile updated');
+      await _run(tester, const Duration(seconds: 3));
+      host.problem('You are offline');
+      await _run(tester, Motion.enter);
+      expect(find.text('Profile updated'), findsNothing);
+      await _run(tester, const Duration(seconds: 3));
+      expect(find.text('You are offline'), findsOneWidget, reason: 'only the time of the first one is over');
+      await _run(tester, const Duration(seconds: 1));
+      expect(find.byType(Notice), findsNothing);
+    });
+
+    testWidgets('a notice stays longer for a person who listens', (tester) async {
+      usePhone(tester);
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        accessibleNavigation: true,
+      );
+      (await _noticeHost(tester)).done('Profile updated');
+      await _run(tester, Motion.notice * 1.5);
+      expect(find.byType(Notice), findsOneWidget);
+      await _run(tester, Motion.notice);
+      expect(find.byType(Notice), findsNothing);
+    });
+
+    testWidgets('a swipe down takes a notice away, and the next one is shown', (tester) async {
+      usePhone(tester);
+      final host = await _noticeHost(tester)
+        ..done('Profile updated');
+      await _run(tester, Motion.enter);
+      await tester.fling(find.byType(Notice), const Offset(0, 80), 1000);
+      await _run(tester, const Duration(milliseconds: 600));
+      expect(find.byType(Notice), findsNothing);
+
+      host.done('Address saved');
+      await _run(tester, const Duration(seconds: 3));
+      expect(find.text('Address saved'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a notice lies over the keyboard', (tester) async {
+      usePhone(tester, size: smallPhone);
+      (await _noticeHost(tester)).problem('You are offline');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await _run(tester, Motion.enter);
+      expect(tester.getRect(find.byType(Notice)).bottom, inInclusiveRange(300, 640 - 300));
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('Pages', () {
+    testWidgets('the main button stays over the bar of the gestures and over the keyboard', (tester) async {
+      usePhone(tester, size: smallPhone, text: 2);
+      const content = Key('content');
+      await tester.pumpWidget(
+        themed(
+          AppPage(
+            bar: const TopBar('Add funds'),
+            bottom: BottomBar(child: AppButton(r'Pay $9.80', onTap: () {})),
+            child: const SizedBox.expand(key: content),
+          ),
+        ),
+      );
+      Rect button() => tester.getRect(find.byType(AppButton));
+      Rect middle() => tester.getRect(find.byKey(content));
+      expect(button().bottom, lessThanOrEqualTo(640 - 24));
+      expect(middle().bottom, lessThan(button().top));
+
+      tester.view
+        ..viewInsets = const FakeViewPadding(bottom: 300)
+        ..padding = const FakeViewPadding(top: 44);
+      await tester.pump();
+      expect(button().bottom, inInclusiveRange(320, 640 - 300));
+      expect(middle().bottom, lessThan(button().top));
+      expect(middle().height, greaterThan(100));
+    });
+
+    testWidgets('the arrow goes back to the page before', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(themed(const Text('Home')));
+      const security = AppPage(bar: TopBar('Security'), child: SizedBox());
+      unawaited(
+        tester.state<NavigatorState>(find.byType(Navigator)).push(MaterialPageRoute<void>(builder: (_) => security)),
+      );
+      await tester.pumpAndSettle();
+      expect(_spoken(tester), ['Back', 'Security']);
+      tester.semantics.tap(_stop('Back'));
+      await tester.pumpAndSettle();
+      expect(_spoken(tester), ['Home']);
+    });
+
+    testWidgets('the signs of the system bars are light over a dark page', (tester) async {
+      usePhone(tester);
+      Future<Brightness?> signs(Widget page, Brightness theme) async {
+        await tester.pumpWidget(themed(page, brightness: theme));
+        await tester.pumpAndSettle();
+        return SystemChrome.latestStyle?.statusBarIconBrightness;
+      }
+
+      expect(await signs(const AppPage(child: SizedBox()), Brightness.light), Brightness.dark);
+      expect(await signs(const AppPage(overDark: true, child: SizedBox()), Brightness.light), Brightness.light);
+      expect(await signs(const AppPage(child: SizedBox()), Brightness.dark), Brightness.light);
+    });
+
+    testWidgets('the bell says its number and swings only when it grows', (tester) async {
+      usePhone(tester);
+      Future<bool> swings({required int unread}) async {
+        await tester.pumpWidget(_column([BellButton(unread: unread, onTap: () {})]));
+        await _run(tester, Motion.swing ~/ 8);
+        final angle = _movement(tester, Swing).entry(1, 0).abs();
+        await _run(tester, Motion.swing);
+        return angle > 0.05;
+      }
+
+      expect(await swings(unread: 1), isFalse, reason: 'it was unread when the page opened');
+      expect(_spoken(tester), ['Notifications, 1 unread']);
+      expect(await swings(unread: 120), isTrue);
+      expect(_spoken(tester), ['Notifications, 120 unread']);
+      expect(await swings(unread: 0), isFalse);
+      expect(_spoken(tester), ['Notifications']);
+      expect(await swings(unread: 1), isTrue);
+    });
+  });
+
+  group('IMEI', () {
+    List<double> shown(WidgetTester tester) => [
+      for (final digit in tester.widgetList<Opacity>(
+        find.descendant(of: find.byType(ImeiBoxes), matching: find.byType(Opacity)),
+      ))
+        digit.opacity,
+    ];
+
+    testWidgets('it is read as one number, digit by digit', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(_column(const [ImeiBoxes(_imei)]));
+      expect(_spoken(tester), ['IMEI 3 5 3 0 1 2 3 4 5 6 7 8 9 0 1']);
+      expect(shown(tester), everyElement(1));
+    });
+
+    testWidgets('the digits land from left to right, and again for another number', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(_column(const [ImeiBoxes(_imei, lands: true)]));
+      await _run(tester, Motion.digitStep * 8);
+      final half = shown(tester);
+      expect(half.first, greaterThan(0.9));
+      expect(half.last, 0);
+      for (var i = 1; i < half.length; i++) {
+        expect(half[i], lessThanOrEqualTo(half[i - 1]));
+      }
+
+      await tester.pumpWidget(_column(const [ImeiBoxes(_otherImei, lands: true)]));
+      expect(shown(tester), everyElement(0));
+      await _run(tester, const Duration(seconds: 1));
+      expect(shown(tester), everyElement(1));
+    });
+
+    testWidgets('without animations every digit is there at once', (tester) async {
+      usePhone(tester, stillMotion: true);
+      for (final imei in [_imei, _otherImei]) {
+        await tester.pumpWidget(_column([ImeiBoxes(imei, lands: true)]));
+        expect(shown(tester), everyElement(1));
+      }
+    });
+  });
+
+  group('Cards and messages', () {
+    testWidgets('a card is one stop with all its texts', (tester) async {
+      usePhone(tester);
+      final opened = <String>[];
+      await tester.pumpWidget(
+        _column([
+          ServiceCard(
+            name: 'Clean check',
+            time: '5 min',
+            price: r'$0.47',
+            picture: const SizedBox(),
+            onTap: () => opened.add('service'),
+          ),
+          RunningOrderCard(
+            stage: OrbitStage.processing,
+            status: 'Processing',
+            title: 'iPhone unlock',
+            note: 'Delivered within 2 days',
+            picture: const SizedBox(),
+            onTap: () => opened.add('order'),
+          ),
+          const ValueRow('SIM lock', 'Locked'),
+        ]),
+      );
+      const service = r'Clean check, 5 min, $0.47';
+      const order = 'Processing, iPhone unlock, Delivered within 2 days';
+      expect(_spoken(tester), [service, order, 'SIM lock, Locked']);
+      tester.semantics.tap(_stop(service));
+      tester.semantics.tap(_stop(order));
+      expect(opened, ['service', 'order']);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a message reads its words before its buttons', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(
+        _column([
+          StageMessage(
+            icon: LucideIcons.scanLine,
+            title: 'No orders yet',
+            text: 'Pick a service.',
+            reference: 'Reference 4f1c',
+            actions: [AppButton('Browse services', onTap: () {})],
+          ),
+        ]),
+      );
+      expect(_spoken(tester), ['No orders yet', 'Pick a service.', 'Reference 4f1c', 'Browse services']);
+      expect(_stop('No orders yet'), isSemantics(isHeader: true));
+    });
+
+    for (final text in [1.0, 1.3]) {
+      testWidgets('the skeleton of a service card has the height of the card, text $text', (tester) async {
+        usePhone(tester, size: smallPhone, text: text);
+        final card = ServiceCard(
+          name: 'Griffin-Unlocker Create New Account 12 Months',
+          time: '5 min',
+          price: r'$43.30',
+          picture: const SizedBox(),
+          onTap: () {},
+        );
+        await tester.pumpWidget(themed(ServiceRow([card, const ServiceCardBones()])));
+        final height = tester.getSize(find.byType(ServiceCard)).height;
+        expect(tester.getSize(find.byType(ServiceCardBones)).height, closeTo(height, 0.5));
+      });
+    }
+
+    testWidgets('a skeleton is one word for TalkBack and rests without animations', (tester) async {
+      usePhone(tester, stillMotion: true);
+      await tester.pumpWidget(_column(const [Breathing(label: 'Loading services', child: RowBones())]));
+      expect(_spoken(tester), ['Loading services']);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+  });
+
+  // A timer or a ticker that is left fails the test by itself.
+  testWidgets('a page can go in the middle of every motion', (tester) async {
+    usePhone(tester);
+    final text = TextEditingController();
+    addTearDown(text.dispose);
+    Widget page({required bool changed}) => _column([
+      AppButton('Pay', busy: changed, onTap: () {}),
+      AppField(controller: text, label: 'Email address', error: changed ? _problem : null),
+      SwitchRow(title: 'Hide my balance', on: changed, onChanged: (_) {}),
+      BellButton(unread: changed ? 1 : 0, onTap: () {}),
+      ImeiBoxes(changed ? _imei : _otherImei, lands: true),
+      const Breathing(label: 'Loading', child: Bone()),
+      const Expanded(child: NoticeHost(child: SizedBox.expand())),
+    ]);
+    await tester.pumpWidget(page(changed: false));
+    tester.state<NoticeHostState>(find.byType(NoticeHost)).done('Profile updated');
+    await tester.pumpWidget(page(changed: true));
+    await _run(tester, const Duration(milliseconds: 50));
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  group('Icons', () {
+    test('every icon can be drawn and stays on its grid of 24', () {
+      final grid = const Rect.fromLTWH(0, 0, 24, 24).inflate(0.01);
+      for (final icon in LucideIcons.all) {
+        for (final data in icon.paths) {
+          final lines = parseSvgPath(data).computeMetrics().toList();
+          expect(lines, isNotEmpty, reason: '${icon.name}: $data');
+          for (final line in lines) {
+            for (var i = 0; i <= 20; i++) {
+              final point = line.getTangentForOffset(line.length * i / 20)!.position;
+              expect(grid.contains(point), isTrue, reason: '${icon.name}: $point of $data');
+            }
+          }
+        }
+      }
+    });
+
+    testWidgets('an icon has the colour of the words around it and is silent without a label', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(
+        _column(const [
+          DefaultTextStyle(
+            style: TextStyle(color: AppColors.gold),
+            child: AppIcon(LucideIcons.x),
+          ),
+          AppIcon(LucideIcons.lock, label: 'Locked'),
+        ]),
+      );
+      expect(find.byType(AppIcon).first, paints..path(color: AppColors.gold));
+      expect(_spoken(tester), ['Locked']);
+    });
+  });
+
+  group('Theme choice', () {
+    ProviderContainer app(JsonStore store) =>
+        ProviderContainer.test(overrides: [jsonStoreProvider.overrideWithValue(store)]);
+
+    test('the choice is there again after a restart', () async {
+      final store = MemoryJsonStore();
+      app(store).read(themeChoiceProvider.notifier).choose(ThemeMode.dark);
+      final restarted = app(store);
+      expect(restarted.read(themeChoiceProvider), ThemeMode.system);
+      await pumpEventQueue();
+      expect(restarted.read(themeChoiceProvider), ThemeMode.dark);
+    });
+
+    test('a stored value nobody knows counts as no choice', () async {
+      for (final stored in ['"sepia"', '7', '{}']) {
+        final container = app(MemoryJsonStore()..values['theme'] = stored)..read(themeChoiceProvider);
+        await pumpEventQueue();
+        expect(container.read(themeChoiceProvider), ThemeMode.system, reason: stored);
+      }
+    });
+
+    test('a choice made while the stored one is read wins', () async {
+      final store = _SlowStore();
+      final container = app(store);
+      container.read(themeChoiceProvider.notifier).choose(ThemeMode.light);
+      store.stored.complete('dark');
+      await pumpEventQueue();
+      expect(container.read(themeChoiceProvider), ThemeMode.light);
+    });
+
+    test('a stored choice that arrives after the app is gone does nothing', () async {
+      final store = _SlowStore();
+      app(store)
+        ..read(themeChoiceProvider)
+        ..dispose();
+      store.stored.complete('dark');
+      await pumpEventQueue();
+    });
+  });
+}
+
+/// A disk that answers when the test says so.
+final class _SlowStore implements JsonStore {
+  final Completer<Object?> stored = Completer();
+
+  @override
+  Future<Object?> read(String key) => stored.future;
+
+  @override
+  Future<void> write(String key, Object? value) async {}
+
+  @override
+  Future<void> delete(String key) async {}
+}

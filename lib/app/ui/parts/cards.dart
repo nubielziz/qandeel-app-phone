@@ -7,6 +7,32 @@ import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 
+/// The [ServiceCard]s of one row of a grid, or under each other when the text is large.
+class ServiceRow extends StatelessWidget {
+  const ServiceRow(this.cards, {super.key});
+
+  /// At most [columnsOf].
+  final List<Widget> cards;
+
+  static const gap = 10.0;
+
+  /// How many cards stand beside each other: with a large text half of the width is too narrow for a name.
+  static int columnsOf(BuildContext context) => context.largeText ? 1 : 2;
+
+  @override
+  Widget build(BuildContext context) => columnsOf(context) == 1
+      ? Column(spacing: gap, mainAxisSize: MainAxisSize.min, children: cards)
+      : Row(
+          spacing: gap,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final card in cards) Expanded(child: card),
+            // A card that is alone keeps its size.
+            for (var i = cards.length; i < 2; i++) const Expanded(child: SizedBox()),
+          ],
+        );
+}
+
 /// One service in a grid: its picture, name, delivery time and price. All texts come ready to show.
 class ServiceCard extends StatelessWidget {
   const ServiceCard({
@@ -22,6 +48,10 @@ class ServiceCard extends StatelessWidget {
   });
 
   static const pictureHeight = 108.0;
+
+  /// The least room of the name: with three lines the prices of two cards stand side by side.
+  static double nameHeightOf(BuildContext context) =>
+      (ServiceRow.columnsOf(context) == 1 ? 2 : 3) * context.lineOf(AppType.service);
 
   final String name;
   final String price;
@@ -75,9 +105,13 @@ class ServiceCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ConstrainedBox(
-                    // Three lines, so that the prices of two cards stand side by side.
-                    constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(54)),
-                    child: Text(name, maxLines: 3, overflow: TextOverflow.ellipsis, style: AppType.service),
+                    constraints: BoxConstraints(minHeight: nameHeightOf(context)),
+                    child: Text(
+                      name,
+                      maxLines: ServiceRow.columnsOf(context) == 1 ? null : 3,
+                      overflow: ServiceRow.columnsOf(context) == 1 ? null : TextOverflow.ellipsis,
+                      style: AppType.service,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -86,12 +120,7 @@ class ServiceCard extends StatelessWidget {
                         AppIcon(LucideIcons.clock, size: 13, color: colors.inkFaint),
                         const SizedBox(width: 5),
                         Expanded(
-                          child: Text(
-                            time,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.caption.copyWith(color: colors.inkFaint),
-                          ),
+                          child: Text(time, style: AppType.caption.copyWith(color: colors.inkFaint)),
                         ),
                       ] else
                         const Text('', style: AppType.caption),
@@ -118,6 +147,7 @@ class ServiceCard extends StatelessWidget {
                         ),
                         child: AppIcon(
                           LucideIcons.shoppingCart,
+                          label: available ? null : 'Not available',
                           size: 17,
                           stroke: 2.2,
                           color: available ? AppColors.onPrimary : colors.inkFaint,
@@ -181,18 +211,13 @@ class RunningOrderCard extends StatelessWidget {
                   SizedBox(height: large ? 4 : 2),
                   Text(
                     title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: context.largeText ? null : 2,
+                    overflow: context.largeText ? null : TextOverflow.ellipsis,
                     style: AppType.cardTitle.copyWith(color: AppColors.onStage, fontSize: large ? 15 : null),
                   ),
                   if (note case final note?) ...[
                     SizedBox(height: large ? 4 : 2),
-                    Text(
-                      note,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: (large ? AppType.small : AppType.caption).copyWith(color: colors.stageInkSoft),
-                    ),
+                    Text(note, style: (large ? AppType.small : AppType.caption).copyWith(color: colors.stageInkSoft)),
                   ],
                 ],
               ),

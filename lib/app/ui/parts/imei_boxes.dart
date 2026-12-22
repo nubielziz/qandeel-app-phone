@@ -81,14 +81,15 @@ class _ImeiBoxesState extends State<ImeiBoxes> with SingleTickerProviderStateMix
         ),
       ),
       const SizedBox(height: 5),
-      Text(
-        name,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.fade,
-        // The boxes have one width on every phone, so their names stop growing before they are cut.
-        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
-        style: AppType.tiny.copyWith(color: nameInk, fontWeight: FontWeight.w400),
+      // The boxes have one width on every phone, so their names stop growing before they are cut.
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          name,
+          maxLines: 1,
+          textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+          style: AppType.tiny.copyWith(color: nameInk, fontWeight: FontWeight.w400),
+        ),
       ),
     ],
   );

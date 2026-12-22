@@ -5,7 +5,16 @@ import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 
-enum StepPhase { done, now, next }
+enum StepPhase {
+  done('Done'),
+  now('Current step'),
+  next('Not yet');
+
+  const StepPhase(this.spoken);
+
+  /// What a screen reader says for the icon and the colour.
+  final String spoken;
+}
 
 /// One line of the way an order goes, with its time or amount.
 @immutable
@@ -49,7 +58,9 @@ class _StepRow extends StatelessWidget {
     final (nowGround, nowInk) = onStage ? (AppColors.gold, AppColors.onGold) : (colors.primary, AppColors.onPrimary);
     final rest = onStage ? const Color(0x4dffffff) : colors.lineStrong;
     final soft = onStage ? colors.stageInkSoft : colors.inkFaint;
-    return MergeSemantics(
+    return Semantics(
+      container: true,
+      value: step.state.spoken,
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,

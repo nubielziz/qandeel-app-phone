@@ -310,6 +310,9 @@ final class AppColors extends ThemeExtension<AppColors> {
   List<BoxShadow> get floatShadow => [_shade(floatShade, 18, 44, -13), _shade(floatShadeNear, 4, 14, -6)];
 
   /// Under the search bar that lies on the edge of the stage.
+  /// Lies on a row under the finger.
+  Color get pressed => ink.withValues(alpha: 0.07);
+
   List<BoxShadow> get liftShadow => [_shade(liftShade, 14, 32, -12), _shade(liftShadeNear, 2, 6, -2)];
 
   /// Under the Scan button.

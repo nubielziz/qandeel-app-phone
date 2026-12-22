@@ -160,7 +160,7 @@ class _ControlsPageState extends State<ControlsPage> {
           RadioRow(title: 'Wallet', note: r'$3,193.85', on: _method == 0, onTap: () => setState(() => _method = 0)),
           RadioRow(title: 'Card', on: _method == 1, onTap: () => setState(() => _method = 1)),
           CheckRow(
-            label: const Text('I have read the terms.'),
+            sentence: const TextSpan(text: 'I have read the terms.'),
             on: _terms,
             onChanged: (on) => setState(() => _terms = on),
           ),
@@ -258,14 +258,7 @@ class CardsPage extends StatelessWidget {
       builder: (_, _) => const Breathing(
         label: 'Loading',
         child: _Stack([
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: ServiceCardBones()),
-              SizedBox(width: 10),
-              Expanded(child: ServiceCardBones()),
-            ],
-          ),
+          ServiceRow([ServiceCardBones(), ServiceCardBones()]),
           RowBones(count: 2),
         ]),
       ),
@@ -288,32 +281,24 @@ class SampleServices extends StatelessWidget {
   final bool heroes;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Expanded(
-        child: ServiceCard(
-          name: 'Griffin-Unlocker Create New Account 12 Months',
-          time: '5 min',
-          price: r'$43.30',
-          picture: Samples.griffin,
-          fills: true,
-          onTap: onTap,
-        ),
-      ),
-      const SizedBox(width: 10),
-      Expanded(
-        child: ServiceCard(
-          name: 'USA AT&T - iPhone / Generic - Unlock Service [Account2 Locked / IMEI2 Unlock]',
-          time: '2 days',
-          price: r'$9.80',
-          picture: Samples.atT,
-          heroTag: heroes ? 'sample-service' : null,
-          onTap: onTap,
-        ),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) => ServiceRow([
+    ServiceCard(
+      name: 'Griffin-Unlocker Create New Account 12 Months',
+      time: '5 min',
+      price: r'$43.30',
+      picture: Samples.griffin,
+      fills: true,
+      onTap: onTap,
+    ),
+    ServiceCard(
+      name: 'USA AT&T - iPhone / Generic - Unlock Service [Account2 Locked / IMEI2 Unlock]',
+      time: '2 days',
+      price: r'$9.80',
+      picture: Samples.atT,
+      heroTag: heroes ? 'sample-service' : null,
+      onTap: onTap,
+    ),
+  ]);
 }
 
 /// Bars, messages and empty places.

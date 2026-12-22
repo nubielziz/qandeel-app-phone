@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/take_back.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -44,17 +45,22 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   bool _held = false;
   bool _busy = false;
 
+  /// The refresh is over and the ring leaves, as it is.
+  bool _leaves = false;
+
   /// Where the ball was when the finger let go; the orbit goes on from there.
   double _length = 0;
 
   void _draw() {
-    if (_busy && !_around.isAnimating) {
+    if (_leaves) {
+      if (_pull.value <= 0) _leaves = false;
+    } else if (_busy && !_around.isAnimating) {
       _value.value = const OrbitValue(OrbitSpinner.tail);
     } else if (_busy) {
       final grown = math.min(1, _around.lastElapsedDuration!.inMilliseconds / Motion.change.inMilliseconds);
       _value.value = OrbitValue(
         _length + (OrbitSpinner.tail - _length) * grown,
-        turn: -360 * _around.value - (_length - OrbitSpinner.tail) * (1 - grown),
+        turn: -360 * _around.value - (_length - OrbitSpinner.tail) * grown,
       );
     } else {
       _value.value = OrbitValue((300 * _pull.value / _armed).clamp(0, 330));
@@ -66,9 +72,13 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
     switch (note) {
       case OverscrollNotification(:final overscroll, dragDetails: _?) when overscroll < 0:
         _held = true;
+        _leaves = false;
         _pull.value = math.min(_pull.value - overscroll * _resistance, 1.5 * _armed);
+      // The finger turns back: the pull goes first, as elastic as it came, and the list only after it.
       case ScrollUpdateNotification(:final scrollDelta?, dragDetails: _?) when _held && scrollDelta > 0:
-        _pull.value = math.max(0, _pull.value - scrollDelta);
+        final back = math.min(scrollDelta, _pull.value / _resistance);
+        _pull.value -= back * _resistance;
+        note.takeBack(back);
       case ScrollEndNotification() when _held:
         _letGo();
       // The finger is up and the list flies on.
@@ -99,15 +109,18 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
   Future<void> _refresh() async {
     if (_busy) return;
     _length = _value.value.travelled;
+    _around.value = 0;
     _busy = true;
+    _leaves = false;
     if (!context.stillMotion) unawaited(_around.repeat().orCancel.catchError((_) {}));
     _settle(_open);
     try {
       await widget.onRefresh();
     } finally {
       if (mounted) {
-        _around.stop();
         _busy = false;
+        _leaves = true;
+        _around.stop();
         _settle(0);
       }
     }
@@ -148,7 +161,7 @@ class _PullToRefreshState extends State<PullToRefresh> with TickerProviderStateM
                   child: Orbit(
                     size: const Size.square(_ring),
                     value: _value,
-                    track: context.colors.lineStrong,
+                    track: context.colors.control,
                     color: widget.color ?? AppColors.gold,
                     waits: false,
                   ),

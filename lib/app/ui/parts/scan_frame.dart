@@ -9,14 +9,13 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 /// The frame over the camera picture. A line sweeps it while the app looks for a number; when one is [found], the frame snaps
 /// onto it.
 class ScanFrame extends StatefulWidget {
-  const ScanFrame({required this.frame, super.key, this.found, this.size = Size.infinite});
+  const ScanFrame({required this.frame, super.key, this.found});
 
   /// Where the frame waits, in the picture.
   final Rect frame;
 
   /// Where the number is in the picture, or null while the app looks.
   final Rect? found;
-  final Size size;
 
   @override
   State<ScanFrame> createState() => _ScanFrameState();
@@ -74,7 +73,7 @@ class _ScanFrameState extends State<ScanFrame> with SingleTickerProviderStateMix
       running: widget.found == null,
       builder: (context, sweep) => RepaintBoundary(
         child: CustomPaint(
-          size: widget.size,
+          size: Size.infinite,
           painter: _FramePainter(this, Listenable.merge([_snap, sweep]), sweep, looking: widget.found == null),
         ),
       ),

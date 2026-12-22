@@ -124,6 +124,7 @@ class _OrderOrbitState extends State<OrderOrbit> with TickerProviderStateMixin {
     if (context.stillMotion) {
       _value.value = _settled(widget.stage);
       _mark.value = 1;
+      if (widget.stage == OrbitStage.completed) Haptics.success();
       if (widget.stage.isOver) WidgetsBinding.instance.addPostFrameCallback((_) => _over());
       return;
     }
@@ -132,10 +133,10 @@ class _OrderOrbitState extends State<OrderOrbit> with TickerProviderStateMixin {
 
   void _arrived() {
     if (!mounted || !widget.stage.isOver) return;
-    _news.forward();
-    if (widget.stage == OrbitStage.completed) Haptics.success();
+    // The light swells or fades, the mark draws itself, and only then the result or the refund may follow.
+    _news.forward().whenComplete(_over);
     _mark.forward();
-    _over();
+    if (widget.stage == OrbitStage.completed) Haptics.success();
   }
 
   void _over() {
@@ -148,10 +149,7 @@ class _OrderOrbitState extends State<OrderOrbit> with TickerProviderStateMixin {
     _value.value = OrbitValue(
       lerpDouble(_from, widget.stage.travelled, way)!,
       spent: widget.stage == OrbitStage.rejected ? Motion.changeCurve.transform(news) : 0,
-      // Up fast, down slowly.
-      light: widget.stage == OrbitStage.completed && news > 0 && news < 1
-          ? (news < 0.35 ? Curves.easeOut.transform(news / 0.35) : 1 - Curves.easeInOut.transform((news - 0.35) / 0.65))
-          : 0,
+      light: widget.stage == OrbitStage.completed ? Motion.swellCurve.transform(news) : 0,
     );
   }
 

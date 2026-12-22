@@ -43,6 +43,8 @@ flutter test --update-goldens test/ui/screenshots_test.dart
 - The shared parts are in `lib/app/ui`, as the owner asked, and not in `lib/ui`, as `docs/UI-HANDOFF.md` proposes. `test/unit/architecture_test.dart`
   allows both and was not changed; `test/ui/layers_test.dart` checks the inside of the screens.
 - `MainActivity.kt` removes the system's launch screen without its fade, so that the mark of the app stands in the same place without a jump.
+- With a text from 1.3 on, service cards stand under each other and the end text of a row goes under its title: nothing is cut off then.
+- The haptics of success and refusal are Android's own, which exist from Android 11 on. On older phones those two moments give no touch.
 - On Welcome, "Create an account" and "Sign in" appear when their pages exist. The scan button is inactive until the camera page exists. A tab is only
   its title until its feature is built. Nothing is faked.
 

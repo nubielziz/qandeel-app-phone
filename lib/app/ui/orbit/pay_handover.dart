@@ -40,6 +40,13 @@ class HandoverSource extends StatefulWidget {
 class HandoverSourceState extends State<HandoverSource> {
   bool _gone = false;
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Whoever comes back to this page finds the button again.
+    if (ModalRoute.isCurrentOf(context) ?? true) _gone = false;
+  }
+
   /// Call it right before the order page is pushed. Null when the button is not on the screen.
   Rect? leave() {
     final box = context.findRenderObject();
@@ -52,7 +59,13 @@ class HandoverSourceState extends State<HandoverSource> {
   }
 
   @override
-  Widget build(BuildContext context) => Visibility.maintain(visible: !_gone, child: widget.child);
+  Widget build(BuildContext context) => Visibility(
+    visible: !_gone,
+    maintainState: true,
+    maintainAnimation: true,
+    maintainSize: true,
+    child: widget.child,
+  );
 }
 
 class _PayHandoverState extends State<PayHandover> with SingleTickerProviderStateMixin {
@@ -120,9 +133,8 @@ class _ButtonToBall extends CustomPainter {
     final end = target();
     if (end == null) return;
     final (place, ball) = end;
-    // It shrinks first and then flies, so the eye keeps hold of it.
-    final shrunk = Motion.enterCurve.transform((way.value / 0.6).clamp(0, 1));
-    final flown = Motion.changeCurve.transform(((way.value - 0.2) / 0.8).clamp(0, 1));
+    final shrunk = Motion.handoverShrinks.transform(way.value);
+    final flown = Motion.handoverFlies.transform(way.value);
     final box = Rect.fromCenter(
       center: Offset.lerp(button.center, place, flown)!,
       width: lerpDouble(button.width, 2 * ball, shrunk)!,

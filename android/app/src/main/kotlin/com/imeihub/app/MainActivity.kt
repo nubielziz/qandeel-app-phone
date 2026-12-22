@@ -11,5 +11,10 @@ class MainActivity : FlutterActivity() {
             splashScreen.setOnExitAnimationListener { it.remove() }
         }
         super.onCreate(savedInstanceState)
+        // Before the first layout, so that Flutter's mark does not stand higher than Android's for a moment. Flutter itself asks for
+        // it only later.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+        }
     }
 }

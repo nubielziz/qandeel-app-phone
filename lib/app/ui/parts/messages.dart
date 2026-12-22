@@ -60,6 +60,7 @@ class StageMessage extends StatelessWidget {
                   shape: OrbitShape.box(ring, ball: 0.856),
                   value: const AlwaysStoppedAnimation(OrbitValue(22)),
                   track: _track,
+                  waits: false,
                   child: Container(
                     width: ring * 0.39,
                     height: ring * 0.39,
@@ -123,20 +124,20 @@ class OfflineBanner extends StatelessWidget {
   final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    liveRegion: true,
-    explicitChildNodes: true,
-    child: Stage(
-      radius: BorderRadius.circular(18),
-      glowHeight: 58,
-      edge: false,
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      child: Row(
-        children: [
-          const AppIcon(LucideIcons.wifiOff, size: 22, color: AppColors.gold),
-          const SizedBox(width: 12),
-          Expanded(
+  Widget build(BuildContext context) => Stage(
+    radius: BorderRadius.circular(18),
+    glowHeight: 58,
+    edge: false,
+    padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+    child: Row(
+      children: [
+        const AppIcon(LucideIcons.wifiOff, size: 22, color: AppColors.gold),
+        const SizedBox(width: 12),
+        Expanded(
+          // Only a node with words of its own is read out when it appears.
+          child: Semantics(
+            container: true,
+            liveRegion: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -146,20 +147,20 @@ class OfflineBanner extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          Pressable(
-            onTap: onRetry,
-            radius: BorderRadius.circular(13),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(13)),
-              child: Text('Try again', style: AppType.smallStrong.copyWith(color: AppColors.onStage)),
-            ),
+        ),
+        const SizedBox(width: 10),
+        Pressable(
+          onTap: onRetry,
+          radius: BorderRadius.circular(13),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(13)),
+            child: Text('Try again', style: AppType.smallStrong.copyWith(color: AppColors.onStage)),
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }

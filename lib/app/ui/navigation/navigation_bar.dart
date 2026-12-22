@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -62,12 +63,16 @@ class AppNavigationBar extends StatelessWidget {
     final colors = context.colors;
     final corners = BorderRadius.circular(_height / 2);
     final below = _below(context);
+    // A screen reader goes from left to right: the scan button lies higher and would come first.
     Widget item(AppTab entry) => Expanded(
-      child: _TabItem(
-        entry,
-        chosen: entry == tab,
-        onTap: () => onTab(entry),
-        count: entry == AppTab.orders ? runningOrders : 0,
+      child: Semantics(
+        sortKey: OrdinalSortKey(entry.index < 2 ? entry.index.toDouble() : entry.index + 1),
+        child: _TabItem(
+          entry,
+          chosen: entry == tab,
+          onTap: () => onTab(entry),
+          count: entry == AppTab.orders ? runningOrders : 0,
+        ),
       ),
     );
     return SizedBox(
@@ -95,18 +100,18 @@ class AppNavigationBar extends StatelessWidget {
             right: _side,
             bottom: below,
             height: _height + _over,
-            child: Stack(
-              alignment: Alignment.topCenter,
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: _height,
-                  child: Semantics(
-                    container: true,
-                    explicitChildNodes: true,
-                    label: 'Main navigation',
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              label: 'Main navigation',
+              child: Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: _height,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: colors.over,
@@ -130,15 +135,40 @@ class AppNavigationBar extends StatelessWidget {
                       ),
                     ),
                   ),
-                ),
-                _ScanButton(onTap: onScan),
-              ],
+                  Semantics(
+                    sortKey: const OrdinalSortKey(2),
+                    child: _ScanButton(onTap: onScan),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _PillPainter extends CustomPainter {
+  const _PillPainter(this.on, this.color);
+
+  final double on;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (on == 0) return;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: size.center(Offset.zero), width: size.width * (0.4 + 0.6 * on), height: size.height),
+        Radius.circular(size.height / 2),
+      ),
+      Paint()..color = color.withValues(alpha: color.a * on),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PillPainter old) => old.on != on || old.color != color;
 }
 
 class _ScanButton extends StatelessWidget {
@@ -190,7 +220,6 @@ class _TabItem extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       selected: chosen,
-      shrinks: false,
       label: count == 0 ? tab.label : '${tab.label}, $count running',
       radius: BorderRadius.circular(20),
       child: Between(
@@ -211,19 +240,7 @@ class _TabItem extends StatelessWidget {
                       alignment: Alignment.center,
                       children: [
                         // The pill grows from the middle of the icon.
-                        Opacity(
-                          opacity: on,
-                          child: FractionallySizedBox(
-                            widthFactor: 0.4 + 0.6 * on,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: colors.navigationPill,
-                                borderRadius: BorderRadius.circular(15),
-                              ),
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                        ),
+                        Positioned.fill(child: CustomPaint(painter: _PillPainter(on, colors.navigationPill))),
                         AppIcon(tab.icon, size: 22, stroke: 2 + 0.4 * on, color: ink),
                       ],
                     ),

@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
@@ -66,9 +68,6 @@ class _FadeThrough extends StatefulWidget {
 }
 
 class _FadeThroughState extends State<_FadeThrough> with SingleTickerProviderStateMixin {
-  static const _turn = 0.35;
-  static const _small = 0.98;
-
   late final AnimationController _shown = AnimationController(vsync: this, duration: Motion.tab, value: 0);
   bool _started = false;
 
@@ -96,13 +95,7 @@ class _FadeThroughState extends State<_FadeThrough> with SingleTickerProviderSta
     if (context.stillMotion) {
       _shown.value = target;
     } else {
-      _shown.animateTo(
-        target,
-        duration: Motion.tab,
-        curve: widget.shown
-            ? const Interval(_turn, 1, curve: Motion.enterCurve)
-            : const Interval(0, _turn, curve: Motion.exitCurve),
-      );
+      _shown.animateTo(target, duration: Motion.tab, curve: widget.shown ? Motion.tabIn : Motion.tabOut);
     }
   }
 
@@ -125,7 +118,7 @@ class _FadeThroughState extends State<_FadeThrough> with SingleTickerProviderSta
             offstage: !widget.shown && _shown.value == 0,
             child: Opacity(
               opacity: _shown.value,
-              child: Transform.scale(scale: _small + (1 - _small) * _shown.value, child: child),
+              child: Transform.scale(scale: lerpDouble(Motion.tabFrom, 1, _shown.value), child: child),
             ),
           ),
           child: ExcludeSemantics(excluding: !widget.shown, child: widget.child),

@@ -69,20 +69,26 @@ class _RollingTextState extends State<RollingText> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     final style = DefaultTextStyle.of(context).style.merge(widget.style.tabular);
     final still = Text(widget.text, style: style, maxLines: 1, softWrap: false);
-    if (_roll.isCompleted) return still;
-    return Semantics(
-      label: widget.text,
-      excludeSemantics: true,
-      child: CustomPaint(
-        foregroundPainter: _RollPainter(
-          this,
-          style: style,
-          scaler: MediaQuery.textScalerOf(context),
-          direction: Directionality.of(context),
-        ),
-        // Keeps the place of the new text; the digits are painted over it.
-        child: Opacity(opacity: 0, child: still),
-      ),
+    // A long amount in a large text gets smaller before a digit is cut off.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: _roll.isCompleted
+          ? still
+          : Semantics(
+              label: widget.text,
+              excludeSemantics: true,
+              child: CustomPaint(
+                foregroundPainter: _RollPainter(
+                  this,
+                  style: style,
+                  scaler: MediaQuery.textScalerOf(context),
+                  direction: Directionality.of(context),
+                ),
+                // Keeps the place of the new text; the digits are painted over it.
+                child: Opacity(opacity: 0, child: still),
+              ),
+            ),
     );
   }
 }

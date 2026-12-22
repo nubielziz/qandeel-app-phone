@@ -14,6 +14,7 @@ import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/cards.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
@@ -224,7 +225,7 @@ class _TouchMotionPageState extends State<TouchMotionPage> {
             onChanged: (on) => setState(() => _on = on),
           ),
           CheckRow(
-            label: const Text('I have read the terms.'),
+            sentence: const TextSpan(text: 'I have read the terms.'),
             on: _checked,
             onChanged: (on) => setState(() => _checked = on),
           ),
@@ -409,17 +410,7 @@ class _LoadingState extends State<_Loading> {
   @override
   Widget build(BuildContext context) => LoadingSwap(
     ready: _ready,
-    waiting: const Breathing(
-      label: 'Loading services',
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: ServiceCardBones()),
-          SizedBox(width: 10),
-          Expanded(child: ServiceCardBones()),
-        ],
-      ),
-    ),
+    waiting: const Breathing(label: 'Loading services', child: ServiceRow([ServiceCardBones(), ServiceCardBones()])),
     child: const SampleServices(),
   );
 }
@@ -735,12 +726,10 @@ class _SampleServicePage extends StatelessWidget {
                   child: FractionallySizedBox(widthFactor: 0.62, heightFactor: 0.56, child: Samples.atT),
                 ),
               ),
-              const RiseIn(order: 4, rises: false, child: TopBar('')),
+              const AfterFlight(child: TopBar('')),
             ],
           ),
-          const RiseIn(
-            order: 4,
-            rises: false,
+          const AfterFlight(
             child: Padding(
               padding: EdgeInsets.all(AppPage.side),
               child: Column(

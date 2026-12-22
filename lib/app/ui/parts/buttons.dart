@@ -61,7 +61,8 @@ class AppButton extends StatelessWidget {
     };
     final corners = BorderRadius.circular(text ? 12 : 16);
     return Pressable(
-      onTap: busy ? null : onTap,
+      onTap: onTap,
+      busy: busy,
       radius: corners,
       label: busy ? '$label, please wait' : null,
       child: Between(
@@ -141,7 +142,7 @@ class _BusyState extends State<_Busy> {
     widget.busy ? _wait() : _shown = false;
   }
 
-  void _wait() => _patience = Timer(Motion.touch, () => setState(() => _shown = true));
+  void _wait() => _patience = Timer(Motion.patience, () => setState(() => _shown = true));
 
   @override
   void dispose() {

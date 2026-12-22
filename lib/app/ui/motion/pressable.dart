@@ -12,15 +12,18 @@ class Pressable extends StatefulWidget {
     super.key,
     this.radius = const BorderRadius.all(Radius.circular(16)),
     this.label,
+    this.readsChild = false,
     this.button = true,
     this.selected,
-    this.onLongPress,
-    this.shrinks = true,
+    this.checked,
+    this.toggled,
+    this.choice = false,
+    this.busy = false,
+    this.row = false,
   });
 
   /// Null while the action is not possible; a screen reader then says so.
   final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
   final Widget child;
 
   /// The outline that a keyboard's focus shows.
@@ -28,11 +31,22 @@ class Pressable extends StatefulWidget {
 
   /// Replaces what a screen reader would read from [child].
   final String? label;
+
+  /// Whether [child] is read after [label], because it has links of its own.
+  final bool readsChild;
   final bool button;
   final bool? selected;
+  final bool? checked;
+  final bool? toggled;
 
-  /// Off where the whole row reacts in another way.
-  final bool shrinks;
+  /// Whether it is one of several of which only one can be on.
+  final bool choice;
+
+  /// Its request is on its way: it takes no tap, keeps the keyboard's focus and is read out.
+  final bool busy;
+
+  /// A row over the whole width of a card: its ground darkens under the finger instead of shrinking.
+  final bool row;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -45,8 +59,12 @@ class _PressableState extends State<Pressable> with SingleTickerProviderStateMix
   bool _focused = false;
 
   void _down(TapDownDetails _) {
-    if (!widget.shrinks || context.stillMotion) return;
     _held = true;
+    if (context.stillMotion) {
+      // A ground that darkens is no movement.
+      if (widget.row) _press.value = 1;
+      return;
+    }
     _press.animateTo(1, duration: Motion.touch, curve: Motion.enterCurve).whenCompleteOrCancel(() {
       if (mounted && !_held) _springBack();
     });
@@ -59,7 +77,13 @@ class _PressableState extends State<Pressable> with SingleTickerProviderStateMix
     if (!_press.isAnimating) _springBack();
   }
 
-  void _springBack() => _press.springTo(0, Motion.press);
+  void _springBack() {
+    if (context.stillMotion) {
+      _press.value = 0;
+    } else {
+      _press.springTo(0, Motion.press);
+    }
+  }
 
   @override
   void dispose() {
@@ -69,31 +93,44 @@ class _PressableState extends State<Pressable> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
+    final onTap = widget.busy ? null : widget.onTap;
+    final enabled = onTap != null;
+    final ground = context.colors.pressed;
     return Semantics(
       container: true,
       button: widget.button,
       enabled: enabled,
       selected: widget.selected,
+      checked: widget.checked,
+      toggled: widget.toggled,
+      inMutuallyExclusiveGroup: widget.choice ? true : null,
+      liveRegion: widget.busy,
       label: widget.label,
-      excludeSemantics: widget.label != null,
-      onTap: widget.label == null ? null : widget.onTap,
+      excludeSemantics: widget.label != null && !widget.readsChild,
+      onTap: widget.label == null ? null : onTap,
       child: FocusableActionDetector(
-        enabled: enabled,
+        enabled: enabled || widget.busy,
         onShowFocusHighlight: (focused) => setState(() => _focused = focused),
-        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap?.call())},
+        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onTap?.call())},
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapDown: enabled ? _down : null,
           onTapUp: enabled ? (_) => _up() : null,
           onTapCancel: enabled ? _up : null,
-          onTap: widget.onTap,
-          onLongPress: widget.onLongPress,
+          onTap: onTap,
           child: AnimatedBuilder(
             animation: _press,
-            builder: (context, child) => Transform.scale(scale: 1 - (1 - Motion.pressed) * _press.value, child: child),
+            builder: (context, child) => widget.row
+                ? ColoredBox(
+                    color: ground.withValues(alpha: ground.a * _press.value.clamp(0, 1)),
+                    child: child,
+                  )
+                : Transform.scale(scale: 1 - (1 - Motion.pressed) * _press.value, child: child),
             child: CustomPaint(
-              foregroundPainter: _focused ? _FocusRing(widget.radius, context.colors.accent) : null,
+              foregroundPainter: _focused
+                  // Around the control; a row reaches the edge of its card, which would cut the ring off.
+                  ? _FocusRing(widget.radius, context.colors.accent, out: widget.row ? -2 : 3)
+                  : null,
               child: widget.child,
             ),
           ),
@@ -104,14 +141,15 @@ class _PressableState extends State<Pressable> with SingleTickerProviderStateMix
 }
 
 class _FocusRing extends CustomPainter {
-  const _FocusRing(this.radius, this.color);
+  const _FocusRing(this.radius, this.color, {required this.out});
 
   final BorderRadius radius;
   final Color color;
+  final double out;
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawRRect(
-    radius.toRRect(Offset.zero & size).inflate(3),
+    radius.toRRect(Offset.zero & size).inflate(out),
     Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
@@ -119,5 +157,5 @@ class _FocusRing extends CustomPainter {
   );
 
   @override
-  bool shouldRepaint(_FocusRing old) => old.radius != radius || old.color != color;
+  bool shouldRepaint(_FocusRing old) => old.radius != radius || old.color != color || old.out != out;
 }

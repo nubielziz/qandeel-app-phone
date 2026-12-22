@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/physics.dart';
 import 'package:flutter/semantics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/take_back.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -59,7 +62,13 @@ class _SheetRoute<T> extends PopupRoute<T> {
     _speed = speed;
     if (speed < -_flingSpeed || (speed <= _flingSpeed && controller!.value < 0.5)) {
       navigator!.pop();
-    } else if (_still) {
+    } else {
+      settle(speed);
+    }
+  }
+
+  void settle(double speed) {
+    if (_still) {
       controller!.value = 1;
     } else {
       controller!.springTo(1, Motion.settle, velocity: speed);
@@ -81,15 +90,18 @@ class _SheetRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => _still
-      ? FadeTransition(opacity: animation, child: child)
-      : Align(
-          alignment: Alignment.bottomCenter,
-          child: SlideTransition(
-            position: animation.drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
-            child: child,
-          ),
-        );
+  ) => Align(
+    alignment: Alignment.bottomCenter,
+    child: Padding(
+      padding: EdgeInsets.only(top: MediaQuery.viewPaddingOf(context).top + 24),
+      child: _still
+          ? FadeTransition(opacity: animation, child: child)
+          : SlideTransition(
+              position: animation.drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
+              child: child,
+            ),
+    ),
+  );
 }
 
 class _Sheet extends StatefulWidget {
@@ -104,22 +116,38 @@ class _Sheet extends StatefulWidget {
 }
 
 class _SheetState extends State<_Sheet> {
-  final _key = GlobalKey();
+  /// Whether the finger on a list inside the sheet moves the sheet.
+  bool _pulled = false;
+  bool _moved = false;
 
-  double get _height => (_key.currentContext!.findRenderObject()! as RenderBox).size.height;
+  double get _height => context.size!.height;
 
-  void _drag(double down) => widget.route.drag(-down / _height);
+  void _drag(double down) {
+    _moved = true;
+    widget.route.drag(-down / _height);
+  }
 
   void _release(DragEndDetails end) => widget.route.release(-(end.primaryVelocity ?? 0) / _height);
 
-  /// A list inside the sheet that is already at its top hands the rest of the pull to the sheet.
+  /// A list inside the sheet that is already at its top hands the rest of the pull to the sheet. A finger that turns back lifts the
+  /// sheet first and moves the list again after that.
   bool _onScroll(ScrollNotification note) {
     if (note.metrics.axis != Axis.vertical) return false;
     switch (note) {
-      case OverscrollNotification(:final overscroll, :final dragDetails?) when overscroll < 0:
-        _drag(dragDetails.primaryDelta ?? 0);
-      case ScrollEndNotification(:final dragDetails?) when widget.route.animation!.value < 1:
+      case OverscrollNotification(:final overscroll, dragDetails: _?) when overscroll < 0:
+        _pulled = true;
+        _drag(-overscroll);
+      case ScrollUpdateNotification(:final scrollDelta?, dragDetails: _?) when _pulled && scrollDelta > 0:
+        final lifted = math.min(scrollDelta, (1 - widget.route.animation!.value) * _height);
+        _drag(-lifted);
+        note.takeBack(lifted);
+      case ScrollEndNotification(:final dragDetails?) when _pulled:
+        _pulled = false;
         _release(dragDetails);
+      // The finger is up and the list flies on.
+      case ScrollUpdateNotification(dragDetails: null) when _pulled:
+        _pulled = false;
+        widget.route.settle(0);
       default:
     }
     return false;
@@ -130,56 +158,54 @@ class _SheetState extends State<_Sheet> {
     final colors = context.colors;
     final view = MediaQuery.of(context);
     return AnnotatedRegion(
-      value: systemBars(overDark: Theme.of(context).brightness == Brightness.dark),
+      value: systemBars(context, overDark: Theme.of(context).brightness == Brightness.dark, ground: colors.over),
       sized: true,
-      child: Padding(
-        padding: EdgeInsets.only(top: view.viewPadding.top + 24),
-        child: GestureDetector(
-          onVerticalDragUpdate: (details) => _drag(details.delta.dy),
-          onVerticalDragEnd: _release,
-          onVerticalDragCancel: () => widget.route.release(0),
-          child: Semantics(
-            scopesRoute: true,
-            namesRoute: true,
-            explicitChildNodes: true,
-            label: widget.label,
-            customSemanticsActions: {const CustomSemanticsAction(label: 'Close'): () => Navigator.maybePop(context)},
-            child: Container(
-              key: _key,
-              width: double.infinity,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: colors.over,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-              ),
-              padding: EdgeInsets.only(
-                top: 10,
-                bottom: view.viewInsets.bottom > 0 ? view.viewInsets.bottom + 16 : view.viewPadding.bottom + 10,
-              ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: DefaultTextStyle.merge(
-                  style: AppType.body.copyWith(color: colors.ink),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 4,
-                        decoration: BoxDecoration(color: colors.lineStrong, borderRadius: BorderRadius.circular(2)),
-                      ),
-                      Flexible(
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: _onScroll,
-                          child: ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(context)
-                                .copyWith(overscroll: false, physics: const ClampingScrollPhysics()),
-                            child: widget.child,
-                          ),
+      child: GestureDetector(
+        onVerticalDragStart: (_) => _moved = false,
+        onVerticalDragUpdate: (details) => _drag(details.delta.dy),
+        // A tap is a drag that never moved: the sheet goes on with what it does.
+        onVerticalDragEnd: (end) => _moved ? _release(end) : null,
+        child: Semantics(
+          scopesRoute: true,
+          namesRoute: true,
+          explicitChildNodes: true,
+          label: widget.label,
+          customSemanticsActions: {const CustomSemanticsAction(label: 'Close'): () => Navigator.maybePop(context)},
+          child: Container(
+            width: double.infinity,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: colors.over,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            padding: EdgeInsets.only(
+              top: 10,
+              // The larger of both: a keyboard on its way up is lower than the system bar at first.
+              bottom: math.max(view.viewInsets.bottom + 16, view.viewPadding.bottom + 10),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: DefaultTextStyle.merge(
+                style: AppType.body.copyWith(color: colors.ink),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 4,
+                      decoration: BoxDecoration(color: colors.lineStrong, borderRadius: BorderRadius.circular(2)),
+                    ),
+                    Flexible(
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: _onScroll,
+                        child: ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(context)
+                              .copyWith(overscroll: false, physics: const ClampingScrollPhysics()),
+                          child: widget.child,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

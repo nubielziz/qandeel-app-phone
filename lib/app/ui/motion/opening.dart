@@ -21,7 +21,7 @@ class _OpeningState extends State<Opening> with SingleTickerProviderStateMixin {
   late final CurvedAnimation _shown = CurvedAnimation(
     parent: _open,
     curve: Motion.enterCurve,
-    reverseCurve: Motion.exitCurve,
+    reverseCurve: Motion.exitBackCurve,
   );
 
   /// Stays readable while its room closes.

@@ -25,12 +25,10 @@ class Between extends StatelessWidget {
 
 /// As [Between], with a spring: for a pill or a knob that slides. The number may pass its end a little.
 class SpringBetween extends StatefulWidget {
-  const SpringBetween({required this.target, required this.builder, super.key, this.spring, this.child});
+  const SpringBetween({required this.target, required this.builder, super.key});
 
   final double target;
-  final SpringDescription? spring;
-  final ValueWidgetBuilder<double> builder;
-  final Widget? child;
+  final Widget Function(BuildContext context, double place) builder;
 
   @override
   State<SpringBetween> createState() => _SpringBetweenState();
@@ -46,7 +44,7 @@ class _SpringBetweenState extends State<SpringBetween> with SingleTickerProvider
     if (context.stillMotion) {
       _place.value = widget.target;
     } else {
-      _place.springTo(widget.target, widget.spring ?? Motion.slide);
+      _place.springTo(widget.target, Motion.slide);
     }
   }
 
@@ -57,9 +55,6 @@ class _SpringBetweenState extends State<SpringBetween> with SingleTickerProvider
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _place,
-    builder: (context, child) => widget.builder(context, _place.value, child),
-    child: widget.child,
-  );
+  Widget build(BuildContext context) =>
+      AnimatedBuilder(animation: _place, builder: (context, _) => widget.builder(context, _place.value));
 }

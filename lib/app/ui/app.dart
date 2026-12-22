@@ -64,8 +64,18 @@ class _StageViewState extends ConsumerState<_StageView> {
     final entrance = ref.read(entranceProvider.notifier);
     final stage = ref.watch(appStageProvider);
     return PageSwap(
-      child: KeyedSubtree(
+      // The areas share one route, so each says its own name to a screen reader.
+      child: Semantics(
         key: ValueKey(stage.runtimeType),
+        scopesRoute: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: switch (stage) {
+          LaunchStage() => 'IMEI-HUB',
+          WelcomeStage() => 'Welcome',
+          UnreachableStage() => 'No connection',
+          ShopStage() => 'Shop',
+        },
         child: switch (stage) {
           LaunchStage() => LaunchPage(onDrawn: entrance.drawn),
           WelcomeStage() => WelcomePage(onBrowse: entrance.browse),

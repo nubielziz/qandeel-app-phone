@@ -63,6 +63,26 @@ class _RiseInState extends State<RiseIn> with SingleTickerProviderStateMixin {
   );
 }
 
+/// The rest of a page that a picture flies to: it fades in once the picture has arrived.
+class AfterFlight extends StatelessWidget {
+  const AfterFlight({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final route = ModalRoute.of(context);
+    final way = route?.animation ?? kAlwaysCompleteAnimation;
+    return AnimatedBuilder(
+      animation: way,
+      // The page is built once out of sight, to find the place the picture flies to. Its way counts as complete then.
+      builder: (context, child) =>
+          RiseIn(play: way.isCompleted && !(route?.offstage ?? false), rises: false, child: child!),
+      child: child,
+    );
+  }
+}
+
 /// Remembers when the entries of a list came, so that each arrives once: the first ones rise, later pages only fade in, and what
 /// is scrolled into view or refreshed is simply there.
 ///
@@ -78,7 +98,14 @@ class Arrivals extends StatefulWidget {
   State<Arrivals> createState() => _ArrivalsState();
 }
 
-enum _Way { rise, fade, none }
+enum _Way {
+  rise,
+
+  /// After the eighth entry: fades in with it, so that nothing below stands there before what is above.
+  follow,
+  fade,
+  none,
+}
 
 class _ArrivalsState extends State<Arrivals> {
   /// Where each page of the list starts, and when it came.
@@ -108,7 +135,7 @@ class _ArrivalsState extends State<Arrivals> {
     final age = SchedulerBinding.instance.currentFrameTimeStamp - page.$2;
     if (age > Motion.touch) return _Way.none;
     if (page.$1 > 0) return _Way.fade;
-    return index < Motion.steps ? _Way.rise : _Way.none;
+    return index < Motion.steps ? _Way.rise : _Way.follow;
   }
 
   @override
@@ -141,6 +168,7 @@ class _ArrivalState extends State<Arrival> {
   @override
   Widget build(BuildContext context) => switch (_way) {
     _Way.rise => RiseIn(order: widget.index, child: widget.child),
+    _Way.follow => RiseIn(order: Motion.steps, rises: false, child: widget.child),
     _Way.fade => RiseIn(rises: false, child: widget.child),
     _Way.none => widget.child,
   };

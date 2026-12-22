@@ -49,6 +49,12 @@ final class _Inter extends TextStyle {
 extension AppTypeVariants on TextStyle {
   /// Digits of one width, for amounts, times and numbers that change or stand under each other.
   TextStyle get tabular => copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+}
 
-  TextStyle get strong => copyWith(fontWeight: FontWeight.w600);
+extension TextSizeOfContext on BuildContext {
+  /// Whether the person chose a text so large that things beside each other have to stand under each other.
+  bool get largeText => MediaQuery.textScalerOf(this).scale(10) >= 13;
+
+  /// The height of one line of [style] at the person's text size.
+  double lineOf(TextStyle style) => MediaQuery.textScalerOf(this).scale(style.fontSize!) * style.height!;
 }

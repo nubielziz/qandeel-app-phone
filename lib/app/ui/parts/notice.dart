@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
@@ -59,7 +60,7 @@ class NoticeHostState extends State<NoticeHost> {
   @override
   Widget build(BuildContext context) {
     final view = MediaQuery.of(context);
-    final below = view.viewInsets.bottom > 0 ? view.viewInsets.bottom : view.viewPadding.bottom;
+    final notice = _notice;
     return _NoticeScope(
       state: this,
       child: Stack(
@@ -69,12 +70,12 @@ class NoticeHostState extends State<NoticeHost> {
             left: 16,
             right: 16,
             // Over the navigation of the tabs and the main button of a page.
-            bottom: below + (view.viewInsets.bottom > 0 ? 12 : 80),
+            bottom: math.max(view.viewInsets.bottom + 12, view.viewPadding.bottom + 80),
             child: AnimatedSwitcher(
               duration: context.motion(Motion.enter),
               reverseDuration: context.motion(Motion.exit),
               switchInCurve: Motion.enterCurve,
-              switchOutCurve: Motion.exitCurve,
+              switchOutCurve: Motion.exitBackCurve,
               transitionBuilder: (child, shown) => FadeTransition(
                 opacity: shown,
                 child: AnimatedBuilder(
@@ -84,13 +85,16 @@ class NoticeHostState extends State<NoticeHost> {
                   child: child,
                 ),
               ),
-              child: _notice == null
+              child: notice == null
                   ? const SizedBox(width: double.infinity)
                   : Dismissible(
-                      key: ObjectKey(_notice),
+                      key: ObjectKey(notice),
                       direction: DismissDirection.down,
-                      onDismissed: (_) => _hide(),
-                      child: Notice(_notice!.text, icon: _notice!.icon),
+                      movementDuration: Motion.exit,
+                      resizeDuration: null,
+                      // By then another one may be there, which stays.
+                      onDismissed: (_) => identical(notice, _notice) ? _hide() : null,
+                      child: Notice(notice.text, icon: notice.icon),
                     ),
             ),
           ),

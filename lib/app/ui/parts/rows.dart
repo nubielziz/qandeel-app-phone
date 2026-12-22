@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
@@ -54,17 +56,25 @@ class LinkRow extends StatelessWidget {
   final Widget? end;
   final String? endText;
 
+  static const _padding = EdgeInsets.fromLTRB(14, 8, 16, 8);
+
+  /// The height of a row with one line of title and one of note, for the grey shape that keeps its place.
+  static double heightWithNote(BuildContext context) =>
+      math.max(62, _padding.vertical + context.lineOf(AppType.bodyStrong) + context.lineOf(AppType.small));
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final large = context.largeText;
+    final end = endText == null ? null : Text(endText!, style: AppType.small.tabular.copyWith(color: colors.inkFaint));
     return Pressable(
       onTap: onTap,
-      shrinks: false,
+      row: true,
       radius: BorderRadius.circular(12),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: note == null ? 56 : 62),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 16, 8),
+          padding: _padding,
           child: Row(
             children: [
               if (leading ?? (icon == null ? null : IconTile(icon!, iconSize: 18)) case final leading?) ...[
@@ -76,25 +86,15 @@ class LinkRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(title, style: AppType.bodyStrong, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    if (note case final note?)
-                      Text(
-                        note,
-                        style: AppType.small.copyWith(color: colors.inkFaint),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    Text(title, style: AppType.bodyStrong),
+                    if (note case final note?) Text(note, style: AppType.small.copyWith(color: colors.inkFaint)),
+                    // Beside a large text it would leave no room for the title.
+                    if (large) ?end,
                   ],
                 ),
               ),
-              if (endText case final text?) ...[
-                const SizedBox(width: 12),
-                Flexible(
-                  flex: 0,
-                  child: Text(text, style: AppType.small.tabular.copyWith(color: colors.inkFaint)),
-                ),
-              ],
-              if (end case final end?) ...[const SizedBox(width: 12), end],
+              if (end != null && !large) ...[const SizedBox(width: 12), end],
+              if (this.end case final end?) ...[const SizedBox(width: 12), end],
             ],
           ),
         ),

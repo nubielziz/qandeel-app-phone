@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
@@ -33,26 +35,34 @@ class AppPage extends StatelessWidget {
     final dark = overDark ?? Theme.of(context).brightness == Brightness.dark;
     final ground = color ?? context.colors.page;
     return AnnotatedRegion(
-      value: systemBars(overDark: dark),
+      value: systemBars(context, overDark: dark, ground: ground),
       child: Scaffold(
         backgroundColor: ground,
-        bottomNavigationBar: bottom,
+        bottomNavigationBar: bottom == null ? null : _beside(bottom!),
         body: DefaultTextStyle.merge(
           style: AppType.body.copyWith(color: overDark ?? false ? AppColors.onStage : context.colors.ink),
-          child: bar == null
-              ? child
-              : Column(
-                  children: [
-                    bar!,
-                    Expanded(
-                      child: MediaQuery.removePadding(context: context, removeTop: true, child: child),
+          child: _beside(
+            bar == null
+                ? child
+                // The context inside the frame: it already took the keyboard and the lower bar out of the distances.
+                : Builder(
+                    builder: (context) => Column(
+                      children: [
+                        bar!,
+                        Expanded(
+                          child: MediaQuery.removePadding(context: context, removeTop: true, child: child),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+          ),
         ),
       ),
     );
   }
+
+  /// A phone on its side has its camera or the system's buttons there.
+  static Widget _beside(Widget part) => SafeArea(top: false, bottom: false, child: part);
 }
 
 /// The bar of a page that opened over another one: back, the title and at most two actions.
@@ -89,9 +99,10 @@ class TopBar extends StatelessWidget {
             Expanded(
               child: Semantics(
                 header: true,
+                namesRoute: true,
                 child: Text(
                   title,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppType.heading.copyWith(color: ink),
                 ),
@@ -122,7 +133,8 @@ class TabHeader extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppType.tabTitle),
+              namesRoute: true,
+              child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.tabTitle),
             ),
           ),
           ?end,
@@ -189,7 +201,7 @@ class BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    // The bar's own room under the button already covers the thin bar of the gestures.
+    // The larger of both: a keyboard on its way up is lower than the system bar at first.
     final below = MediaQuery.viewPaddingOf(context).bottom;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -197,7 +209,7 @@ class BottomBar extends StatelessWidget {
         border: Border(top: BorderSide(color: colors.navigationLine)),
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, keyboard > 0 ? keyboard + 14 : 10 + below),
+        padding: EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, math.max(keyboard + 14, 10 + below)),
         child: DefaultTextStyle.merge(
           style: AppType.body.copyWith(color: colors.ink),
           child: child,

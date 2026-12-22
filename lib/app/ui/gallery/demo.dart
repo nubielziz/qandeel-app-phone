@@ -7,7 +7,7 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 
 /// One part or one motion of the gallery, with a button that plays it again.
 class Demo extends StatefulWidget {
-  const Demo(this.title, {required this.builder, super.key, this.note, this.replays = false, this.keepsState = false});
+  const Demo(this.title, {required this.builder, super.key, this.note, this.replays = false});
 
   final String title;
   final String? note;
@@ -15,9 +15,6 @@ class Demo extends StatefulWidget {
   /// Gets the number of the round, which grows with every replay.
   final Widget Function(BuildContext context, int round) builder;
   final bool replays;
-
-  /// Whether a replay only changes the round, for parts that move from one state to the next.
-  final bool keepsState;
 
   @override
   State<Demo> createState() => _DemoState();
@@ -58,7 +55,7 @@ class _DemoState extends State<Demo> {
           ),
         ),
         const SizedBox(height: 8),
-        KeyedSubtree(key: widget.keepsState ? null : ValueKey(_round), child: widget.builder(context, _round)),
+        KeyedSubtree(key: ValueKey(_round), child: widget.builder(context, _round)),
       ],
     ),
   );

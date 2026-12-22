@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/motion/loop.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/cards.dart';
+import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/app/ui/theme/app_type.dart';
 
 /// Lets the grey shapes under it breathe together. [label] tells a screen reader what is being loaded.
 class Breathing extends StatelessWidget {
@@ -56,7 +60,6 @@ class ServiceCardBones extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
     return Surface(
       radius: 18,
       clips: true,
@@ -70,28 +73,33 @@ class ServiceCardBones extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  height: scaler.scale(54),
-                  child: const Column(
+                  height: ServiceCard.nameHeightOf(context),
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SizedBox(height: 3),
-                      Bone(),
-                      SizedBox(height: 7),
-                      FractionallySizedBox(widthFactor: 0.88, child: Bone()),
-                      SizedBox(height: 7),
-                      FractionallySizedBox(widthFactor: 0.56, child: Bone()),
+                      const SizedBox(height: 3),
+                      const Bone(),
+                      const SizedBox(height: 7),
+                      if (ServiceRow.columnsOf(context) > 1) ...const [
+                        FractionallySizedBox(widthFactor: 0.88, child: Bone()),
+                        SizedBox(height: 7),
+                      ],
+                      const FractionallySizedBox(widthFactor: 0.56, child: Bone()),
                     ],
                   ),
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: scaler.scale(16),
+                  height: context.lineOf(AppType.caption),
                   child: const Align(alignment: Alignment.centerLeft, child: Bone(width: 44, height: 10)),
                 ),
                 const SizedBox(height: 10),
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [Bone(width: 58, height: 16), Bone(width: 36, height: 36, radius: 12)],
+                SizedBox(
+                  height: math.max(36, context.lineOf(AppType.price)),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [Bone(width: 58, height: 16), Bone(width: 36, height: 36, radius: 12)],
+                  ),
                 ),
               ],
             ),
@@ -114,7 +122,7 @@ class RowBones extends StatelessWidget {
       children: [
         for (var i = 0; i < count; i++)
           Container(
-            height: 66,
+            height: LinkRow.heightWithNote(context) + (i == 0 ? 0 : 1),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               border: i == 0 ? null : Border(top: BorderSide(color: context.colors.line)),

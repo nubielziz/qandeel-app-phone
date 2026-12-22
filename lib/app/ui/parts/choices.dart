@@ -3,8 +3,10 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
+import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 
@@ -20,10 +22,8 @@ class SwitchPicture extends StatelessWidget {
     return ExcludeSemantics(
       child: SpringBetween(
         target: on ? 1 : 0,
-        builder: (context, place, _) {
+        builder: (context, place) {
           final t = place.clamp(0.0, 1.0);
-          // The knob grows from 16 to 24 while it slides from its left to its right place.
-          final size = 16 + 8 * t;
           return Container(
             width: 52,
             height: 32,
@@ -35,16 +35,20 @@ class SwitchPicture extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Transform.translate(
-                offset: Offset(6 + 16 * place, 0),
-                child: Container(
-                  width: size,
-                  height: size,
-                  decoration: BoxDecoration(
-                    color: Color.lerp(colors.control, AppColors.onPrimary, t),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: _DrawnCheck(on: on, size: 15, stroke: 3, color: colors.primary),
+                // The knob grows from 16 to 24 while it slides from its left to its right place.
+                offset: Offset(2 + 20 * place, 0),
+                child: Transform.scale(
+                  scale: (16 + 8 * t) / 24,
+                  child: Container(
+                    width: 24,
+                    height: 24,
+                    decoration: BoxDecoration(
+                      color: Color.lerp(colors.control, AppColors.onPrimary, t),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: _DrawnCheck(on: on, size: 15, stroke: 3, color: colors.primary),
+                    ),
                   ),
                 ),
               ),
@@ -101,7 +105,7 @@ class RadioPicture extends StatelessWidget {
     return ExcludeSemantics(
       child: SpringBetween(
         target: on ? 1 : 0,
-        builder: (context, place, _) {
+        builder: (context, place) {
           final t = place.clamp(0.0, 1.0);
           final chosen = colors.radio;
           return Container(
@@ -143,7 +147,7 @@ class _DrawnCheck extends StatefulWidget {
 class _DrawnCheckState extends State<_DrawnCheck> with SingleTickerProviderStateMixin {
   late final AnimationController _drawn = AnimationController(
     vsync: this,
-    duration: Motion.draw,
+    duration: Motion.tick,
     reverseDuration: Motion.touch,
     value: widget.on ? 1 : 0,
   );
@@ -187,28 +191,27 @@ class SwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final change = onChanged;
-    return MergeSemantics(
-      child: Semantics(
-        toggled: on,
-        child: Pressable(
-          onTap: change == null ? null : () => change(!on),
-          button: false,
-          shrinks: false,
-          radius: BorderRadius.circular(12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 68),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 9, 16, 9),
-              child: Row(
-                children: [
-                  if (icon case final icon?) ...[IconTile(icon), const SizedBox(width: 12)],
-                  Expanded(
-                    child: _Words(title: title, note: note),
-                  ),
-                  const SizedBox(width: 12),
-                  SwitchPicture(on: on),
-                ],
-              ),
+    return Pressable(
+      onTap: change == null ? null : () => change(!on),
+      button: false,
+      toggled: on,
+      row: true,
+      radius: BorderRadius.circular(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 68),
+        child: _Dimmed(
+          when: change == null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 9, 16, 9),
+            child: Row(
+              children: [
+                if (icon case final icon?) ...[IconTile(icon), const SizedBox(width: 12)],
+                Expanded(
+                  child: _Words(title: title, note: note),
+                ),
+                const SizedBox(width: 12),
+                SwitchPicture(on: on),
+              ],
             ),
           ),
         ),
@@ -217,50 +220,72 @@ class SwitchRow extends StatelessWidget {
   }
 }
 
-/// A checkbox with its sentence. [wrong] colours the sentence when the person went on without it.
+/// A checkbox with its sentence, and under it what is wrong when the person went on without it.
 class CheckRow extends StatelessWidget {
-  const CheckRow({required this.label, required this.on, required this.onChanged, super.key, this.wrong = false});
+  const CheckRow({
+    required this.sentence,
+    required this.on,
+    required this.onChanged,
+    super.key,
+    this.error,
+    this.attempt = 0,
+  });
 
-  /// The sentence; it may hold links.
-  final Widget label;
+  /// Its links are spans with a recognizer; a screen reader finds them beside the checkbox.
+  final InlineSpan sentence;
   final bool on;
   final ValueChanged<bool>? onChanged;
-  final bool wrong;
+  final String? error;
+
+  /// Counts the tries to send, as in a field.
+  final int attempt;
+
+  static const _padding = EdgeInsets.symmetric(horizontal: 16, vertical: 12);
+  static const _beforeText = 36.0;
 
   @override
   Widget build(BuildContext context) {
     final change = onChanged;
-    return MergeSemantics(
-      child: Semantics(
-        checked: on,
-        child: Pressable(
-          onTap: change == null ? null : () => change(!on),
-          button: false,
-          shrinks: false,
-          radius: BorderRadius.circular(12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(1),
-                    child: CheckPicture(on: on),
+    var links = false;
+    sentence.visitChildren((span) => !(links = links || (span is TextSpan && span.recognizer != null)));
+    return Shake(
+      signal: error == null ? null : (error, attempt),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Pressable(
+            onTap: change == null ? null : () => change(!on),
+            button: false,
+            checked: on,
+            // A sentence with links is read in pieces, so the checkbox says it whole.
+            label: links ? sentence.toPlainText() : null,
+            readsChild: links,
+            row: true,
+            radius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: _Dimmed(
+                when: change == null,
+                child: Padding(
+                  padding: _padding,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(1),
+                        child: CheckPicture(on: on),
+                      ),
+                      const SizedBox(width: _beforeText - 24),
+                      Expanded(child: Text.rich(sentence, style: AppType.body)),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DefaultTextStyle.merge(
-                      style: AppType.body.copyWith(color: wrong ? context.colors.danger : null),
-                      child: label,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+          Remark(error: error, padding: EdgeInsets.fromLTRB(_padding.left + _beforeText, 0, _padding.right, 12)),
+        ],
       ),
     );
   }
@@ -277,34 +302,44 @@ class RadioRow extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Semantics(
-      inMutuallyExclusiveGroup: true,
-      checked: on,
-      child: Pressable(
-        onTap: onTap,
-        button: false,
-        shrinks: false,
-        radius: BorderRadius.circular(12),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
-            child: Row(
-              children: [
-                if (leading case final leading?) ...[leading, const SizedBox(width: 12)],
-                Expanded(
-                  child: _Words(title: title, note: note),
-                ),
-                const SizedBox(width: 12),
-                RadioPicture(on: on),
-              ],
-            ),
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    button: false,
+    checked: on,
+    choice: true,
+    row: true,
+    radius: BorderRadius.circular(12),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 64),
+      child: _Dimmed(
+        when: onTap == null,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
+          child: Row(
+            children: [
+              if (leading case final leading?) ...[leading, const SizedBox(width: 12)],
+              Expanded(
+                child: _Words(title: title, note: note),
+              ),
+              const SizedBox(width: 12),
+              RadioPicture(on: on),
+            ],
           ),
         ),
       ),
     ),
   );
+}
+
+/// A choice that cannot be made now looks like it.
+class _Dimmed extends StatelessWidget {
+  const _Dimmed({required this.when, required this.child});
+
+  final bool when;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Opacity(opacity: when ? 0.5 : 1, child: child);
 }
 
 class _Words extends StatelessWidget {
@@ -368,7 +403,7 @@ class ConnectedButtons<T> extends StatelessWidget {
       label: label,
       child: SpringBetween(
         target: chosen.toDouble(),
-        builder: (context, place, _) => CustomPaint(
+        builder: (context, place) => CustomPaint(
           painter: _PillPainter(place, choices.length, ground: colors.segment, pill: colors.segmentChosen),
           child: Row(
             children: [
@@ -398,7 +433,6 @@ class ConnectedButtons<T> extends StatelessWidget {
   Widget _segment(BuildContext context, Choice<T> choice, Color ink, {required bool chosen}) => Pressable(
     onTap: () => onChanged(choice.value),
     selected: chosen,
-    shrinks: false,
     radius: BorderRadius.circular(24),
     child: Container(
       constraints: const BoxConstraints(minHeight: 48),

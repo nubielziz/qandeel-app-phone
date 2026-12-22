@@ -52,7 +52,7 @@ class _LaunchPageState extends State<LaunchPage> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: systemBars(overDark: true),
+    value: systemBars(context, overDark: true, ground: AppColors.launch),
     child: ColoredBox(
       color: AppColors.launch,
       child: Center(child: LaunchMark(way: _way)),
