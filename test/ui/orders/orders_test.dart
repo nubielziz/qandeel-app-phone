@@ -1,16 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
+import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
+import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
+import 'package:imei_hub/features/orders/presentation/orders_list.dart';
 import 'package:imei_hub/features/orders/presentation/orders_rows.dart';
 import 'package:imei_hub/features/orders/presentation/orders_time.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
+import '../../support/contract.dart';
 import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
@@ -217,6 +224,38 @@ void main() {
       expect(find.text('Apply filters'), findsNothing);
     });
 
+    testScreen('keeps the choice open that was opened while the file is made', (screen) async {
+      // Without a notice over the buttons.
+      screen.phone.savesFiles = false;
+      await screen.enterMerchant(boardRows);
+      screen.api.on('GET', _export, (_) async {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        return FakeReply(200, 'id,status', {'content-type': 'text/csv'});
+      });
+      await screen.show(ordersTab());
+      await screen.tap(_button('Filters'));
+      await screen.tap(find.text('Export CSV'));
+      await screen.tap(_field('Sort by'));
+      await screen.settle();
+      expect(find.bySemanticsLabel('Export CSV, please wait'), findsNothing);
+      await screen.tap(find.text('Oldest first'));
+      await screen.tap(find.text('Apply filters'));
+      expect(screen.lastQuery(_merchantList)['_order'], ['asc']);
+    });
+
+    testScreen('keeps the rows as they are when the sheet changes nothing', (screen) async {
+      await screen.enterMerchant(boardRows);
+      await screen.show(ordersTab());
+      final rows = screen.tester.state(find.byType(OrderGroups));
+      await screen.tap(_button('Filters'));
+      await screen.tap(find.text('Apply filters'));
+      await screen.settle();
+      screen.container.read(liveBusProvider).add(ordersChanged);
+      await screen.settle();
+      expect(screen.api.sent('GET', _merchantList), hasLength(2));
+      expect(screen.tester.state(find.byType(OrderGroups)), same(rows));
+    });
+
     testScreen('is told to narrow the filters when there are too many orders for a file', (screen) async {
       await screen.enterMerchant(boardRows);
       screen.api.problem('GET', _export, 422, 'VALIDATION');
@@ -287,14 +326,51 @@ void main() {
       await screen.show(ordersTab());
       screen.container.read(liveBusProvider).add(ordersChanged);
       OrbitStage? stage() => screen.tester.widgetList<OrderOrbit>(find.byType(OrderOrbit)).firstOrNull?.stage;
+      final semantics = screen.tester.ensureSemantics();
+      bool isReadOut() =>
+          screen.tester.getSemantics(find.byType(RunningOrderRow)).getSemanticsData().flagsCollection.isLiveRegion;
+      expect(isReadOut(), isFalse);
       for (var i = 0; i < 100 && stage() != OrbitStage.completed; i++) {
         await screen.pass(50);
       }
       expect(stage(), OrbitStage.completed);
+      expect(isReadOut(), isTrue);
+      semantics.dispose();
       expect(find.byType(FinishedOrderRow), findsOne);
       await screen.pass(3000);
       expect(find.text('Running now'), findsNothing);
       expect(find.byType(FinishedOrderRow), findsNWidgets(2));
+    });
+
+    testScreen('sees a new order slide in over those that were there', (screen) async {
+      screen.api
+        ..on('GET', _merchantList, (_) => page([merchantRow(1, 'completed')]))
+        ..on('GET', _merchantList, (_) => page([merchantRow(2, 'completed'), merchantRow(1, 'completed')]));
+      await screen.enter(AccountFamily.client);
+      await screen.show(ordersTab());
+      screen.container.read(liveBusProvider).add(ordersChanged);
+      double top() => screen.tester.getTopLeft(_row(FinishedOrderRow, '#1 ')).dy;
+      final before = top();
+      for (var i = 0; i < 100 && find.byType(FinishedOrderRow).evaluate().length < 2; i++) {
+        await screen.pass(50);
+      }
+      final height = screen.tester.getSize(_row(FinishedOrderRow, '#1 ')).height;
+      expect(top() - before, lessThan(height));
+      await screen.pass();
+      expect(top() - before, height);
+    });
+
+    testScreen('finds the grey shapes where the rows come', (screen) async {
+      final answer = Completer<FakeReply>();
+      screen.api.on('GET', _merchantList, (_) => answer.future);
+      await screen.enter(AccountFamily.client);
+      await screen.show(ordersTab());
+      // The first shape is that of the title, the second that of the first picture.
+      final place = screen.tester.getTopLeft(find.byType(Bone).at(1));
+      answer.complete(page([merchantRow(1, 'completed')]));
+      await screen.settle();
+      expect(find.byType(Bone), findsNothing);
+      expect(screen.tester.getTopLeft(find.byType(Plate)), place);
     });
 
     testScreen('sees nothing of the account after it signed out', (screen) async {
@@ -318,7 +394,7 @@ void main() {
         customerRow(4021, 'completed', service: frp),
       ]);
       await screen.show(ordersTab());
-      expect(find.text(r'VAT $2.75 · Paid in GBP'), findsOne);
+      expect(find.text(r'Plus VAT $2.75 · Paid in GBP'), findsOne);
       await screen.tap(find.textContaining('SF-4021'));
       expect(screen.routes.visited, isEmpty);
       await screen.tap(find.textContaining('SF-4022'));
@@ -382,6 +458,27 @@ void main() {
     });
   });
 
+  testScreen('someone whose session cannot be reached tries again', (screen) async {
+    var offline = true;
+    screen.api.on('GET', '/client/orders', (_) => page([merchantRow(1, 'completed')]));
+    await screen.enter(AccountFamily.client);
+    final me = contractRoute('GET', '/client/auth/me').example;
+    screen.api.on(
+      'GET',
+      '/client/auth/me',
+      (_) => offline ? FakeReply.unreachable() : FakeReply(200, me, {'x-csrf-token': 'csrf-1'}),
+    );
+    final session = screen.container.read(sessionControllerProvider.notifier);
+    await screen.tester.runAsync(session.restore);
+    await screen.show(ordersTab());
+    expect(find.text('You are offline'), findsOne);
+    expect(screen.api.sent('GET', _merchantList), isEmpty);
+    offline = false;
+    await screen.tap(find.text('Try again'));
+    await screen.settle();
+    expect(find.byType(FinishedOrderRow), findsOne);
+  });
+
   group('a visitor', () {
     testScreen('sees the orders of this phone, the newest first', (screen) async {
       await screen.keepOrders({
@@ -390,7 +487,7 @@ void main() {
         _tokens[2]: () => FakeReply(200, trackedOrder('pending', service: griffin)),
       });
       await screen.show(ordersTab());
-      expect(find.text('Delivery: 5 min'), findsOne);
+      expect(find.text('Delivered within 5 min'), findsOne);
       expect(
         screen.tester.getTopLeft(find.textContaining('Apple')).dy,
         lessThan(screen.tester.getTopLeft(find.textContaining('Samsung')).dy),
@@ -409,8 +506,15 @@ void main() {
       await screen.show(ordersTab());
       expect(find.text('Not loaded'), findsOne);
       expect(find.byType(FinishedOrderRow), findsOne);
-      offline = false;
+      // Still not there: that is told, and the row stays.
       await screen.tap(find.text('Kept order'));
+      await screen.settle();
+      expect(find.byType(OrbitSpinner), findsNothing);
+      expect(find.textContaining('Could not reach the server'), findsNWidgets(2));
+      offline = false;
+      await screen.tester.tap(find.text('Kept order'));
+      await screen.tester.pump();
+      expect(find.byType(OrbitSpinner), findsOne);
       await screen.settle();
       expect(find.text('Not loaded'), findsNothing);
       expect(find.byType(FinishedOrderRow), findsNWidgets(2));

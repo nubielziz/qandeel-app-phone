@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
@@ -23,6 +22,7 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/presentation/orders_rows.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The body of the tab for every kind of person: its title, what narrows the list, and the list.
 class OrdersScroll extends StatelessWidget {
@@ -72,11 +72,11 @@ class OrdersScroll extends StatelessWidget {
 }
 
 /// The orders of an account, which come page by page.
-class PagedOrders<T> extends StatelessWidget {
+class PagedOrders extends StatelessWidget {
   const PagedOrders(
     this.list, {
+    required this.entries,
     required this.wanted,
-    required this.entryOf,
     required this.tools,
     required this.noMatch,
     required this.onRefresh,
@@ -86,11 +86,13 @@ class PagedOrders<T> extends StatelessWidget {
     this.action,
   });
 
-  final AsyncValue<PagedState<T>> list;
+  final AsyncValue<PagedState<Object?>> list;
+
+  /// The orders of [list].
+  final List<OrderEntry> entries;
 
   /// What the list was asked for: another wish gives another list, whose rows arrive anew.
   final Object? wanted;
-  final OrderEntry Function(T order) entryOf;
   final Widget? action;
   final Widget tools;
 
@@ -116,18 +118,10 @@ class PagedOrders<T> extends StatelessWidget {
       onMore: orders?.loadMoreFailure == null ? onMore : null,
       slivers: [
         if (orders == null || empty)
-          OrdersPart(
-            top: bare ? 6 : 20,
-            child: Loaded(
-              list,
-              waiting: const OrderBones(),
-              onRetry: onRetry,
-              builder: (_) => noMatch ?? const NoOrders(),
-            ),
-          )
+          OrdersInstead(list, top: bare ? 6 : 20, onRetry: onRetry, child: noMatch ?? const NoOrders())
         else ...[
-          // Known by the object and not by its text, which can hold an IMEI.
-          OrderGroups([for (final order in orders.items) entryOf(order)], key: ObjectKey(wanted)),
+          // Known by its hash and not by its text, which can hold an IMEI.
+          OrderGroups(entries, key: ValueKey(wanted.hashCode)),
           SliverToBoxAdapter(child: ListEnd(orders, onMore: onMore)),
         ],
       ],
@@ -146,6 +140,36 @@ class OrdersPart extends StatelessWidget {
   Widget build(BuildContext context) => SliverToBoxAdapter(
     child: Padding(padding: EdgeInsets.fromLTRB(AppPage.side, top, AppPage.side, 0), child: child),
   );
+}
+
+/// What stands in place of the orders: their grey shapes while they are read, why they could not be read, or [child] when there are
+/// none.
+class OrdersInstead extends StatelessWidget {
+  const OrdersInstead(this.list, {required this.onRetry, required this.child, super.key, this.top = 6});
+
+  final AsyncValue<Object> list;
+  final VoidCallback onRetry;
+
+  /// Between a message and what is above it. The grey shapes stand where the orders come.
+  final double top;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget message(Widget child) => Padding(
+      padding: EdgeInsets.only(top: top),
+      child: child,
+    );
+    return OrdersPart(
+      child: Loaded(
+        list,
+        waiting: const OrderBones(),
+        onRetry: onRetry,
+        failure: (failure) => message(FailureMessage(failure, onRetry: onRetry)),
+        builder: (_) => message(child),
+      ),
+    );
+  }
 }
 
 /// The orders in two groups: those that are on their way and those that are over.
@@ -247,7 +271,8 @@ class _OrderGroupsState extends State<OrderGroups> {
 
   Widget _running(List<OrderEntry> orders) {
     final corners = BorderRadius.circular(22);
-    final line = context.colors.stageLine;
+    final colors = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.fromLTRB(AppPage.side, 10, AppPage.side, 0),
       child: Column(
@@ -255,10 +280,9 @@ class _OrderGroupsState extends State<OrderGroups> {
         children: [
           const SectionTitle('Running now'),
           DecoratedBox(
-            position: DecorationPosition.foreground,
             decoration: BoxDecoration(
               borderRadius: corners,
-              border: Border.all(color: line),
+              boxShadow: dark ? [BoxShadow(color: colors.lineStrong, spreadRadius: 1)] : null,
             ),
             child: Stage(
               radius: corners,
@@ -274,7 +298,7 @@ class _OrderGroupsState extends State<OrderGroups> {
                       child: DecoratedBox(
                         position: DecorationPosition.foreground,
                         decoration: BoxDecoration(
-                          border: index == 0 ? null : Border(top: BorderSide(color: line)),
+                          border: index == 0 ? null : Border(top: BorderSide(color: colors.stageLine)),
                         ),
                         child: RunningOrderRow(order, onOver: () => _ended(order.id)),
                       ),

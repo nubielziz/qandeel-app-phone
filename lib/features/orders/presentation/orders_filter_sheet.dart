@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/format/dates.dart';
@@ -83,10 +84,35 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
       lastDate: last,
       initialEntryMode: DatePickerEntryMode.calendarOnly,
       helpText: isFrom ? 'From' : 'To',
+      builder: _inColours,
     );
     if (day == null || !mounted) return;
     final text = day.toIso8601String().substring(0, 10);
     setState(() => _draft = isFrom ? _draft.copyWith(from: text) : _draft.copyWith(to: text));
+  }
+
+  /// The calendar in the colours and the letters of the app.
+  static Widget _inColours(BuildContext context, Widget? calendar) {
+    final colors = context.colors;
+    final button = TextButton.styleFrom(foregroundColor: colors.accentInk, textStyle: AppType.buttonSmall);
+    return DatePickerTheme(
+      data: DatePickerThemeData(
+        backgroundColor: colors.over,
+        dividerColor: colors.line,
+        headerForegroundColor: colors.ink,
+        headerHeadlineStyle: AppType.stageTitle,
+        headerHelpStyle: AppType.smallStrong,
+        subHeaderForegroundColor: colors.inkSoft,
+        toggleButtonTextStyle: AppType.bodyStrong,
+        weekdayStyle: AppType.smallStrong.copyWith(color: colors.inkFaint),
+        dayStyle: AppType.body,
+        yearStyle: AppType.body,
+        cancelButtonStyle: button,
+        confirmButtonStyle: button,
+      ),
+      // Its days have a fixed place, which larger digits do not fit into.
+      child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: calendar!),
+    );
   }
 
   Future<void> _export() async {
@@ -95,19 +121,18 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
     final file = await ref.read(orderExportProvider.notifier).export();
     if (file == null || !mounted) return;
     unawaited(saveFile(context, ref, file));
-    Navigator.pop(context);
+    // A choice that was opened meanwhile lies on top, and it is not the one to close.
+    if (ModalRoute.isCurrentOf(context) ?? false) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final export = ref.watch(orderExportProvider);
     final MerchantOrderFilter(:status, :type, :from, :to, :sort) = _draft;
-    const statuses = {
+    final statuses = {
       null: 'All',
-      OrderStatus.pending: 'Pending',
-      OrderStatus.processing: 'Processing',
-      OrderStatus.completed: 'Completed',
-      OrderStatus.rejected: 'Rejected',
+      for (final status in OrderStatus.values)
+        if (status != OrderStatus.unknown) status: orderStatusText(status),
     };
     final types = {
       null: 'All',
@@ -154,7 +179,7 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
         children: [
           ChoiceField(
             label: 'Order status',
-            value: statuses[status] ?? orderStatusText(status!),
+            value: statuses[status],
             onTap: () => _choose('Order status', statuses, status, (value) => _draft.copyWith(status: value)),
           ),
           ChoiceField(

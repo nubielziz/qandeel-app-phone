@@ -63,11 +63,12 @@ class _MerchantOrdersState extends ConsumerState<MerchantOrders> {
   @override
   Widget build(BuildContext context) {
     final filter = ref.watch(merchantOrderFilterProvider);
+    final orders = ref.watch(merchantOrdersProvider);
     final now = ref.watch(clockProvider)();
-    return PagedOrders<MerchantOrder>(
-      ref.watch(merchantOrdersProvider),
+    return PagedOrders(
+      orders,
+      entries: [for (final order in orders.value?.items ?? const <MerchantOrder>[]) _entryOf(order, now)],
       wanted: filter,
-      entryOf: (order) => _entryOf(order, now),
       action: _FilterButton(filter.inSheet, onTap: () => showOrderFilters(context)),
       tools: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -146,12 +147,13 @@ class CustomerOrders extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(retailOrderStatusProvider);
+    final orders = ref.watch(retailOrdersProvider);
     final now = ref.watch(clockProvider)();
     final choose = ref.read(retailOrderStatusProvider.notifier).choose;
-    return PagedOrders<RetailOrder>(
-      ref.watch(retailOrdersProvider),
+    return PagedOrders(
+      orders,
+      entries: [for (final order in orders.value?.items ?? const <RetailOrder>[]) _entryOf(context, ref, order, now)],
       wanted: status,
-      entryOf: (order) => _entryOf(context, ref, order, now),
       tools: OrderStatusButtons(status, onChanged: choose),
       noMatch: status == null
           ? null
@@ -168,7 +170,11 @@ class CustomerOrders extends ConsumerWidget {
 
   static OrderEntry _entryOf(BuildContext context, WidgetRef ref, RetailOrder order, DateTime now) {
     final RetailOrder(:taxAmount, :paidIn, :trackingToken) = order;
-    final facts = [if (taxAmount.isPositive) 'VAT ${moneyText(ref, taxAmount)}', if (paidIn != null) 'Paid in $paidIn'];
+    final facts = [
+      // The price of the API is without it.
+      if (taxAmount.isPositive) 'Plus VAT ${moneyText(ref, taxAmount)}',
+      if (paidIn != null) 'Paid in $paidIn',
+    ];
     return OrderEntry(
       id: order.id,
       number: order.number,
