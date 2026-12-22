@@ -94,7 +94,7 @@ class RunningOrderRow extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 88),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(6, 2, 14, 2),
+          padding: const EdgeInsets.only(left: 6, right: 14),
           child: Row(
             children: [
               OrderOrbit(
@@ -111,39 +111,42 @@ class RunningOrderRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      spacing: 8,
-                      children: [
-                        // The only part that changes by itself.
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            orderStatusText(order.status),
-                            style: AppType.captionStrong.copyWith(color: AppColors.gold),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 8,
+                        children: [
+                          // The row is read out when its order ends, and not every row of a list that opens.
+                          Semantics(
+                            liveRegion: !order.status.isOpen,
+                            child: Text(
+                              orderStatusText(order.status),
+                              style: AppType.captionStrong.copyWith(color: AppColors.gold),
+                            ),
                           ),
-                        ),
-                        if (order.number case final number?)
-                          Text(
-                            number,
-                            style: AppType.caption.tabular.copyWith(fontWeight: FontWeight.w500, color: soft),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      order.service,
-                      maxLines: large ? null : 2,
-                      overflow: large ? null : TextOverflow.ellipsis,
-                      style: AppType.cardTitle.copyWith(color: AppColors.onStage),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(order.delivery ?? order.time, style: AppType.caption.copyWith(color: soft)),
-                  ],
+                          if (order.number case final number?)
+                            Text(
+                              number,
+                              style: AppType.caption.tabular.copyWith(fontWeight: FontWeight.w500, color: soft),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        order.service,
+                        maxLines: large ? null : 2,
+                        overflow: large ? null : TextOverflow.ellipsis,
+                        style: AppType.cardTitle.copyWith(color: AppColors.onStage),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(order.delivery ?? order.time, style: AppType.caption.copyWith(color: soft)),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -271,7 +274,7 @@ class _MarkedPlate extends StatelessWidget {
   );
 }
 
-/// The shape of the list while it is read.
+/// The shape of the list while it is read, with its rows where the finished orders come.
 class OrderBones extends StatelessWidget {
   const OrderBones({super.key});
 

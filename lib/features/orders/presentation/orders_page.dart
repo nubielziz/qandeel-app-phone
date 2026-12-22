@@ -18,7 +18,7 @@ class OrdersPage extends ConsumerWidget {
     SignedIn(:final account) when account.scope.isMerchant => MerchantOrders(key: ValueKey(account.scope)),
     SignedIn() => const CustomerOrders(),
     SignedOut() || SignInPending() => const VisitorOrders(),
-    SessionRestoring() => const OrdersScroll(slivers: [OrdersPart(top: 20, child: OrderBones())]),
+    SessionRestoring() => const OrdersScroll(slivers: [OrdersPart(child: OrderBones())]),
     SessionUnreachable(:final failure) => OrdersScroll(
       slivers: [
         OrdersPart(

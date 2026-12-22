@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
@@ -72,11 +74,11 @@ class VisitorOrders extends ConsumerWidget {
                   RowGroup(
                     children: [
                       for (final (saved, error) in failed)
-                        LinkRow(
-                          icon: LucideIcons.refreshCw,
+                        _NotLoaded(
+                          key: ValueKey(saved.token.hashCode),
                           title: saved.label,
-                          note: failureText(error is Failure ? error : const InvalidResponseFailure()),
-                          onTap: () => refreshOrTell(context, () => refresh([saved])),
+                          failure: error is Failure ? error : const InvalidResponseFailure(),
+                          onRetry: () => refreshOrTell(context, () => refresh([saved])),
                         ),
                     ],
                   ),
@@ -84,18 +86,14 @@ class VisitorOrders extends ConsumerWidget {
               ),
             ),
         ] else
-          OrdersPart(
-            top: 6,
-            child: Loaded<bool>(
-              reading
-                  ? const AsyncLoading()
-                  : failure == null
-                  ? const AsyncData(true)
-                  : AsyncError(failure, StackTrace.empty),
-              waiting: const OrderBones(),
-              onRetry: retryAll,
-              builder: (_) => const NoOrders(),
-            ),
+          OrdersInstead(
+            reading
+                ? const AsyncLoading()
+                : failure == null
+                ? const AsyncData(true)
+                : AsyncError(failure, StackTrace.empty),
+            onRetry: retryAll,
+            child: const NoOrders(),
           ),
         if (!reading || found.isNotEmpty) const OrdersPart(top: 16, child: _SignIn()),
       ],
@@ -108,8 +106,56 @@ class VisitorOrders extends ConsumerWidget {
     service: order.serviceName,
     type: order.serviceType,
     time: orderTime(order.placedAt, now: now),
-    delivery: order.deliveryTime.isEmpty ? null : 'Delivery: ${order.deliveryTime}',
+    delivery: _delivery(order.deliveryTime.trim()),
     onTap: () => Go.of(context).to(AppDestination.order(saved.token)),
+  );
+
+  /// The time comes from staff, so it is not always a number.
+  static String? _delivery(String time) => switch (time) {
+    '' => null,
+    _ when time.startsWith(RegExp(r'\d')) => 'Delivered within $time',
+    _ => 'Delivery time: $time',
+  };
+}
+
+/// An order that could not be read. A tap reads it again, and shows that until the answer is there.
+class _NotLoaded extends StatefulWidget {
+  const _NotLoaded({required this.title, required this.failure, required this.onRetry, super.key});
+
+  final String title;
+  final Failure failure;
+  final Future<void> Function() onRetry;
+
+  @override
+  State<_NotLoaded> createState() => _NotLoadedState();
+}
+
+class _NotLoadedState extends State<_NotLoaded> {
+  bool _busy = false;
+
+  Future<void> _retry() async {
+    setState(() => _busy = true);
+    await widget.onRetry();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => LinkRow(
+    icon: LucideIcons.refreshCw,
+    leading: _busy
+        ? SizedBox.square(
+            dimension: 36,
+            child: Center(
+              child: Semantics(
+                label: 'Loading',
+                child: OrbitSpinner(color: context.colors.accentInk),
+              ),
+            ),
+          )
+        : null,
+    title: widget.title,
+    note: failureText(widget.failure),
+    onTap: _busy ? null : _retry,
   );
 }
 
