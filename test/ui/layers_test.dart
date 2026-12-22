@@ -29,6 +29,14 @@ void main() {
     }
   });
 
+  test('every title is a Heading, whose level Android needs', () {
+    final others = filesIn('lib').where((file) => !file.path.endsWith('/parts/heading.dart'));
+    expect([
+      for (final file in others)
+        if (file.readAsStringSync().contains('header: true')) file.path,
+    ], isEmpty);
+  });
+
   test('the app itself does not carry the gallery', () {
     final app = filesIn('lib').where((file) => !file.path.startsWith('lib/app/ui/gallery/'));
     expect(app.map((file) => file.path), contains('lib/main.dart'));

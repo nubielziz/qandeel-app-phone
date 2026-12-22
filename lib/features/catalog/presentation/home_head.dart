@@ -17,6 +17,7 @@ import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/cards.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -246,17 +247,15 @@ class _Brand extends StatelessWidget {
   const _Brand();
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    header: true,
-    namesRoute: true,
-    label: 'Home',
-    child: Row(
+  Widget build(BuildContext context) => Heading.page(
+    Row(
       children: [
         Image.asset('assets/images/logo-mark-inverse.webp', width: 43, height: 32, excludeFromSemantics: true),
         const SizedBox(width: 9),
         Image.asset('assets/images/logo-wordmark-inverse.png', width: 86, height: 14, excludeFromSemantics: true),
       ],
     ),
+    label: 'Home',
   );
 }
 

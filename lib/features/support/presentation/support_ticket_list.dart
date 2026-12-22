@@ -12,6 +12,7 @@ import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -191,7 +192,7 @@ class SupportSection extends StatelessWidget {
           Padding(
             // As high as the link: what is under it stays when the link comes.
             padding: const EdgeInsets.only(top: 12, bottom: 10),
-            child: Semantics(header: true, child: Text(title, style: AppType.heading)),
+            child: Heading(Text(title, style: AppType.heading)),
           ),
           ?end,
         ],

@@ -14,6 +14,7 @@ import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
@@ -216,7 +217,7 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(2, 18, 2, 10),
-    child: Semantics(header: true, child: Text(title, style: AppType.subheading)),
+    child: Heading(Text(title, style: AppType.subheading)),
   );
 }
 
@@ -349,7 +350,6 @@ class _WaysToPay extends ConsumerWidget {
           Semantics(
             container: true,
             explicitChildNodes: true,
-            label: 'Payment method',
             child: RowGroup(
               children: [
                 if (hasBalance) _balance(context, ref),

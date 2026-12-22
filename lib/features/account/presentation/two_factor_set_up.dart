@@ -10,6 +10,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
@@ -151,11 +152,8 @@ class _StepTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    return Semantics(
-      header: true,
-      label: 'Step $number: $title',
-      excludeSemantics: true,
-      child: Row(
+    return Heading(
+      Row(
         children: [
           Container(
             width: 26,
@@ -172,6 +170,7 @@ class _StepTitle extends StatelessWidget {
           Expanded(child: Text(title, style: AppType.subheading)),
         ],
       ),
+      label: 'Step $number: $title',
     );
   }
 }

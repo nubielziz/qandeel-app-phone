@@ -8,6 +8,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -373,10 +374,7 @@ class _CentredHead extends StatelessWidget {
                 child: AppIcon(icon, size: 34, stroke: 1.8, color: AppColors.onStage),
               ),
               const SizedBox(height: 14),
-              Semantics(
-                header: true,
-                child: Text(title, textAlign: TextAlign.center, style: AppType.title),
-              ),
+              Heading(Text(title, textAlign: TextAlign.center, style: AppType.title)),
               const SizedBox(height: 6),
               Text(
                 text,

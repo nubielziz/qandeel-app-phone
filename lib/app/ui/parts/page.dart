@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
@@ -41,20 +42,22 @@ class AppPage extends StatelessWidget {
         bottomNavigationBar: bottom == null ? null : NoticeFloor(child: _beside(bottom!)),
         body: DefaultTextStyle.merge(
           style: AppType.body.copyWith(color: overDark ?? false ? AppColors.onStage : context.colors.ink),
-          child: _beside(
-            bar == null
-                ? child
-                // The context inside the frame: it already took the keyboard and the lower bar out of the distances.
-                : Builder(
-                    builder: (context) => Column(
-                      children: [
-                        bar!,
-                        Expanded(
-                          child: MediaQuery.removePadding(context: context, removeTop: true, child: child),
-                        ),
-                      ],
+          child: RefreshOffer(
+            child: _beside(
+              bar == null
+                  ? child
+                  // The context inside the frame: it already took the keyboard and the lower bar out of the distances.
+                  : Builder(
+                      builder: (context) => Column(
+                        children: [
+                          bar!,
+                          Expanded(
+                            child: MediaQuery.removePadding(context: context, removeTop: true, child: child),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+            ),
           ),
         ),
       ),
@@ -67,9 +70,21 @@ class AppPage extends StatelessWidget {
 
 /// The bar of a page that opened over another one: back, the title and at most two actions.
 class TopBar extends StatelessWidget {
-  const TopBar(this.title, {super.key, this.actions = const [], this.color, this.close = false, this.onBack});
+  const TopBar(
+    this.title, {
+    super.key,
+    this.spokenTitle,
+    this.actions = const [],
+    this.color,
+    this.close = false,
+    this.onBack,
+  });
 
   final String title;
+
+  /// The name that a screen reader says, where the page before it has the same [title]: Android is silent about a page
+  /// whose name is not new.
+  final String? spokenTitle;
 
   /// Each is as wide as an [AppIconButton].
   final List<Widget> actions;
@@ -102,17 +117,19 @@ class TopBar extends StatelessWidget {
             ),
             const SizedBox(width: _gap),
             Expanded(
-              child: Semantics(
-                header: true,
-                namesRoute: true,
-                child: Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textScaler: _scaler(context),
-                  style: AppType.heading.copyWith(color: ink),
-                ),
-              ),
+              // A page whose title stands in its content has none here.
+              child: title.isEmpty
+                  ? const SizedBox.shrink()
+                  : Heading.page(
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textScaler: _scaler(context),
+                        style: AppType.heading.copyWith(color: ink),
+                      ),
+                      label: spokenTitle,
+                    ),
             ),
             ...actions,
           ],
@@ -156,11 +173,7 @@ class TabHeader extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Semantics(
-                header: true,
-                namesRoute: true,
-                child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.tabTitle),
-              ),
+              child: Heading.page(Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppType.tabTitle)),
             ),
             ?end,
           ],

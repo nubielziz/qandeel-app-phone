@@ -8,6 +8,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
@@ -240,7 +241,7 @@ class _Voice extends ConsumerWidget {
                 children: [
                   Text(voice.eyebrow, style: AppType.captionStrong.copyWith(color: AppColors.gold)),
                   const SizedBox(height: 6),
-                  Semantics(header: true, child: Text(title, style: AppType.title)),
+                  Heading(Text(title, style: AppType.title)),
                   const SizedBox(height: 8),
                   Text(voice.body, style: AppType.body.copyWith(color: soft)),
                   if (example != null) ...[const SizedBox(height: 16), _Example(example)],

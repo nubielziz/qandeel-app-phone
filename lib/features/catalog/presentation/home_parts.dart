@@ -13,6 +13,7 @@ import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
@@ -75,7 +76,7 @@ class HomeTitle extends StatelessWidget {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Semantics(header: true, child: Text(title, style: AppType.heading)),
+                    Heading(Text(title, style: AppType.heading)),
                     if (label case final label?) LabelMark(label),
                   ],
                 ),

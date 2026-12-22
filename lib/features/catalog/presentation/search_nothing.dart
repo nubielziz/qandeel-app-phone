@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -72,7 +73,7 @@ class SearchHeading extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Semantics(header: true, child: Text(text, style: AppType.subheading));
+  Widget build(BuildContext context) => Heading(Text(text, style: AppType.subheading));
 }
 
 /// Short offers beside each other.

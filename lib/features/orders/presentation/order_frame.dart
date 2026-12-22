@@ -4,6 +4,7 @@ import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -259,9 +260,9 @@ class _Words extends StatelessWidget {
       overflow: lines == null ? null : TextOverflow.ellipsis,
       style: beside ? AppType.smallStrong : AppType.small.copyWith(color: soft),
     );
-    final title = Semantics(
-      header: true,
-      child: Text(over ? headline.state : headline.waitingFor, textAlign: align, style: AppType.title),
+    final title = Heading(
+      Text(over ? headline.state : headline.waitingFor, textAlign: align, style: AppType.title),
+      apart: false,
     );
     return AnimatedSwitcher(
       duration: context.motion(Motion.change),

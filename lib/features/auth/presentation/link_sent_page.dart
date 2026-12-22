@@ -10,6 +10,7 @@ import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -183,11 +184,7 @@ class _Head extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
               child: Column(
                 children: [
-                  Semantics(
-                    header: true,
-                    namesRoute: true,
-                    child: const Text('Check your email', textAlign: TextAlign.center, style: AppType.stageTitle),
-                  ),
+                  const Heading.page(Text('Check your email', textAlign: TextAlign.center, style: AppType.stageTitle)),
                   const SizedBox(height: 8),
                   Text.rich(
                     TextSpan(

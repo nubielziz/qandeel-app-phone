@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -42,7 +43,7 @@ class SignInForm extends StatelessWidget {
                   children: [
                     const Align(alignment: Alignment.centerLeft, child: _Logo()),
                     const SizedBox(height: 14),
-                    Semantics(header: true, namesRoute: true, child: Text(title, style: AppType.largeTitle)),
+                    Heading.page(Text(title, style: AppType.largeTitle)),
                     const SizedBox(height: 6),
                     Text(text, style: AppType.body.copyWith(color: context.colors.inkSoft)),
                     const SizedBox(height: 24),

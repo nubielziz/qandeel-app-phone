@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
@@ -120,12 +121,9 @@ class LinkOutcome extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 28),
                         child: Column(
                           children: [
-                            Semantics(
-                              container: true,
-                              header: true,
-                              namesRoute: true,
-                              liveRegion: stage.isOver,
-                              child: Text(title, textAlign: TextAlign.center, style: AppType.stageTitle),
+                            Heading.page(
+                              Text(title, textAlign: TextAlign.center, style: AppType.stageTitle),
+                              live: stage.isOver,
                             ),
                             const SizedBox(height: 8),
                             Text.rich(

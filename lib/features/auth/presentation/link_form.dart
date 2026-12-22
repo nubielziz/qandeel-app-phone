@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
@@ -54,7 +55,7 @@ class FormTitle extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Semantics(header: true, namesRoute: true, child: Text(title, style: AppType.largeTitle)),
+      Heading.page(Text(title, style: AppType.largeTitle)),
       const SizedBox(height: 6),
       Text(text, style: AppType.body.copyWith(color: context.colors.inkSoft)),
     ],

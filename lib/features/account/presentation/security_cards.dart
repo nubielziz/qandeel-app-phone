@@ -3,6 +3,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -74,7 +75,7 @@ class _Card extends StatelessWidget {
                     spacing: 8,
                     runSpacing: 4,
                     children: [
-                      Semantics(header: true, child: Text(title, style: AppType.subheading)),
+                      Heading(Text(title, style: AppType.subheading)),
                       ?badge,
                     ],
                   ),

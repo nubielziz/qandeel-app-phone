@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -131,10 +132,9 @@ class TicketSent extends ConsumerWidget {
     explicitChildNodes: true,
     child: Column(
       children: [
-        Semantics(
-          header: true,
-          namesRoute: true,
-          child: Text('Ticket ${ticket.number} received', textAlign: TextAlign.center, style: AppType.stageTitle),
+        Heading.page(
+          Text('Ticket ${ticket.number} received', textAlign: TextAlign.center, style: AppType.stageTitle),
+          apart: false,
         ),
         const SizedBox(height: 8),
         Text.rich(

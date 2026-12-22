@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -44,10 +45,8 @@ class TicketBar extends ConsumerWidget {
     );
     final lost = link == LinkStatus.lost;
     final small = AppType.caption.copyWith(color: lost ? colors.warning : colors.inkFaint);
-    final title = Semantics(
-      header: true,
-      namesRoute: true,
-      child: Text(
+    final title = Heading.page(
+      Text(
         number == null ? 'Ticket' : 'Ticket $number',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,

@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -128,7 +129,7 @@ class OrderCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?head,
-          if (title case final title?) Semantics(header: true, child: Text(title, style: AppType.subheading)),
+          if (title case final title?) Heading(Text(title, style: AppType.subheading)),
           if (text case final text?) ...[
             const SizedBox(height: 6),
             Text(text, style: AppType.body.copyWith(color: colors.inkSoft)),

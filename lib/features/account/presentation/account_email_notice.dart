@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -76,10 +77,7 @@ class _Card extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Semantics(
-                        header: true,
-                        child: const Text('Confirm your email address', style: AppType.bodyStrong),
-                      ),
+                      const Heading(Text('Confirm your email address', style: AppType.bodyStrong)),
                       Semantics(
                         liveRegion: sent,
                         child: Text(

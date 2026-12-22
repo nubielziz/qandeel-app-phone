@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -42,7 +43,7 @@ class WelcomePage extends StatelessWidget {
         children: [
           const Image(image: _wordmark, height: 20, semanticLabel: 'IMEI-HUB'),
           const SizedBox(height: 16),
-          Semantics(header: true, child: const Text('Premium IMEI checks and carrier unlocks', style: AppType.welcome)),
+          const Heading(Text('Premium IMEI checks and carrier unlocks', style: AppType.welcome)),
           const SizedBox(height: 10),
           Text(
             'Choose a service, pay securely and follow your order in your account.',

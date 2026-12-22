@@ -14,6 +14,7 @@ class Pressable extends StatefulWidget {
     this.label,
     this.readsChild = false,
     this.button = true,
+    this.link = false,
     this.selected,
     this.checked,
     this.toggled,
@@ -35,6 +36,9 @@ class Pressable extends StatefulWidget {
   /// Whether [child] is read after [label], because it has links of its own.
   final bool readsChild;
   final bool button;
+
+  /// Whether it is a link inside a sentence.
+  final bool link;
   final bool? selected;
   final bool? checked;
   final bool? toggled;
@@ -137,6 +141,7 @@ class _PressableState extends State<Pressable> with SingleTickerProviderStateMix
 
   Widget _named(VoidCallback? onTap, Widget child) => Semantics(
     button: widget.button,
+    link: widget.link ? true : null,
     enabled: onTap != null,
     selected: widget.selected,
     checked: widget.checked,
