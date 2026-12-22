@@ -34,6 +34,7 @@ class AccountHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final merchant = account.family.isMerchant;
+    final named = account.name.isNotEmpty;
     // Large text wraps as often as it needs: the head scrolls.
     final (lines, overflow) = context.largeText ? (null, null) : (2, TextOverflow.ellipsis);
     return Column(
@@ -54,13 +55,19 @@ class AccountHead extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(account.name, maxLines: lines, overflow: overflow, style: AppType.serviceTitle),
                     Text(
-                      account.email,
+                      named ? account.name : account.email,
                       maxLines: lines,
                       overflow: overflow,
-                      style: AppType.small.copyWith(color: colors.stageInkSoft),
+                      style: AppType.serviceTitle,
                     ),
+                    if (named)
+                      Text(
+                        account.email,
+                        maxLines: lines,
+                        overflow: overflow,
+                        style: AppType.small.copyWith(color: colors.stageInkSoft),
+                      ),
                     const SizedBox(height: 7),
                     Wrap(
                       spacing: 6,
@@ -225,7 +232,7 @@ class _Number extends StatelessWidget {
               Text(
                 note,
                 textAlign: TextAlign.center,
-                style: AppType.caption.copyWith(color: soft),
+                style: AppType.tiny.copyWith(fontWeight: FontWeight.w400, color: soft),
               ),
           ],
         ),

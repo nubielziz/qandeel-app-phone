@@ -39,7 +39,13 @@ class AccountSection extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Padding(padding: const EdgeInsets.fromLTRB(2, 6, 2, 0), child: SectionTitle(title, quiet: true)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(2, 22, 2, 9),
+        child: Semantics(
+          header: true,
+          child: Text(title, style: AppType.smallStrong.copyWith(color: context.colors.inkFaint)),
+        ),
+      ),
       child,
     ],
   );
@@ -258,7 +264,9 @@ class HelpRows extends ConsumerWidget {
       title: 'Help',
       child: RowGroup(
         children: [
-          if (account == null) const _Row(LucideIcons.store, 'Become a merchant', AppDestination.becomeMerchant()),
+          // Not while the account is only not known yet: it can be that of a merchant.
+          if (ref.watch(signedOutProvider))
+            const _Row(LucideIcons.store, 'Become a merchant', AppDestination.becomeMerchant()),
           _Row(
             LucideIcons.headset,
             'Support',
