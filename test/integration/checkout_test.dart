@@ -1,7 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
-import 'package:imei_hub/core/error/failure.dart';
-import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/validation/order_field.dart';
@@ -135,14 +133,11 @@ void main() {
         final gross = (stateOf(app, token) as CheckoutOpen).checkout.usd.gross;
 
         app.network.loseNextAnswer('POST', '/balance-payment');
+        // The app goes while it reads the checkout again, so the record is still there for the next start.
+        if (restarted) app.network.beforeNextAnswer(token, () async => app.container.dispose());
         await checkout.pay();
-        final lost = stateOf(app, token) as CheckoutOpen;
-        expect(lost.payment, isA<PaymentIdle>());
-        expect(lost.choice, const BalanceChoice());
-        expect(lost.problem!.message, failureText(const NetworkFailure()));
 
         if (restarted) {
-          app.container.dispose();
           app = RealApp(secureStore: app.secureStore);
           expect(await app.settled(), isA<SignedIn>());
           final kept = await app.waitFor(unfinishedCheckoutProvider, (kept) => kept != null);
@@ -150,6 +145,7 @@ void main() {
           await app.waitFor(openCheckoutProvider(token), (state) => state is CheckoutPaid);
           await app.waitFor(unfinishedCheckoutProvider, (kept) => kept == null);
         } else {
+          // The lost answer was followed by a new read, which finds the order: nothing is left to press.
           await checkout.pay();
         }
         expect((stateOf(app, token) as CheckoutPaid).checkout.trackingToken, isNotNull);

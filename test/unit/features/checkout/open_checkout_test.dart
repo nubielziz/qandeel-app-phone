@@ -5,6 +5,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/checkout/application/checkout_problem.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
@@ -14,6 +15,8 @@ import 'package:imei_hub/features/checkout/application/payment_wait_controller.d
 import 'package:imei_hub/features/checkout/domain/balance_option.dart';
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/notifications/domain/live_event.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
@@ -273,6 +276,25 @@ void main() {
     expect(app.gatewayPayments, hasLength(1));
   });
 
+  test('a text the shop has not published is for support, and the ticks stay', () async {
+    final app = checkoutApp()
+      ..api.reply('GET', session, checkoutJson())
+      ..api.problem(
+        'POST',
+        consents,
+        422,
+        'VALIDATION_FAILED',
+        errors: [(field: 'consents.0.purpose', code: 'no_document')],
+      );
+    await app.open();
+    app.accept();
+    await app.pay();
+    expect(app.view.problem!.message, 'This document is not published yet. Please contact support.');
+    expect(app.view.problem!.wayOut, CheckoutWayOut.support);
+    expect(app.view.accepted, _terms.toSet());
+    expect(app.gatewayPayments, isEmpty);
+  });
+
   group('paying at a gateway', () {
     test('opens the payment page and waits there', () async {
       final app = _shop()..api.reply('POST', payRoute, _answeredPay, status: 201);
@@ -309,6 +331,27 @@ void main() {
       expect(app.launcher.tabs, isEmpty);
       expect(app.view.payment, isA<PaymentIdle>());
       expect(app.view.problem, isNotNull);
+    });
+
+    test('has no page opened over a checkout that turned out paid while it was asked for', () {
+      fakeAsync((time) {
+        final app = _shop(clock: time.getClock(beforeExpiry).now);
+        final page = Completer<FakeReply>();
+        app.api.on('POST', payRoute, (_) => page.future);
+        app.open().ignore();
+        time.elapse(const Duration(milliseconds: 10));
+        app.accept();
+        app.controller.pay().ignore();
+        time.elapse(const Duration(milliseconds: 10));
+        app.api.reply('GET', session, checkoutJson({'status': 'paid', 'trackingToken': orderToken}));
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 1));
+        expect(app.state, isA<CheckoutPaid>());
+        page.complete(FakeReply(201, _answeredPay));
+        time.elapse(const Duration(milliseconds: 10));
+        expect(app.launcher.tabs, isEmpty);
+        expect(app.state, isA<CheckoutPaid>());
+      });
     });
 
     test('a lost connection keeps the key for the next tap, and another payment gets a new one', () async {
@@ -577,6 +620,108 @@ void main() {
     });
   });
 
+  group('a payment page that was handed out', () {
+    test('is told on an open checkout, after a restart of the app too', () async {
+      final app = _shop();
+      await app.container.read(unfinishedCheckoutStoreProvider).keep(_record.withPaymentStarted());
+      await app.open();
+      expect(app.view.paymentStarted, isTrue);
+    });
+
+    test('is told from the moment of this payment', () async {
+      final app = _shop()..api.reply('POST', payRoute, _answeredPay, status: 201);
+      await app.container.read(unfinishedCheckoutStoreProvider).keep(_record);
+      await app.open();
+      expect(app.view.paymentStarted, isFalse);
+      app.accept();
+      await app.pay();
+      expect(app.view.paymentStarted, isTrue);
+    });
+  });
+
+  test('when the app comes back after the phone slept past the price lock, it is read at once', () {
+    fakeAsync((time) {
+      var slept = Duration.zero;
+      final clock = time.getClock(beforeExpiry);
+      final app = _shop(clock: () => clock.now().add(slept));
+      app.open().ignore();
+      time.elapse(const Duration(milliseconds: 10));
+      app.container.read(appActiveProvider.notifier).report(active: false);
+      app.api.reply('GET', session, checkoutJson({'status': 'expired'}));
+      // Timers stand still while the phone sleeps: only the clock moves.
+      slept = const Duration(minutes: 31);
+      app.container.read(appActiveProvider.notifier).report(active: true);
+      time.elapse(const Duration(milliseconds: 10));
+      expect(app.reads, hasLength(2));
+      expect(app.state, isA<CheckoutExpired>());
+    });
+  });
+
+  group('a balance payment whose answer is lost', () {
+    FakeReply lost(SentRequest _) => FakeReply.unreachable(DioExceptionType.receiveTimeout);
+
+    test('that the API carried out ends paid, with no second payment', () async {
+      final app = await _balanceShop();
+      app.api
+        ..on('POST', balanceRoute, lost)
+        ..reply('GET', session, checkoutJson({'status': 'paid', 'trackingToken': orderToken}))
+        ..reply('GET', '/store/v1/me/wallet', walletJson({'available': '0.2100'}));
+      await app.pay();
+      expect((app.state as CheckoutPaid).checkout.trackingToken, orderToken);
+      expect(app.balancePayments, hasLength(1));
+    });
+
+    test('ends paid once the app is back, when the network stayed away until then', () {
+      fakeAsync((time) {
+        final app = TestApp(clock: time.getClock(beforeExpiry).now);
+        app.api
+          ..reply('GET', '/store/v1/me/wallet', walletJson())
+          ..reply('GET', session, checkoutJson({'balancePayable': true}))
+          ..reply('POST', consents, _consent(_granted), status: 201)
+          ..on('POST', balanceRoute, lost);
+        signInRetail(app).ignore();
+        time.elapse(const Duration(milliseconds: 10));
+        app.open().ignore();
+        time.elapse(const Duration(milliseconds: 10));
+        app.accept();
+        app.api
+          ..on('GET', session, lost)
+          ..on('GET', '/store/v1/me/wallet', lost);
+        app.controller.pay().ignore();
+        time.elapse(const Duration(seconds: 5));
+        expect(app.view.problem, isNotNull);
+
+        app.api
+          ..reply('GET', session, checkoutJson({'status': 'paid', 'trackingToken': orderToken}))
+          ..reply('GET', '/store/v1/me/wallet', walletJson({'available': '0.2100'}));
+        app.container.read(appActiveProvider.notifier)
+          ..report(active: false)
+          ..report(active: true);
+        time.elapse(const Duration(seconds: 1));
+        expect((app.state as CheckoutPaid).checkout.trackingToken, orderToken);
+        expect(app.balancePayments, hasLength(1));
+        final asked = app.reads.length;
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 5));
+        expect(app.reads, hasLength(asked));
+      });
+    });
+
+    test('that did not arrive leaves the checkout open, and the next tap sends the same key', () async {
+      final app = await _balanceShop();
+      app.api
+        ..on('POST', balanceRoute, lost)
+        ..reply('POST', balanceRoute, _answeredBalance, status: 201);
+      await app.pay();
+      expect(app.reads, hasLength(2));
+      expect(app.view.problem, isNotNull);
+      await app.pay();
+      final keys = [for (final request in app.balancePayments) request.headers['idempotency-key']];
+      expect(keys, hasLength(2));
+      expect(keys.first, keys.last);
+    });
+  });
+
   group('paying from the balance', () {
     test('nothing is offered before the wallet is read', () async {
       final wallet = Completer<FakeReply>();
@@ -673,6 +818,17 @@ void main() {
             ..on('POST', balanceRoute, (_) => held.future);
           signInRetail(app).ignore();
           time.elapse(const Duration(milliseconds: 10));
+          app.container
+              .read(unfinishedCheckoutProvider.notifier)
+              .keep(
+                UnfinishedCheckout(
+                  token: token,
+                  slug: slug,
+                  quantity: 1,
+                  ownerId: app.container.read(accountProvider)!.id,
+                ),
+              )
+              .ignore();
           app.watch(walletProvider);
           final screen = app.container.listen(openCheckoutProvider(token), (_, _) {});
           time.elapse(const Duration(milliseconds: 10));
@@ -686,8 +842,34 @@ void main() {
           held.complete(FakeReply(201, _answeredBalance));
           time.elapse(const Duration(seconds: 1));
           expect(app.walletReads, hasLength(2), reason: 'closed: $closed');
+          expect(app.container.read(unfinishedCheckoutProvider), isNull, reason: 'closed: $closed');
         });
       }
+    });
+
+    test('has the wallet read again when the answer is lost after the screen was closed', () {
+      fakeAsync((time) {
+        final app = TestApp(clock: time.getClock(beforeExpiry).now);
+        final held = Completer<FakeReply>();
+        app.api
+          ..reply('GET', '/store/v1/me/wallet', walletJson())
+          ..reply('GET', session, checkoutJson({'balancePayable': true}))
+          ..reply('POST', consents, _consent(_granted), status: 201)
+          ..on('POST', balanceRoute, (_) => held.future);
+        signInRetail(app).ignore();
+        time.elapse(const Duration(milliseconds: 10));
+        app.watch(walletProvider);
+        final screen = app.container.listen(openCheckoutProvider(token), (_, _) {});
+        time.elapse(const Duration(milliseconds: 10));
+        app.accept();
+        app.controller.pay().ignore();
+        time.elapse(const Duration(milliseconds: 10));
+        screen.close();
+        time.elapse(const Duration(milliseconds: 10));
+        held.complete(FakeReply.unreachable(DioExceptionType.receiveTimeout));
+        time.elapse(const Duration(seconds: 1));
+        expect(app.walletReads, hasLength(2));
+      });
     });
 
     test('a lost connection keeps the key, so the next tap replays the payment', () async {

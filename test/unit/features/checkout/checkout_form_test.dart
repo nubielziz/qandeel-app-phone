@@ -123,6 +123,111 @@ void main() {
     });
   });
 
+  group('the profile of the account that changed', () {
+    final me = contractRoute('GET', '/store/v1/me').example! as Map<String, dynamic>;
+
+    /// A retail account of GB; the service is priced by the country asked for.
+    Future<TestApp> retail({Future<void>? firstPrice, String? refusedCountry}) async {
+      final app = TestApp(clock: () => beforeExpiry);
+      var reads = 0;
+      if (refusedCountry case final code?) {
+        app.api.problem('POST', sessions, 422, 'VALIDATION_ERROR', errors: [(field: 'country', code: code)]);
+      } else {
+        app.api.reply('POST', sessions, checkoutJson(), status: 201);
+      }
+      app.api
+        ..reply('GET', '/store/v1/config', configJson())
+        ..on('GET', serviceRoute, (request) async {
+          if (reads++ == 0 && firstPrice != null) await firstPrice;
+          final german = request.query['buyerCountry']?.single == 'DE';
+          return FakeReply(
+            200,
+            serviceJson({
+              'price': {
+                'currency': 'GBP',
+                'fxRate': '1',
+                'net': '10.0000',
+                'tax': german ? '1.9000' : '2.0000',
+                'gross': german ? '11.9000' : '12.0000',
+                'taxRate': german ? '19.0000' : '20.0000',
+              },
+            }),
+          );
+        });
+      await signInRetail(app);
+      return app;
+    }
+
+    Future<void> expectGerman(TestApp app) async {
+      expect((app.form.country, app.form.estimatedTotal), ('DE', Money.parse('11.9000', 'GBP')));
+      app.controller.setInput('imei', imei);
+      await app.submit();
+      expect((app.created.single.body! as Map)['country'], 'DE');
+    }
+
+    test('elsewhere since the app started is read when the form opens', () async {
+      final app = await retail();
+      app.api.reply('GET', '/store/v1/me', {...me, 'country': 'DE'});
+      await app.open();
+      await expectGerman(app);
+    });
+
+    test('before the first price has arrived does not leave the old country\'s price', () async {
+      final price = Completer<void>();
+      final app = await retail(firstPrice: price.future);
+      app.api.reply('GET', '/store/v1/me', {...me, 'country': 'DE'});
+      await app.open();
+      expect(app.state, isA<FormLoading>());
+      price.complete();
+      await settle();
+      await expectGerman(app);
+    });
+
+    test('while the form is open is taken over', () async {
+      final app = await retail();
+      await app.open();
+      expect(app.form.country, 'GB');
+      app.api.reply('GET', '/store/v1/me', {...me, 'country': 'DE'});
+      await app.container.read(sessionControllerProvider.notifier).reloadAccount();
+      await settle();
+      await expectGerman(app);
+    });
+
+    test('drops the refusal of the old country', () async {
+      final app = await retail(refusedCountry: 'unsupported');
+      await app.open();
+      app.controller.setInput('imei', imei);
+      await app.submit();
+      expect(app.form.problem, isNotNull);
+      app.api.reply('GET', '/store/v1/me', {...me, 'country': 'DE'});
+      await app.container.read(sessionControllerProvider.notifier).reloadAccount();
+      await settle();
+      expect((app.form.problem, app.form.region), (null, ''));
+    });
+
+    test('during the anti-bot check is what is sent', () async {
+      final app = await retail();
+      await app.open();
+      app.controller.setInput('imei', imei);
+      final check = Completer<void>();
+      app.human.gate = check.future;
+      final sending = app.controller.submit();
+      await settle();
+      app.api.reply('GET', '/store/v1/me', {...me, 'country': 'DE'});
+      await app.container.read(sessionControllerProvider.notifier).reloadAccount();
+      await settle();
+      check.complete();
+      await sending;
+      expect((app.created.single.body! as Map)['country'], 'DE');
+    });
+
+    test('in nothing reads the price once', () async {
+      final app = await retail();
+      await app.open();
+      expect(app.priceReads, hasLength(1));
+    });
+  });
+
   group('typing and checks', () {
     test('checks run on "continue" and the messages follow the typing afterwards', () async {
       final app = _guest();

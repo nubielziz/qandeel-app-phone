@@ -5,6 +5,7 @@ import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/idempotency/idempotency_keys.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
@@ -12,6 +13,7 @@ import 'package:imei_hub/features/checkout/application/checkout_form_state.dart'
 import 'package:imei_hub/features/checkout/application/checkout_problem.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
+import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
 import 'package:imei_hub/features/checkout/domain/balance_option.dart';
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
@@ -103,6 +105,14 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
         _emit();
       }, fireImmediately: true);
     }
+    final built = ref;
+    // The payment can be confirmed, or a lost answer turn out to be a success, while the checkout is on screen.
+    built
+      ..refreshOnLive({...moneyEvents, 'order'}, () => _readAgain(built))
+      // Timers stand still while the phone sleeps, so the end of the lock is measured again.
+      ..listen(appActiveProvider, (_, active) {
+        if (active) _wake(built);
+      });
     unawaited(_start(ref));
     return const CheckoutLoading();
   }
@@ -175,7 +185,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
       }
       if (refusesConsents ||
           (failure is ApiFailure && _outdatedBy.contains(failure.code)) ||
-          (choice is BalanceChoice && failure is InvalidResponseFailure)) {
+          (choice is BalanceChoice && failure.isOutcomeUnknown)) {
         if (_wallet != null) unawaited(ref.read(walletProvider.notifier).refresh());
         await _read(ref);
       }
@@ -216,7 +226,8 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     _paying = true;
     // Noted before the app is left for the page.
     await ref.read(unfinishedCheckoutProvider.notifier).paymentStarted(token);
-    if (isOver(ref)) return;
+    // The checkout may have turned out paid meanwhile, by an earlier payment: no second one is offered.
+    if (isOver(ref) || _checkout?.status == CheckoutStatus.paid) return;
     await _open(ref, address);
   }
 
@@ -230,10 +241,14 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     if (isOver(ref)) return;
     _payment = PaymentPage(address, opened: opened);
     _emit();
+    // On an iPhone the page is a sheet over the app, which stays in front: a wait that ran out is told here.
+    final wait = paymentWaitProvider(token);
+    if (ref.read(wait.exists)) ref.read(wait.notifier).checkAgain();
   }
 
   Future<void> _payFromBalance(Ref ref, Checkout opened) async {
     final bus = ref.read(liveBusProvider);
+    final unfinished = ref.read(unfinishedCheckoutProvider.notifier);
     var renewed = false;
     for (var sent = 1; ; sent++) {
       try {
@@ -242,14 +257,19 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
           (key) => ref.read(checkoutRepositoryProvider).payFromBalance(token, idempotencyKey: key),
         );
         // Nobody looks at the checkout any more, but the money has left the wallet.
-        if (isOver(ref)) return bus.add(ordersChanged);
+        if (isOver(ref)) {
+          bus.add(ordersChanged);
+          return unawaited(unfinished.forget(token));
+        }
         _show(ref, (_checkout ?? opened).copyWith(status: CheckoutStatus.paid, trackingToken: order));
         return;
-      } on ApiFailure catch (failure) {
+      } on Failure catch (failure) {
+        // Whether the money left the wallet is not known, so whatever shows money or orders asks.
+        if (failure.isOutcomeUnknown) bus.add(ordersChanged);
         if (isOver(ref)) return;
         if (failure.code == ApiCodes.idempotencyKeyReused && !renewed) {
           renewed = true;
-        } else if (failure.code == ApiCodes.idempotencyInProgress && sent < balanceMaxTries) {
+        } else if (failure is ApiFailure && failure.code == ApiCodes.idempotencyInProgress && sent < balanceMaxTries) {
           await Future<void>.delayed(balanceWait(failure.retryAfter));
           if (isOver(ref)) return;
         } else {
@@ -259,8 +279,8 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     }
   }
 
-  bool _refusesConsents(Failure failure) =>
-      failure is ApiFailure && failure.fields.any((error) => error.field.startsWith('consent'));
+  /// The payment asks for consents that are not given; a refusal of one consent by itself is not the buyer's fault.
+  bool _refusesConsents(Failure failure) => failure is ApiFailure && failure.field('consent') != null;
 
   CheckoutProblem _refusal(Failure failure, PaymentChoice choice) {
     final reference = failureReference(failure);
@@ -295,6 +315,9 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     if (_refusesConsents(failure)) {
       return say('Please accept the required terms before paying.');
     }
+    if (api?.fields.where((error) => error.field.startsWith('consents.')).firstOrNull case final refused?) {
+      return say(fieldText(refused), CheckoutWayOut.support);
+    }
     return switch (failure.code) {
       ApiCodes.insufficientFunds => say(
         'Your store balance is lower than the total of this order. Add funds, or pay another way.',
@@ -328,6 +351,23 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
       _paying = _paying || kept.paymentStarted;
     }
     await _read(ref);
+  }
+
+  /// Reads again what may have changed. A paid checkout with its order, and one that does not exist, stay as they are.
+  void _readAgain(Ref ref) {
+    if (isOver(ref)) return;
+    final ended = _checkout?.status == CheckoutStatus.paid && _checkout?.trackingToken != null;
+    // The first read is on its way anyway, after the record of this device.
+    final starting = _checkout == null && state is CheckoutLoading;
+    if (ended || starting || state is CheckoutNotFound) return;
+    unawaited(_read(ref));
+  }
+
+  void _wake(Ref ref) {
+    if (isOver(ref)) return;
+    if (_checkout case Checkout(status: CheckoutStatus.open || CheckoutStatus.unknown, :final expiresAt)) {
+      _arm(ref, expiresAt);
+    }
   }
 
   /// Reads the checkout. A failure keeps what is on screen.
@@ -372,7 +412,8 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
 
   /// Reads once more when the price lock ends; the API decides what that means.
   void _arm(Ref ref, DateTime expiresAt) {
-    if (_expiryRead || (_expiry?.isActive ?? false)) return;
+    if (_expiryRead) return;
+    _expiry?.cancel();
     final left = expiresAt.difference(ref.read(clockProvider)());
     _expiry = Timer(left.isNegative ? Duration.zero : left, () {
       _expiryRead = true;
@@ -439,6 +480,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
       marketing: _marketing,
       unticked: Set.unmodifiable(_unticked),
       payment: _payment,
+      paymentStarted: _paying,
       problem: _problem,
       restart: _again(checkout),
     );

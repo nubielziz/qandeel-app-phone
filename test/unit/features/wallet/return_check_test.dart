@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/notifications/domain/live_event.dart';
 import 'package:imei_hub/features/wallet/application/return_check_controller.dart';
 import 'package:imei_hub/features/wallet/application/top_up_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
@@ -213,6 +215,21 @@ void main() {
     expect(state(app), isA<AwaitingPayment>());
     pass(time, 1);
     expect(state(app), isA<CheckTimedOut>());
+  });
+
+  _test('a live event about money starts a check that ran out of time again', (app, time) {
+    app.api.reply('GET', topUpRoute, _open());
+    start(app, time);
+    pass(time, 120);
+    expect(state(app), isA<CheckTimedOut>());
+    app.api.reply('GET', topUpRoute, _open('credited'));
+    app.container.read(liveBusProvider).add(const LiveNotice(category: 'payment'));
+    pass(time, 1);
+    expect(reads(app), 26);
+    expect(state(app), isA<PaymentCredited>());
+    app.container.read(liveBusProvider).add(const LiveNotice(category: 'wallet'));
+    pass(time, 30);
+    expect(reads(app), 26);
   });
 
   _test('the time does not run out while the app is away', (app, time) {
