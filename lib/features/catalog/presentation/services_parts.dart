@@ -48,30 +48,34 @@ class ServicesSearchBox extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Pressable(
-              onTap: onSearch,
-              radius: corners,
-              row: true,
-              label: text.isEmpty ? _hint : 'Search, $text',
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 52),
-                padding: const EdgeInsets.fromLTRB(15, 8, 8, 8),
-                child: Row(
-                  children: [
-                    const AppIcon(LucideIcons.search, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        text.isEmpty ? _hint : text,
-                        maxLines: context.largeText ? null : 2,
-                        overflow: context.largeText ? null : TextOverflow.ellipsis,
-                        style: AppType.body.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: text.isEmpty ? colors.inkFaint : colors.ink,
+            // Its ground darkens under the finger, inside the corners of the box.
+            child: ClipRRect(
+              borderRadius: corners,
+              child: Pressable(
+                onTap: onSearch,
+                radius: corners,
+                row: true,
+                label: text.isEmpty ? _hint : 'Search, $text',
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  padding: const EdgeInsets.fromLTRB(15, 8, 8, 8),
+                  child: Row(
+                    children: [
+                      const AppIcon(LucideIcons.search, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          text.isEmpty ? _hint : text,
+                          maxLines: context.largeText ? null : 2,
+                          overflow: context.largeText ? null : TextOverflow.ellipsis,
+                          style: AppType.body.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: text.isEmpty ? colors.inkFaint : colors.ink,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

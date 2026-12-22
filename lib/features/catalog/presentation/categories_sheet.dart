@@ -120,7 +120,7 @@ class _CategoryListState extends ConsumerState<_CategoryList> {
   }
 
   static String _letterOf(String name) {
-    final letter = name.characters.first.toUpperCase();
+    final letter = name.trimLeft().characters.firstOrNull?.toUpperCase() ?? '';
     return RegExp(r'^[A-Z]$').hasMatch(letter) ? letter : '#';
   }
 

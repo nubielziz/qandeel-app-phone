@@ -61,12 +61,11 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
   /// The list the person made out of the one the page opened with.
   CatalogQuery? _chosen;
 
-  /// Reading the list again did not reach the shop: what is on screen is from [_readAt].
-  bool _offline = false;
-  DateTime? _readAt;
+  /// The list whose services are still on screen although reading it again did not reach the shop.
+  CatalogQuery? _outOfReach;
 
-  /// The list on screen: an answer for another one says nothing about it.
-  CatalogQuery? _shown;
+  /// When the services on screen were read, and of which list they are.
+  ({CatalogQuery list, DateTime time})? _read;
 
   /// The same service can stand in the tab and in a page over it, and only one of its pictures flies.
   late final String _place = 'services ${identityHashCode(this)}';
@@ -116,41 +115,53 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     sort: query.sort == ServiceSort.relevance ? ServiceSort.popular : query.sort,
   );
 
+  /// Reads the list and the categories again, also after neither could be read at first.
   Future<void> _refresh(CatalogQuery shown) async {
-    final wasOffline = _offline;
+    final hasServices = ref.read(catalogListProvider(shown)).hasValue;
+    final wasOutOfReach = _outOfReach == shown;
     unawaited(ref.read(catalogCategoriesProvider.notifier).refresh());
     await refreshOrTell(context, () async {
       final failure = await ref.read(catalogListProvider(shown).notifier).refresh();
-      if (!mounted || _shown != shown) return null;
-      final offline = failure is NetworkFailure;
-      if (offline || failure == null) {
-        setState(() {
-          _offline = offline;
-          if (!offline) _readAt = ref.read(clockProvider)();
-        });
-      }
-      // The banner says it the first time.
-      return offline && !wasOffline ? null : failure;
+      if (!mounted) return null;
+      if (failure is! NetworkFailure || !hasServices || wasOutOfReach) return failure;
+      // The banner over the services says it the first time.
+      setState(() => _outOfReach = shown);
+      return null;
     });
   }
 
+  /// Keeps [_outOfReach] and [_read] true, whoever had the list read: a pull, another currency, the end of the list.
+  void _follow(CatalogQuery shown) => ref.listen(catalogListProvider(shown), (before, now) {
+    final (old, list) = (before?.value, now.value);
+    // Only an answer of the shop brings other rows.
+    if (list == null || identical(old?.items, list.items)) return;
+    _outOfReach = null;
+    // The next page leaves the rows before it as old as they are.
+    if (!(old?.isLoadingMore ?? false)) _read = (list: shown, time: ref.read(clockProvider)());
+  });
+
   /// "Prices from 5:45:12 PM UTC", with the day when it was another one.
-  String? get _age {
-    final read = _readAt;
-    if (read == null) return null;
-    final today = formatDate(read) == formatDate(ref.read(clockProvider)());
-    return 'Prices from ${today ? formatTime(read) : formatDateTime(read)}';
+  String? _ageOf(CatalogQuery shown) {
+    final read = _read;
+    if (read == null || read.list != shown) return null;
+    final today = formatDate(read.time) == formatDate(ref.read(clockProvider)());
+    return 'Prices from ${today ? formatTime(read.time) : formatDateTime(read.time)}';
   }
 
   /// The list for an IMEI takes only categories of its own kind; a search counts what it found in all of them.
   Future<void> _changeCategory(CatalogQuery query, CatalogQuery shown) async {
-    final choice = await showCategoriesSheet(context, shown, types: shown == query ? const [] : shown.types);
+    final forImei = shown != query;
+    final choice = await showCategoriesSheet(context, shown, types: forImei ? shown.types : const []);
     if (choice == null || !mounted) return;
     final category = choice.category;
     _show(
       category == null
           ? query.changed(categories: const [])
-          : query.changed(categories: [(id: category.id, name: category.name)], types: [category.type]),
+          : query.changed(
+              categories: [(id: category.id, name: category.name)],
+              // The list for an IMEI has its type already.
+              types: forImei ? null : [category.type],
+            ),
     );
   }
 
@@ -196,37 +207,19 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
 
   Widget _body(BuildContext context, AsyncValue<CatalogQuery> opened, List<ServiceType> types, {required double end}) {
     final query = _chosen ?? opened.value;
-    if (query == null) {
-      return ListView(
-        padding: EdgeInsets.fromLTRB(AppPage.side, 4, AppPage.side, end),
-        children: [
-          Loaded(
-            opened,
-            waiting: const ServicesBones(rows: 3),
-            onRetry: () => unawaited(refreshOrTell(context, ref.read(catalogCategoriesProvider.notifier).refresh)),
-            builder: (_) => const SizedBox.shrink(),
-          ),
-        ],
-      );
-    }
+    if (query == null) return _opening(opened, end: end);
     // Both are of the text searched for; the services for an IMEI are a list of their own.
     ref.watch(catalogListProvider(query));
     final info = query.isSearch ? ref.watch(catalogSearchInfoProvider(query)) : null;
     final shown = info?.imei == null ? query : _forImei(query);
-    if (_shown != shown) {
-      _shown = shown;
-      _offline = false;
-      _readAt = null;
-    }
-    ref.listen(catalogListProvider(shown), (before, now) {
-      if (before?.value != null || now.value == null) return;
-      _readAt = ref.read(clockProvider)();
-    });
+    _follow(shown);
     final list = ref.watch(catalogListProvider(shown));
     final controller = ref.read(catalogListProvider(shown).notifier);
     final plain = _plainOf(query, opened.value ?? query, ownList: widget.start == null);
     final filters = activeFilters(query, plain: plain, currency: ref.watch(currencyProvider).value?.code);
-    final offline = _offline && list.value != null;
+    // Also while the banner hides their card: let go and started again, they would be read twice.
+    final categories = ref.watch(categoriesChosenFirstProvider);
+    final offline = _outOfReach == shown && list.hasValue;
 
     return PullToRefresh(
       onRefresh: () => _refresh(shown),
@@ -241,7 +234,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
               sliver: SliverList.list(
                 children: [
                   if (offline)
-                    OfflineBanner(note: _age, onRetry: () => unawaited(_refresh(shown)))
+                    OfflineBanner(note: _ageOf(shown), onRetry: () => unawaited(_refresh(shown)))
                   else
                     ServicesSearchBox(
                       text: query.search,
@@ -253,19 +246,8 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
                   if (info?.imei != null)
                     const Padding(padding: EdgeInsets.only(top: 12), child: ImeiNote())
                   else if (types.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: ConnectedButtons<ServiceType?>(
-                        label: 'Service type',
-                        choices: [
-                          for (final type in types)
-                            Choice(type, nameOfType(type), icon: types.length > 4 ? null : iconOfType(type)),
-                        ],
-                        value: query.types.length == 1 ? query.types.single : null,
-                        onChanged: (type) => _show(query.changed(types: [?type], categories: const [])),
-                      ),
-                    ),
-                  if (!offline) _categories(shown, query),
+                    Padding(padding: const EdgeInsets.only(top: 12), child: _typeButtons(types, query)),
+                  if (!offline) _categories(categories, query, shown),
                   if (filters.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -299,9 +281,9 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
                   child: Loaded(
                     list,
                     waiting: const ServicesBones(rows: 3),
-                    onRetry: () => unawaited(_retry(shown)),
+                    onRetry: () => _refresh(shown),
                     builder: (_) =>
-                        _Nothing(query: query, plain: plain, filtered: filters.isNotEmpty, onChanged: _show),
+                        _Nothing(query: shown, plain: plain, filtered: filters.isNotEmpty, onChanged: _show),
                   ),
                 ),
               ),
@@ -320,12 +302,29 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     );
   }
 
-  /// Nothing is on screen yet, so a failure takes its place again.
-  Future<void> _retry(CatalogQuery shown) =>
-      refreshOrTell(context, ref.read(catalogListProvider(shown).notifier).refresh);
+  /// A link that names a category waits for the categories.
+  Widget _opening(AsyncValue<CatalogQuery> opened, {required double end}) => ListView(
+    padding: EdgeInsets.fromLTRB(AppPage.side, 4, AppPage.side, end),
+    children: [
+      Loaded(
+        opened,
+        waiting: const ServicesBones(rows: 3),
+        onRetry: () => refreshOrTell(context, ref.read(catalogCategoriesProvider.notifier).refresh),
+        builder: (_) => const SizedBox.shrink(),
+      ),
+    ],
+  );
 
-  Widget _categories(CatalogQuery shown, CatalogQuery query) {
-    final all = ref.watch(categoriesChosenFirstProvider);
+  Widget _typeButtons(List<ServiceType> types, CatalogQuery query) => ConnectedButtons<ServiceType?>(
+    label: 'Service type',
+    choices: [
+      for (final type in types) Choice(type, nameOfType(type), icon: types.length > 4 ? null : iconOfType(type)),
+    ],
+    value: query.types.length == 1 ? query.types.single : null,
+    onChanged: (type) => _show(query.changed(types: [?type], categories: const [])),
+  );
+
+  Widget _categories(AsyncValue<List<CategoryEntry>> all, CatalogQuery query, CatalogQuery shown) {
     final entries = all.value
         ?.where((entry) => shown.types.isEmpty || shown.types.contains(entry.category.type))
         .toList();
@@ -430,7 +429,7 @@ class _SearchNotes extends StatelessWidget {
   }
 }
 
-/// A list without a service: why, and the way to one that has some.
+/// The list of [query] without a service: why, and the way to one that has some.
 class _Nothing extends ConsumerWidget {
   const _Nothing({required this.query, required this.plain, required this.filtered, required this.onChanged});
 

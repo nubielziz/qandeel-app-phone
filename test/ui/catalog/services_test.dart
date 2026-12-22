@@ -3,15 +3,21 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
+import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
+import 'package:imei_hub/app/ui/navigation/shell.dart';
 import 'package:imei_hub/app/ui/parts/cards.dart';
+import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
+import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
+import 'package:imei_hub/core/format/phone/country.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/catalog/presentation/price_list_page.dart';
 import 'package:imei_hub/features/catalog/presentation/services_page.dart';
+import 'package:imei_hub/features/catalog/presentation/services_parts.dart';
 
 import '../../support/fake_api.dart';
 import '../support/live.dart';
@@ -167,6 +173,23 @@ void main() {
       expect(find.text('Service 30'), findsOneWidget);
     });
 
+    testScreen('stands in the shell without a page of its own', (screen) async {
+      openShop(screen);
+      const start = ServicesDestination(types: ['server']);
+      await screen.show(
+        Shell(pageOf: (tab) => tab == AppTab.services ? const ServicesPage(start: start) : const SizedBox()),
+      );
+      await screen.tap(find.text('Services'));
+      await screen.settle();
+      expect(find.textContaining('Griffin-Unlocker'), findsOneWidget);
+      expect(find.byType(AppPage), findsOneWidget);
+      expect(find.byType(TabHeader), findsOneWidget);
+
+      await screen.show(const ServicesPage(start: start));
+      expect(find.byType(TabHeader), findsNothing);
+      expect(find.byType(TopBar), findsOneWidget);
+    });
+
     testScreen('has the price list for a merchant only', (screen) async {
       openShop(screen);
       screen.api.on('GET', merchantRoute, (_) => rows(merchantServices));
@@ -249,6 +272,25 @@ void main() {
       expect(find.text('Samsung Frp BY IMEI'), findsWidgets);
     });
 
+    testScreen('stands under its letter, whatever staff typed before it', (screen) async {
+      openShop(
+        screen,
+        categories: (_) => FakeReply(200, {
+          'categories': [
+            ...categoryRows,
+            for (final (id, name) in [(17, ' Zeta Tool'), (18, '')])
+              {'id': id, 'slug': '$id-category', 'name': name, 'type': 'server', 'serviceCount': 1},
+          ],
+        }),
+      );
+      await screen.show(servicesTab());
+      await screen.tap(find.text('Change'));
+      await screen.settle();
+      await screen.type(find.byType(EditableText), 'zeta');
+      expect(find.text('Z'), findsOneWidget);
+      expect(find.text('#'), findsNothing);
+    });
+
     testScreen('list runs along with the handle at its side', (screen) async {
       openShop(screen);
       await screen.show(servicesTab());
@@ -324,6 +366,28 @@ void main() {
       expect(find.bySemanticsLabel('Remove filter: Jordan'), findsOneWidget);
     });
 
+    testScreen('take no more values than the shop does', (screen) async {
+      openShop(screen);
+      final chosen = [for (final country in countries.where((country) => country.code != 'JO').take(20)) country.code];
+      await screen.show(ServicesPage(start: ServicesDestination(countries: chosen)));
+      await screen.tap(find.bySemanticsLabel('Filter and sort, 20 filters on'));
+      await screen.settle();
+      await screen.tap(find.bySemanticsLabel(RegExp('^Country, ')));
+      await screen.settle();
+      expect(find.text('Choose 20 at most.'), findsOneWidget);
+      Finder checked() => find.byWidgetPredicate((widget) => widget is CheckPicture && widget.on);
+      await screen.type(find.byType(EditableText).last, 'jordan');
+      await screen.tap(find.text('Jordan'));
+      expect(checked(), findsNothing);
+
+      await screen.type(find.byType(EditableText).last, countryName(chosen.first));
+      await screen.tap(checked().first);
+      expect(find.text('Choose 20 at most.'), findsNothing);
+      await screen.type(find.byType(EditableText).last, 'jordan');
+      await screen.tap(find.text('Jordan'));
+      expect(checked(), findsOneWidget);
+    });
+
     testScreen('offer a merchant no prices, which are not the own ones', (screen) async {
       openShop(screen);
       screen.api.on('GET', merchantRoute, (_) => rows(merchantServices));
@@ -354,16 +418,31 @@ void main() {
   });
 
   group('a list that cannot be read', () {
-    testScreen('at first is tried again', (screen) async {
+    bool allBuy(LiveScreen screen, {required bool can}) =>
+        screen.tester.widgetList<ServiceCard>(find.byType(ServiceCard)).every((card) => card.available == can);
+
+    testScreen('at first is tried again, and brings its categories along', (screen) async {
       var fails = true;
-      openShop(screen, services: (request) => fails ? FakeReply.unreachable() : servicesOfBoards(request));
+      openShop(
+        screen,
+        services: (request) => fails ? FakeReply.unreachable() : servicesOfBoards(request),
+        categories: (_) => fails ? FakeReply.unreachable() : FakeReply(200, {'categories': categoryRows}),
+      );
       await screen.show(servicesTab());
       expect(find.text('You are offline'), findsOneWidget);
       expect(find.byType(OfflineBanner), findsNothing);
+      expect(find.byType(CategoryCard), findsNothing);
+      await screen.tester.drag(find.byType(PullToRefresh), const Offset(0, 260));
+      await screen.pass(1000);
+      expect(find.text(failureText(const NetworkFailure())), findsNWidgets(2), reason: 'no banner says it');
+
       fails = false;
       await screen.tap(find.text('Try again'));
       await screen.settle();
+      expect(find.byType(OfflineBanner), findsNothing);
       expect(find.byType(ServiceTile), findsWidgets);
+      expect(allBuy(screen, can: true), isTrue);
+      expect(find.text('IMEI categories'), findsOneWidget);
     });
 
     testScreen('again keeps its services with grey carts, and says how old they are', (screen) async {
@@ -372,12 +451,10 @@ void main() {
       await screen.show(servicesTab());
       fails = true;
       await pull(screen);
-      bool allBuy(bool can) =>
-          screen.tester.widgetList<ServiceCard>(find.byType(ServiceCard)).every((card) => card.available == can);
       expect(find.byType(OfflineBanner), findsOneWidget);
       expect(find.text('Prices from 5:45:00 PM UTC'), findsOneWidget);
       expect(find.text('Search or enter an IMEI'), findsNothing);
-      expect(allBuy(false), isTrue);
+      expect(allBuy(screen, can: false), isTrue);
 
       await screen.tap(find.text('Try again'));
       expect(find.byType(OfflineBanner), findsOneWidget);
@@ -387,8 +464,51 @@ void main() {
       await screen.tap(find.text('Try again'));
       await screen.settle();
       expect(find.byType(OfflineBanner), findsNothing);
-      expect(allBuy(true), isTrue);
+      expect(allBuy(screen, can: true), isTrue);
     });
+
+    {
+      var now = testNow;
+      testScreen('again is within reach when the next page comes, and its first rows stay as old as they are', (
+        screen,
+      ) async {
+        var fails = false;
+        openShop(
+          screen,
+          services: (request) {
+            final start = int.parse(request.query['_start']!.single);
+            return fails
+                ? FakeReply.unreachable()
+                : rows([
+                    for (var id = start + 1; id <= (start + 24).clamp(0, 60); id++)
+                      serviceJson(id, 'Service $id', '1.0000', minutes: 5),
+                  ], total: 60);
+          },
+        );
+        await screen.show(servicesTab());
+        fails = true;
+        await pull(screen);
+        expect(find.byType(OfflineBanner), findsOneWidget);
+
+        fails = false;
+        now = now.add(const Duration(minutes: 5));
+        final list = screen.tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+        await screen.tester.drag(find.byType(CustomScrollView), const Offset(0, -2600));
+        await screen.settle();
+        expect(lastList(screen), containsPair('_start', ['24']));
+        expect(allBuy(screen, can: true), isTrue);
+
+        fails = true;
+        list.jumpTo(0);
+        await pull(screen);
+        expect(find.text('Prices from 5:45:00 PM UTC'), findsOneWidget);
+
+        now = now.add(const Duration(minutes: 5));
+        final asked = screen.api.sent('GET', categoriesRoute).length;
+        await screen.tap(find.text('Try again'));
+        expect(screen.api.sent('GET', categoriesRoute), hasLength(asked + 1));
+      }, clock: () => now);
+    }
 
     testScreen('because the shop refuses tells it and stays as it is', (screen) async {
       var fails = false;
@@ -520,10 +640,22 @@ void main() {
       await screen.tap(find.text('Samsung Frp BY IMEI'));
       await screen.settle();
       expect(lastList(screen), containsPair('categoryId', ['3']));
+      expect(find.bySemanticsLabel(RegExp('^Remove filter: ')), findsOneWidget, reason: 'its type is no choice');
       expect(find.text('This looks like an IMEI'), findsOneWidget);
       await screen.tap(find.textContaining('Apple All iPhone'));
       expect(screen.routes.services.single.imei, imei);
     });
+  });
+
+  testScreen('a search for the number of a phone says that nothing is listed for it', (screen) async {
+    const imei = '356938035643809';
+    openShop(screen, services: (_) => rows(const []));
+    screen.api.reply('GET', searchRoute, found(const [], patch: const {'q': imei, 'intent': 'imei'}));
+    await screen.show(const ServicesPage(start: ServicesDestination(search: imei)));
+    await screen.settle();
+    expect(find.text('This looks like an IMEI'), findsOneWidget);
+    expect(find.text('No services are listed yet'), findsOneWidget);
+    expect(find.textContaining('spelling'), findsNothing);
   });
 
   group('the price list', () {
@@ -602,6 +734,17 @@ void main() {
       await open(screen);
       await screen.tap(find.textContaining('FMI Status'));
       expect(screen.routes.ordersAgain.single.serviceId, 15);
+    });
+
+    testScreen('goes from the screen with the session', (screen) async {
+      await open(screen);
+      screen.api.problem('GET', merchantRoute, 401, 'UNAUTHORIZED');
+      await screen.tester.drag(find.byType(PullToRefresh), const Offset(0, 260));
+      await screen.settle();
+      expect(find.text(r'$0.42'), findsNothing);
+      expect(find.text('Export CSV'), findsNothing);
+      expect(find.text('For merchants'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
     });
 
     testScreen('is for merchants', (screen) async {

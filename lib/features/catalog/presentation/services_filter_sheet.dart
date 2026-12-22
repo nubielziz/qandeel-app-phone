@@ -178,12 +178,15 @@ class _FilterFormState extends ConsumerState<_FilterForm> {
   Widget _price(BuildContext context, String? currency) {
     final unit = currency == null ? '' : ' ($currency)';
     final fields = [
-      for (final (label, controller) in [('Price from', _from), ('Price to', _to)])
+      for (final (label, controller, action) in [
+        ('Price from', _from, TextInputAction.next),
+        ('Price to', _to, TextInputAction.done),
+      ])
         AppField(
           controller: controller,
           label: '$label$unit',
           keyboard: TextInputType.number,
-          action: TextInputAction.done,
+          action: action,
           tabular: true,
           formatters: [
             FilteringTextInputFormatter.allow(RegExp(r'[0-9\u0660-\u0669\u06f0-\u06f9]')),
