@@ -1,0 +1,140 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/pictures.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/swap.dart';
+import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/messages.dart';
+import 'package:imei_hub/core/links/app_destination.dart';
+import 'package:imei_hub/features/checkout/application/checkout_form_state.dart';
+import 'package:imei_hub/features/checkout/application/open_checkout_controller.dart';
+import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
+import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
+import 'package:imei_hub/features/checkout/domain/checkout.dart';
+import 'package:imei_hub/features/checkout/presentation/checkout_form_page.dart';
+import 'package:imei_hub/features/checkout/presentation/checkout_parts.dart';
+import 'package:imei_hub/features/checkout/presentation/checkout_review.dart';
+import 'package:imei_hub/features/checkout/presentation/checkout_status.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// The second step of a customer's purchase: an open checkout is looked over, agreed to and paid.
+class CheckoutPage extends ConsumerStatefulWidget {
+  const CheckoutPage(this.token, {super.key, this.art, this.choosing = false});
+
+  /// Opens the checkout without an account, so it is a password: never shown.
+  final String token;
+
+  /// The picture of the service, where the page before knew it: the checkout itself has none.
+  final ServiceArt? art;
+
+  /// Whether the buyer comes back from a payment page to choose another way to pay.
+  final bool choosing;
+
+  @override
+  ConsumerState<CheckoutPage> createState() => _CheckoutPageState();
+}
+
+class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
+  final _payButton = PayButtonPlace();
+
+  /// A payment page was opened, and the buyer wants to see the ways to pay again.
+  late bool _choosing = widget.choosing;
+
+  /// Stays on screen while the page of the placed order comes over it.
+  OpenCheckoutState _shown = const CheckoutLoading();
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(openCheckoutProvider(widget.token), _follow, fireImmediately: true);
+  }
+
+  void _follow(OpenCheckoutState? before, OpenCheckoutState next) {
+    if (next case CheckoutPaid(:final checkout)) _toOrder(checkout);
+    if (next case CheckoutOpen(payment: PaymentPage(), problem: null)) {
+      // A new payment page; what a refused try leaves behind is the page of an earlier one.
+      if (before case CheckoutOpen(payment: PaymentSending())) _choosing = false;
+    }
+  }
+
+  void _toOrder(Checkout checkout) {
+    final order = placedOrder(checkout, widget.art);
+    if (order != null) leave(() => Go.of(context).placed(order, from: _payButton.take()));
+  }
+
+  void _replaceWith(Widget page) =>
+      unawaited(Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => page)));
+
+  /// Starts the same purchase again. Without its service the way back is the catalog.
+  void _restart(CheckoutStart? start) => start == null
+      ? Go.of(context).to(const AppDestination.services(), replace: true)
+      : _replaceWith(CheckoutFormPage(slug: start.slug, quantity: start.quantity));
+
+  @override
+  Widget build(BuildContext context) {
+    final now = ref.watch(openCheckoutProvider(widget.token));
+    if (!hasLeft) _shown = now;
+    final state = _shown;
+    final waits = switch (state) {
+      CheckoutOpen(payment: PaymentPage()) || CheckoutAwaitingPayment() || CheckoutPaid() => true,
+      _ => false,
+    };
+    if (waits || hasLeft) {
+      // Also while the buyer looks at the other ways to pay: the money of the first one can still arrive.
+      ref.listen(paymentWaitProvider(widget.token), (_, next) {
+        if (next case PaymentReceived(:final checkout)) _toOrder(checkout);
+      });
+    }
+    final Widget page;
+    if (waits && !(state is CheckoutOpen && _choosing)) {
+      page = PaymentStatusPage(
+        widget.token,
+        key: const ValueKey('status'),
+        art: widget.art,
+        onChooseAgain: () => setState(() => _choosing = true),
+        onRestart: _restart,
+      );
+    } else if (_message(state) case final message?) {
+      page = CheckoutMessagePage(key: const ValueKey('message'), title: 'Review and pay', message: message);
+    } else {
+      page = CheckoutReview(
+        key: const ValueKey('review'),
+        token: widget.token,
+        state: state is CheckoutOpen ? state : null,
+        art: widget.art,
+        payButton: _payButton,
+        onRestart: _restart,
+        onSeeStatus: () => setState(() => _choosing = false),
+      );
+    }
+    return PageSwap(child: page);
+  }
+
+  /// Why there is nothing to pay, or null.
+  Widget? _message(OpenCheckoutState state) => switch (state) {
+    CheckoutLoading() || CheckoutOpen() || CheckoutPaid() || CheckoutAwaitingPayment() => null,
+    CheckoutLoadFailed(:final failure) => FailureMessage(
+      failure,
+      onRetry: ref.read(openCheckoutProvider(widget.token).notifier).retry,
+    ),
+    CheckoutNotFound() => const CheckoutNotFoundMessage(),
+    CheckoutForMerchant(:final checkout) => MerchantMessage(
+      onOrder: () => toOrderForm(context, checkout.service.id, quantity: checkout.quantity),
+    ),
+    CheckoutExpired(:final restart) => StageMessage(
+      icon: LucideIcons.timer,
+      title: 'This checkout has expired',
+      text: "The price lock ended. Start again to get today's price.",
+      actions: [
+        AppButton(
+          restart == null ? 'Browse services' : 'Start again',
+          kind: ButtonKind.stage,
+          onTap: () => _restart(restart),
+        ),
+      ],
+    ),
+  };
+}
