@@ -175,7 +175,9 @@ final class _AdbHand extends Hand {
 
   @override
   Future<void> hideKeyboard() async {
-    if (RegExp('mInputShown=true|mIsInputViewShown=true').hasMatch(await shell('dumpsys input_method'))) await back();
+    // A field that is complete puts the keyboard away by itself: a "back" then would leave the page.
+    await look(const Duration(seconds: 1));
+    if ((await shell('dumpsys input_method')).contains('mInputShown=true')) await back();
   }
 
   @override

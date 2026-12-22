@@ -81,8 +81,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The version most people have, and the oldest one with a browser new enough for the anti-bot check.
-        api: [35, 29]
+        # A new Android, one of the middle, and an old one that draws without Vulkan.
+        api: [35, 31, 28]
     env:
       IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
     steps:
