@@ -8,6 +8,7 @@ import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/account/presentation/privacy_page.dart';
 import 'package:imei_hub/features/account/presentation/privacy_request_card.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
@@ -42,6 +43,10 @@ final Finder _askExport = find.text('Request data export');
 final Finder _askErasure = find.text('Request deletion');
 final Finder _yes = find.text('Yes, request deletion');
 final Finder _keep = find.text('Keep my data');
+
+/// These words in the card with this title.
+Finder _receiptIn(String title, String words) =>
+    find.descendant(of: find.widgetWithText(PrivacyRequestCard, title), matching: find.text(words));
 
 AppButton _button(WidgetTester tester, String label) => tester.widget<AppButton>(find.widgetWithText(AppButton, label));
 
@@ -90,10 +95,8 @@ void main() {
 
       await screen.tap(_askExport);
       expect(_button(screen.tester, 'Request data export').busy, isTrue);
-      expect(_button(screen.tester, 'Request deletion').onTap, isNull, reason: 'one request at a time');
+      expect(_button(screen.tester, 'Request deletion').busy, isFalse);
       await screen.tap(_askExport);
-      await screen.tap(_askErasure);
-      expect(_yes, findsNothing);
       expect(screen.api.sent('POST', _export), hasLength(1));
 
       gate.complete(FakeReply(201, _request(_export)));
@@ -103,7 +106,7 @@ void main() {
       expect(find.text('Received'), findsOneWidget);
       expect(find.text('Nov 6, 2026'), findsOneWidget);
       expect(find.text('Dec 6, 2026'), findsOneWidget);
-      expect(_button(screen.tester, 'Request deletion').onTap, isNotNull);
+      expect(_askErasure, findsOneWidget);
     });
 
     testScreen('can be asked for again after a failure', (screen) async {
@@ -144,6 +147,43 @@ void main() {
       expect(find.text('Status'), findsNothing);
       expect(find.text('We answer by'), findsOneWidget);
     });
+  });
+
+  testScreen('both requests can be on their way, and each answer goes to its own card', (screen) async {
+    final (export, erasure) = (Completer<FakeReply>(), Completer<FakeReply>());
+    screen.api
+      ..on('POST', _export, (_) => export.future)
+      ..on('POST', _erase, (_) => erasure.future);
+    await _customer(screen);
+    await screen.show(const PrivacyPage());
+    await screen.tap(_askExport);
+    await screen.tap(_askErasure);
+    await screen.tap(_yes);
+
+    erasure.complete(FakeReply(201, _request(_erase)));
+    await screen.pass();
+    expect(_button(screen.tester, 'Request data export').busy, isTrue);
+    expect(_receiptIn('Delete my data', 'Request received: Data deletion'), findsOneWidget);
+
+    export.complete(FakeReply(201, _request(_export)));
+    await screen.pass();
+    expect(_receiptIn('Copy of my data', 'Request received: Data export'), findsOneWidget);
+    expect(_receiptIn('Delete my data', 'Request received: Data deletion'), findsOneWidget);
+  });
+
+  testScreen('an answer that arrived on another page is there on the way back', (screen) async {
+    screen.api.reply('POST', _export, _request(_export));
+    await _customer(screen);
+    await screen.show(const PrivacyPage());
+    final navigator = screen.tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(navigator.push(MaterialPageRoute<void>(builder: (_) => const PrivacyPage())));
+    await screen.settle();
+    await screen.tap(_askExport);
+
+    navigator.pop();
+    await screen.settle();
+    expect(find.text('Request received: Data export'), findsOneWidget);
+    expect(_askExport, findsNothing);
   });
 
   group('the erasure', () {
@@ -247,6 +287,22 @@ void main() {
     expect(find.text('Privacy policy'), findsNothing);
     await screen.tap(_askExport);
     expect(find.text('Request received: Data export'), findsOneWidget);
+  });
+
+  testScreen('a yes never counts for the account that signed in behind the question', (screen) async {
+    screen.api.reply('POST', '/client/auth/logout', null);
+    await _customer(screen);
+    await screen.show(const PrivacyPage());
+    await screen.tap(_askErasure);
+
+    await screen.tester.runAsync(() async {
+      await screen.container.read(sessionControllerProvider.notifier).signOut();
+      await screen.app.signIn(AccountFamily.store, account: {'id': 78});
+    });
+    await screen.pass();
+    await screen.tap(_yes);
+    expect(_askErasure, findsOneWidget);
+    expect(screen.api.sent('POST', _erase), isEmpty);
   });
 
   testScreen('nothing of an account stays after it signed out', (screen) async {

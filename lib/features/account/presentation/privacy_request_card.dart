@@ -10,9 +10,10 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
+import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/account/domain/data_request.dart';
 
-/// One thing to ask the team for. Once they have the [request], how it stands takes the place of the button.
+/// One thing to ask the team for. Once they have the request, how it stands takes the place of the button.
 class PrivacyRequestCard extends StatelessWidget {
   const PrivacyRequestCard({
     required this.icon,
@@ -21,9 +22,7 @@ class PrivacyRequestCard extends StatelessWidget {
     required this.text,
     required this.button,
     super.key,
-    this.name = '',
-    this.request,
-    this.failure,
+    this.state = const ActionIdle(),
   });
 
   /// Why a merchant cannot ask for an erasure.
@@ -36,17 +35,16 @@ class PrivacyRequestCard extends StatelessWidget {
   final String text;
   final Widget button;
 
-  /// What the [request] is called.
-  final String name;
-  final DataRequest? request;
-
-  /// Why the last try was refused.
-  final Failure? failure;
+  /// What became of asking, where the account can ask.
+  final ActionState<DataRequest> state;
 
   @override
   Widget build(BuildContext context) {
-    final failure = this.failure;
-    final request = this.request;
+    final failure = state.failure;
+    final request = switch (state) {
+      ActionDone(:final value) => value,
+      _ => null,
+    };
     return Surface(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -89,10 +87,7 @@ class PrivacyRequestCard extends StatelessWidget {
           Opening(
             child: request == null
                 ? null
-                : Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                    child: _Receipt(name: name, request: request),
-                  ),
+                : Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 16), child: _Receipt(request)),
           ),
         ],
       ),
@@ -102,14 +97,19 @@ class PrivacyRequestCard extends StatelessWidget {
 
 /// How a request stands and by when the team answers it.
 class _Receipt extends StatelessWidget {
-  const _Receipt({required this.name, required this.request});
+  const _Receipt(this.request);
 
-  final String name;
   final DataRequest request;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final received = switch (request.kind) {
+      DataRequestKind.export => 'Request received: Data export',
+      DataRequestKind.erasure => 'Request received: Data deletion',
+      // What this app does not know yet, here and below.
+      DataRequestKind.unknown => 'Request received',
+    };
     final status = switch (request.status) {
       DataRequestStatus.open => const StateBadge('Received', tone: Tone.accent),
       DataRequestStatus.inProgress => const StateBadge(
@@ -119,7 +119,6 @@ class _Receipt extends StatelessWidget {
       ),
       DataRequestStatus.completed => const StateBadge.completed(),
       DataRequestStatus.rejected => const StateBadge.rejected(),
-      // A state this app does not know yet.
       DataRequestStatus.unknown => null,
     };
     final strong = AppType.bodyStrong.tabular;
@@ -150,16 +149,13 @@ class _Receipt extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Request received: $name', style: AppType.bodyStrong.copyWith(color: colors.success)),
+                  child: Text(received, style: AppType.bodyStrong.copyWith(color: colors.success)),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 6),
-          for (final (index, (label, value)) in facts.indexed) ...[
-            if (index > 0) ColoredBox(color: colors.line, child: const SizedBox(height: 1)),
-            _Fact(label, value),
-          ],
+          for (final (index, (label, value)) in facts.indexed) _Fact(label, value, isLast: index == facts.length - 1),
         ],
       ),
     );
@@ -168,29 +164,34 @@ class _Receipt extends StatelessWidget {
 
 /// A name with its value beside it, or under it when the text is large.
 class _Fact extends StatelessWidget {
-  const _Fact(this.name, this.value);
+  const _Fact(this.name, this.value, {required this.isLast});
 
   final String name;
   final Widget value;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
-    final label = Text(name, style: AppType.body.copyWith(color: context.colors.inkSoft));
+    final colors = context.colors;
+    final label = Text(name, style: AppType.body.copyWith(color: colors.inkSoft));
     return MergeSemantics(
-      child: ConstrainedBox(
+      child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: context.largeText
-              ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [label, value])
-              : Row(
-                  children: [
-                    Expanded(child: label),
-                    const SizedBox(width: 16),
-                    value,
-                  ],
-                ),
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        decoration: isLast
+            ? null
+            : BoxDecoration(
+                border: Border(bottom: BorderSide(color: colors.line)),
+              ),
+        child: context.largeText
+            ? Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 4, children: [label, value])
+            : Row(
+                children: [
+                  Expanded(child: label),
+                  const SizedBox(width: 16),
+                  value,
+                ],
+              ),
       ),
     );
   }
