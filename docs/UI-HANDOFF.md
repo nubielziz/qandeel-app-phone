@@ -198,6 +198,27 @@ The order form is `OrderFormLoading`, `OrderFormUnavailable` (not for sale to th
 
 An `OrderDestination` can hold either: `merchantOrderId(segment)` gives the id of a merchant's order, or null for a tracking token.
 
+## Support tickets
+
+| Need | Take | Notes |
+|---|---|---|
+| List | `ticketListProvider` (`PagedState`), `ticketStatusFilterProvider.notifier.show({…})` | an empty set = all. A row opens `conversationProvider(row.access)`; `activityAt` is its time, `hasUnread` its dot |
+| Tickets of a visitor on this device | `guestTicketListProvider` | empty while someone is signed in |
+| The dot on "Support" | `unreadTicketsProvider` | the shell watches it always and calls `onNavigation()` of its notifier when the person goes to another page |
+| New ticket without an account | `guestTicketProvider.notifier.send(GuestTicketForm(…))` | `order` takes a pasted order link or the token itself; the email may be empty then |
+| New ticket of an account | `newTicketProvider.notifier.send(AccountTicketForm(…))`, `newTicketFilesProvider` | give `orderChoices` the ids of the orders on offer: an order chosen in advance counts only when it is one of them |
+| Open or save a file | `ticketFileProvider((access: …, file: …)).notifier.download()` | |
+
+`SentTicket.page` is where the new ticket is read. It is null for a visitor who named no order: show the number, and that the link was sent to `email`, or to the address of the order when that is empty.
+
+**A conversation** is `conversationProvider(access)`, with `TicketByToken(token)` for a link (visitors and customers) and `TicketById(id)` for a merchant's ticket:
+- `ConversationReady(chat)`: `chat.ticket` (number, subject, category), `chat.conversation` (messages, status, `receipt` = what stands under the person's last message), `chat.link` (say something only for `live` and `lost`), `chat.order`, `chat.newTicket` (where "Open a new ticket" of a closed one goes).
+- `ConversationFailed(failure)`: `refresh()` tries again. 401 on a merchant's ticket = ask for the sign-in, the ticket opens by itself after it.
+- `ConversationEnded`: the link has ended, or there is no such ticket. `ConversationClosed`: somebody signed in or out while a link was open; offer to open it again.
+- `chat.reply` is the bottom of the page: a box with `draft` (`write(text)`), or once it is `closed` a notice, which says `discarded` (what was being written is gone) or shows `unsentText` to copy.
+- `pick(files)`, `removeFile(key)` and `chat.attachments`: `chips` with their status, `note` when files were left out. `send()` is true when the message arrived; `chat.sendFailure` says why not, and the text stays.
+- Messages count as seen only when they were on screen: call `seeEnd(onScreen: …, lastMessageId: chat.conversation.messages.last.id)` when the end of the list comes into view or leaves it, and again after a new last message is drawn.
+
 ## Seeing a screen without a phone
 
 `flutter test` can draw a real screen, with the real providers on the contract's examples, into a PNG. This recipe was tried in a cloud session (fonts, icons, dark theme, 320 px with double text size, a live stream):

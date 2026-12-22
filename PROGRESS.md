@@ -1,6 +1,6 @@
 # Progress
 
-Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 1420 tests pass.
+Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 1590 tests pass.
 
 | Task of `docs/TASKS.md` | State |
 |---|---|
@@ -12,14 +12,14 @@ Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 1420 tests pas
 | A5 Anti-bot check | done |
 | B4 Content (needs no A task) | done |
 | Shared code of the B tasks: service and wallet entities, the account's live stream, profile changes, guests' access tokens, a private state that forgets its account | done |
-| B1 Sign-in, B2 Account, B3 Catalog, B6 Orders, B7 Files, wallet and invoices, B8 Notifications | done |
-| B5 Checkout, B8 Support | in progress |
+| B1 Sign-in, B2 Account, B3 Catalog, B6 Orders, B7 Files, wallet and invoices, B8 Notifications and support | done |
+| B5 Checkout | in progress |
 | C Integration tests, final review, documents | open |
 | Screens | another session, on the branch `feat/ui`; a feature's screens can start when its row here says done (`docs/UI-HANDOFF.md` then describes it) |
 
-**Next step:** the rest of B1 to B8, then C.
+**Next step:** B5, then C.
 
-Routes used so far: 86 of 107.
+Routes used so far: 101 of 107.
 
 Not proven yet, because it was not run: an Android build, an iOS build, the app on a device (the anti-bot check in a real WebView above all), any
 call to a real API.

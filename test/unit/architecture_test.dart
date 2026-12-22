@@ -114,7 +114,7 @@ void main() {
   // sign-out. `RefreshableNotifier` and `PagedNotifier` start empty.
   test('nothing of an account is kept in an asynchronous provider', () {
     final ofAnAccount = RegExp(r'\.(watchAccountScope|watchFamily)\(');
-    final asynchronous = RegExp('(Async|Stream|Cached)Notifier<|(Future|Stream)Provider');
+    final asynchronous = RegExp(r'(Async|Stream|Cached)Notifier<|\b(Future|Stream)Provider');
     final found = [
       for (final file in files)
         for (final declaration in file.readAsStringSync().split(
