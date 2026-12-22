@@ -46,13 +46,13 @@ nobody is signed in.
 - Flows with several steps (sign-in, checkout, top-up): a sealed state of their own.
 - Riverpod's automatic retry is off: the network layer decides.
 
-A failed refresh keeps what is on screen and returns the `Failure`. A write whose answer is lost (`Failure.isOutcomeUnknown`) may have been carried out, so what it changes is read again; the
+A failed refresh keeps what is on screen and returns the `Failure`. A write whose answer is lost (`Failure.isOutcomeUnknown`) may have been carried out, so what it changes is read again (not the settings of an account); the
 same press again repeats it with the same `Idempotency-Key`.
 
 ## Live updates
 `accountStreamProvider` holds the one stream of the signed-in account. The notifications feature reads its own events from it and feeds `LiveBus`; support reads the ticket events. Every
 other feature listens to the bus with `refreshOnLive`. `LiveResync` means that events may have been missed: read again. It comes after a gap in the stream and at every return to the app, so
-what is on screen is right again also while the stream cannot be opened.
+what listens to it is right again also while the stream cannot be opened.
 
 ## Integration tests
 `test/integration` runs the app without its screens against the real backend, started on the same machine with its demo data. `flutter test` skips these files as long as `SHOP_E2E` is not set,

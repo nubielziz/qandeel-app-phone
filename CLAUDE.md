@@ -40,7 +40,7 @@ Two sessions build the app at the same time:
 | Amount, rate or percent | `Money`, `DecimalValue`; never `double` |
 | A list that loads by page | `PagedNotifier` (`source()`, `idOf()`; `refresh()` when the person pulls, `reread()` after live events and actions, `editItems` for a change that is known) |
 | One value that is read again (wallet, order, dashboard) | `RefreshableNotifier` (`source()`; `show()` for an action's answer) |
-| Public data with a copy on disk | `CachedResource` + `CachedNotifier`; never for account data |
+| Public data with a copy on disk, renewed at every return to the app | `CachedResource` + `CachedNotifier`; never for account data |
 | One action (save, send, cancel) | `ActionNotifier` + `ActionState`; for whoever is signed in `AccountActionNotifier`, which starts with `ref.requireFamily(family)` |
 | A private controller | `ref.watchAccountScope()` first in `source()`, or `ref.watchFamily(family)` for what only one family has; a flow of several steps watches `accountScopeOrNullProvider` in `build` |
 | Refresh after live events | `ref.refreshOnLive({'order'}, …)`; tickets and notifications read `accountStreamProvider` |
@@ -53,6 +53,7 @@ Two sessions build the app at the same time:
 | Links | `appLinksProvider` → `AppDestination`; a picture only through `mediaPath` |
 | Tokens of a guest's orders and tickets | `guestOrdersProvider`, `guestTicketsProvider` (only while signed out, `signedOutProvider`); the lists on screen follow every change by themselves |
 | Pay or order once | `IdempotencyKeys.guard` |
+| A write that failed: was it carried out? | `failure.isOutcomeUnknown` = nobody knows, read again what it changes; `ApiFailure.isVerdict` = the API decided |
 | Anti-bot token | `humanCheckProvider`, a new token for every attempt |
 | Time | `clockProvider`, never `DateTime.now()` in logic |
 

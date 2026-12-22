@@ -37,7 +37,7 @@ What the app cannot do today, where it differs from the website on purpose, and 
 - **Recent searches** never keep a number that could be an IMEI or a phone, also in Arabic digits.
 - **A ticket link** closes when somebody signs in or out.
 - **Uploads** say what is wrong with a file (type, empty, size) in a sentence of their own. Their progress runs a little ahead: it counts what was handed to the network, not what arrived.
-- A banner that leads to an address with letters outside ASCII gets no link.
+- A banner that leads to a site whose name has letters outside ASCII gets no link.
 
 ## Small limits of the app
 - Settings, home page and categories are renewed when the person comes back or opens them again, not while the app stays in front for hours.
