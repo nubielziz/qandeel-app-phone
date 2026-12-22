@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/parts/cards.dart';
+import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/presentation/home_head.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
@@ -165,7 +166,8 @@ void main() {
     });
 
     testScreen('its ground keeps to its size on a page shorter than the screen', (screen) async {
-      double groundOf() => screen.tester.getSize(find.byType(HomeBackdrop)).height;
+      double groundOf() =>
+          screen.tester.getSize(find.descendant(of: find.byType(HomeHead), matching: find.byType(Stage)).first).height;
       double headOf() => screen.tester.getSize(find.byType(HomeHead)).height - HomeStage.overhang;
       answerNothing(screen.api);
       await screen.show(homeInShell());

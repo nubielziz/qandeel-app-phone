@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/format/numbers.dart';
@@ -70,13 +71,13 @@ class _TrackedOrder extends ConsumerWidget {
   ];
 
   List<Widget> get _inputs => [
-    if (order.input case final input? when input.isNotEmpty) OrderValue('Device or input', input),
-    if (order.quantity > 1) OrderValue('Quantity', formatNumber(order.quantity)),
+    if (order.input case final input? when input.isNotEmpty) ValueRow('Device or input', input),
+    if (order.quantity > 1) ValueRow('Quantity', formatNumber(order.quantity)),
   ];
 
   List<Widget> get _details => [
     ..._inputs,
-    if (order.deliveryTime.isNotEmpty) OrderValue('Delivery time', order.deliveryTime),
+    if (order.deliveryTime.isNotEmpty) ValueRow('Delivery time', order.deliveryTime),
   ];
 
   @override

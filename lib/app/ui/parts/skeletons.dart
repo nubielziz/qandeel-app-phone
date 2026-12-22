@@ -138,7 +138,7 @@ class RowBones extends StatelessWidget {
       children: [
         for (var i = 0; i < count; i++)
           Container(
-            height: (switches ? SwitchRow.heightWithNote(context) : LinkRow.heightWithNote(context)) + (i == 0 ? 0 : 1),
+            height: switches ? SwitchRow.heightWithNote(context) : LinkRow.heightWithNote(context),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               border: i == 0 ? null : Border(top: BorderSide(color: context.colors.line)),

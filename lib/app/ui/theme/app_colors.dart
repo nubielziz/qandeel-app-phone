@@ -69,6 +69,11 @@ final class AppColors extends ThemeExtension<AppColors> {
     required this.liftShade,
     required this.liftShadeNear,
     required this.orbitGlow,
+    required this.step,
+    required this.onStep,
+    required this.reply,
+    required this.sendIdle,
+    required this.logoGround,
   });
 
   static const light = AppColors(
@@ -133,6 +138,11 @@ final class AppColors extends ThemeExtension<AppColors> {
     liftShade: Color(0x38111111),
     liftShadeNear: Color(0x14111111),
     orbitGlow: Color(0x00fcac04),
+    step: Color(0xff0b0b0c),
+    onStep: Color(0xffffffff),
+    reply: Color(0xffededef),
+    sendIdle: Color(0xff71717a),
+    logoGround: Color(0xff111111),
   );
 
   static const dark = AppColors(
@@ -197,6 +207,11 @@ final class AppColors extends ThemeExtension<AppColors> {
     liftShade: Color(0xd9000000),
     liftShadeNear: Color(0x00000000),
     orbitGlow: Color(0x80fcac04),
+    step: Color(0xff14263d),
+    onStep: Color(0xff6da7ec),
+    reply: Color(0xff2f3036),
+    sendIdle: Color(0xff43454c),
+    logoGround: Color(0xff292a2f),
   );
 
   /// The gold of the logo's ring. Kept for the ring and for what is running now.
@@ -208,8 +223,17 @@ final class AppColors extends ThemeExtension<AppColors> {
   static const onGold = Color(0xff0b0b0c);
   static const onPrimary = Color(0xffffffff);
   static const onStage = Color(0xffffffff);
+
+  /// The quiet buttons and the grounds of icons on the stage.
   static const stageQuiet = Color(0x1fffffff);
+
+  /// The small marks on the stage and the lines between its numbers.
+  static const stageMark = Color(0x24ffffff);
   static const stageTrack = Color(0x2effffff);
+
+  /// Words on the stage that lead somewhere, and those that say what is wrong.
+  static const stageLink = Color(0xffa9cbf5);
+  static const stageWarning = Color(0xfff7a8a8);
 
   /// Behind the launch mark: the same in both themes, because the system draws it before the app can know its theme.
   static const launch = Color(0xff111111);
@@ -220,6 +244,9 @@ final class AppColors extends ThemeExtension<AppColors> {
   /// The round marks on the ring of a finished order.
   static const markDone = Color(0xff16a34a);
   static const markRefused = Color(0xffdc2626);
+
+  /// The green circle with a white tick away from a ring: an order in a list, a connected chat.
+  static const done = Color(0xff15803d);
 
   static const scrim = Color(0x8f000000);
 
@@ -301,6 +328,19 @@ final class AppColors extends ThemeExtension<AppColors> {
 
   /// The light the ring throws; none in the light theme.
   final Color orbitGlow;
+
+  /// The circle with the number of a step.
+  final Color step;
+  final Color onStep;
+
+  /// The box of a reply, which lies on [over].
+  final Color reply;
+
+  /// The round send button while there is nothing to send.
+  final Color sendIdle;
+
+  /// The circle behind the mark of the shop, which is made for a dark ground.
+  final Color logoGround;
 
   List<BoxShadow> get cardShadow => [_shade(cardShade, 1, 2, 0), BoxShadow(color: line, spreadRadius: 1)];
 
@@ -390,6 +430,11 @@ final class AppColors extends ThemeExtension<AppColors> {
       liftShade: mix(liftShade, other.liftShade),
       liftShadeNear: mix(liftShadeNear, other.liftShadeNear),
       orbitGlow: mix(orbitGlow, other.orbitGlow),
+      step: mix(step, other.step),
+      onStep: mix(onStep, other.onStep),
+      reply: mix(reply, other.reply),
+      sendIdle: mix(sendIdle, other.sendIdle),
+      logoGround: mix(logoGround, other.logoGround),
     );
   }
 }

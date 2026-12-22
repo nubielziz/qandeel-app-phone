@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
+import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
@@ -183,7 +184,7 @@ void main() {
       expect(find.text(r'+$9.80'), findsOneWidget);
       expect(find.text('iPhone 13 128GB'), findsOneWidget);
       expect(find.text('Refunded after verification'), findsOneWidget);
-      expect(find.widgetWithText(OrderValue, 'Refunded'), findsOneWidget);
+      expect(find.widgetWithText(ValueRow, 'Refunded'), findsOneWidget);
     });
 
     testScreen('shows what the supplier wrote while it still runs', (screen) async {
@@ -199,7 +200,7 @@ void main() {
 
     testScreen('calls an input an IMEI only when it is one', (screen) async {
       await open(screen, finishedOrder({'imei': 'amir92', 'answers': <Object?>[]}));
-      expect(find.descendant(of: find.widgetWithText(OrderValue, 'Input'), matching: find.text('amir92')), findsOne);
+      expect(find.descendant(of: find.widgetWithText(ValueRow, 'Input'), matching: find.text('amir92')), findsOne);
       await screen.tap(find.bySemanticsLabel('Share'));
       expect(screen.phone.shared.single, contains('\nInput: amir92\n'));
       await screen.tap(find.text('Order again'));

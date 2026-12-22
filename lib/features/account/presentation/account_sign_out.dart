@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
+import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 /// The end of the account page. It asks first.
@@ -16,6 +17,7 @@ class AccountSignOut extends StatelessWidget {
       'Sign out',
       icon: LucideIcons.logOut,
       kind: ButtonKind.danger,
+      style: AppType.bodyStrong,
       onTap: () => showSheet<void>(context, label: 'Sign out', builder: (_) => const _SignOutSheet()),
     ),
   );

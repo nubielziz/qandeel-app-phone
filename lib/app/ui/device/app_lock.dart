@@ -12,7 +12,6 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
@@ -247,72 +246,69 @@ class _LockPageState extends ConsumerState<LockPage> {
     final colors = context.colors;
     final view = MediaQuery.viewPaddingOf(context);
     final edge = EdgeInsets.fromLTRB(28, view.top + 24, 28, view.bottom + 24);
-    return AnnotatedRegion(
-      value: systemBars(context, overDark: true, ground: colors.stage),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Semantics(
-          scopesRoute: true,
-          namesRoute: true,
-          explicitChildNodes: true,
-          label: 'Locked',
-          child: Stage(
-            radius: BorderRadius.zero,
-            child: !widget.asks
-                ? const SizedBox.expand()
-                : LayoutBuilder(
-                    builder: (context, room) => SingleChildScrollView(
-                      padding: edge,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: room.maxHeight - edge.vertical),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Center(
-                              child: Container(
-                                width: 92,
-                                height: 92,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: AppColors.stageQuiet,
-                                  borderRadius: BorderRadius.circular(27),
-                                ),
-                                child: const AppIcon(
-                                  LucideIcons.fingerprintPattern,
-                                  size: 42,
-                                  stroke: 1.8,
-                                  color: AppColors.onStage,
-                                ),
+    return Material(
+      type: MaterialType.transparency,
+      child: Semantics(
+        scopesRoute: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: 'Locked',
+        child: Stage(
+          radius: BorderRadius.zero,
+          child: !widget.asks
+              ? const SizedBox.expand()
+              : LayoutBuilder(
+                  builder: (context, room) => SingleChildScrollView(
+                    padding: edge,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: room.maxHeight - edge.vertical),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 92,
+                              height: 92,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: AppColors.stageQuiet,
+                                borderRadius: BorderRadius.circular(27),
+                              ),
+                              child: const AppIcon(
+                                LucideIcons.fingerprintPattern,
+                                size: 42,
+                                stroke: 1.8,
+                                color: AppColors.onStage,
                               ),
                             ),
-                            const SizedBox(height: 22),
-                            const Text('IMEI-HUB is locked', textAlign: TextAlign.center, style: AppType.stageTitle),
-                            const SizedBox(height: 8),
-                            Semantics(
-                              liveRegion: _problem != null,
-                              child: Text(
-                                _problem ?? 'Use your fingerprint or screen lock to open it.',
-                                textAlign: TextAlign.center,
-                                style: AppType.body.copyWith(color: colors.stageInkSoft),
-                              ),
+                          ),
+                          const SizedBox(height: 22),
+                          const Text('IMEI-HUB is locked', textAlign: TextAlign.center, style: AppType.stageTitle),
+                          const SizedBox(height: 8),
+                          Semantics(
+                            liveRegion: _problem != null,
+                            child: Text(
+                              _problem ?? 'Use your fingerprint or screen lock to open it.',
+                              textAlign: TextAlign.center,
+                              style: AppType.body.copyWith(color: colors.stageInkSoft),
                             ),
-                            const SizedBox(height: 26),
-                            AppButton('Unlock', kind: ButtonKind.stage, busy: _busy, onTap: _ask),
-                            const SizedBox(height: 4),
-                            AppButton(
-                              'Sign out',
-                              kind: ButtonKind.text,
-                              color: AppColors.onStage,
-                              busy: _leaving,
-                              onTap: _signOut,
-                            ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: 26),
+                          AppButton('Unlock', kind: ButtonKind.stage, busy: _busy, onTap: _ask),
+                          const SizedBox(height: 4),
+                          AppButton(
+                            'Sign out',
+                            kind: ButtonKind.text,
+                            color: AppColors.onStage,
+                            busy: _leaving,
+                            onTap: _signOut,
+                          ),
+                        ],
                       ),
                     ),
                   ),
-          ),
+                ),
         ),
       ),
     );

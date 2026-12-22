@@ -306,6 +306,9 @@ class _InboxState extends ConsumerState<_Inbox> {
         if (item.id <= (_newest ?? item.id)) item,
     ];
     final now = ref.read(clockProvider)();
+    String? titleOf(int index) => index == items.length
+        ? null
+        : newDayWord(items[index].createdAt, before: index == 0 ? null : items[index - 1].createdAt, now: now);
     return LoadsMore(
       onMore: _list.loadMore,
       child: Arrivals(
@@ -329,22 +332,21 @@ class _InboxState extends ConsumerState<_Inbox> {
             itemBuilder: (context, index) {
               if (index == items.length) return ListEnd(list, onMore: _list.loadMore);
               final item = items[index];
-              final day = newDayWord(item.createdAt, before: index == 0 ? null : items[index - 1].createdAt, now: now);
+              final day = titleOf(index);
               return Column(
                 key: ValueKey(item.id),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (day != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(AppPage.side + 2, 0, AppPage.side + 2, 3),
-                      child: SectionTitle(day, quiet: true),
-                    ),
+                  if (day != null) Padding(padding: _sides, child: SectionTitle(day, quiet: true)),
                   NewRow(
                     isNew: _arrived.remove(item.id),
                     child: Arrival(
                       index: index,
                       child: Padding(
-                        padding: _sides.add(const EdgeInsets.symmetric(vertical: _gap)),
+                        // The title of a day brings its own room.
+                        padding: _sides.add(
+                          EdgeInsets.only(top: day == null ? _gap : 0, bottom: titleOf(index + 1) == null ? _gap : 0),
+                        ),
                         child: NotificationRow(item, onTap: _tapOf(item), onPrice: (line) => _priceTapOf(item, line)),
                       ),
                     ),

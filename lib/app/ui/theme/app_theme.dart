@@ -36,16 +36,19 @@ ThemeData appTheme(Brightness brightness) {
   );
 }
 
-/// The system bars: see-through everywhere, with light signs over dark areas.
+/// The system bars: see-through everywhere, with light signs over dark areas. Without [overDark] the area is as dark as the theme.
 ///
 /// Before Android 10 the app ends above the navigation bar, so that one has to be painted like the [ground] of the page.
-SystemUiOverlayStyle systemBars(BuildContext context, {required bool overDark, required Color ground}) =>
-    SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: overDark ? Brightness.light : Brightness.dark,
-      systemNavigationBarColor: MediaQuery.viewPaddingOf(context).bottom == 0 ? ground : Colors.transparent,
-      systemNavigationBarDividerColor: Colors.transparent,
-      systemNavigationBarIconBrightness: overDark ? Brightness.light : Brightness.dark,
-      systemNavigationBarContrastEnforced: false,
-      systemStatusBarContrastEnforced: false,
-    );
+SystemUiOverlayStyle systemBars(BuildContext context, {required Color ground, bool? overDark}) {
+  final dark = overDark ?? Theme.of(context).brightness == Brightness.dark;
+  final signs = dark ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: signs,
+    systemNavigationBarColor: MediaQuery.viewPaddingOf(context).bottom == 0 ? ground : Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: signs,
+    systemNavigationBarContrastEnforced: false,
+    systemStatusBarContrastEnforced: false,
+  );
+}

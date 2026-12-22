@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
@@ -22,7 +21,6 @@ import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/format/dates.dart';
@@ -52,8 +50,8 @@ final class HomeStage {
 
   double _offset = 0;
 
-  /// Whether the page lies at its top, also while it is pulled down.
-  bool get isAtTop => rest.value != null && height.value >= rest.value!;
+  /// Whether the page lies at its top, also while it is pulled down. The head then shows through the bar.
+  bool get isAtTop => _offset == 0;
 
   /// The height of the bar that stays.
   static double barOf(BuildContext context) => MediaQuery.paddingOf(context).top + 56;
@@ -61,11 +59,6 @@ final class HomeStage {
   /// Follows the page, whose layout is done.
   void follow(ScrollMetrics page, {required double bar}) {
     _offset = math.max(0, page.pixels);
-    measure(bar: bar);
-  }
-
-  /// Takes over the size of the head, whose layout is done.
-  void measure({required double bar}) {
     final head = _heightAt(this.head);
     final rest = this.rest.value = head == null ? this.rest.value ?? bar : head - overhang;
     height.value = math.max(bar, rest - _offset);
@@ -109,23 +102,6 @@ class _Ground extends StatelessWidget {
   );
 }
 
-/// Lies behind the page and shows in the gap that a pull opens under the bar.
-class HomeBackdrop extends StatelessWidget {
-  const HomeBackdrop(this.stage, {super.key});
-
-  final HomeStage stage;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([stage.rest, stage.height]),
-    builder: (context, _) {
-      // Under a scrolled page it would show through.
-      if (!stage.isAtTop) return const SizedBox.shrink();
-      return SizedBox(height: stage.rest.value, child: const _Ground(1));
-    },
-  );
-}
-
 /// The bar that stays at the top: the logo with the bell and the account, and once the head is gone the small balance.
 class HomeBar extends StatelessWidget {
   const HomeBar(this.stage, {super.key});
@@ -135,48 +111,47 @@ class HomeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bar = HomeStage.barOf(context);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: systemBars(context, overDark: true, ground: context.colors.page),
-      child: SizedBox(
-        height: bar,
-        child: Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            ListenableBuilder(
-              listenable: Listenable.merge([stage.rest, stage.height]),
-              builder: (context, _) {
-                final height = math.max(bar, stage.height.value);
-                final rest = stage.rest.value ?? bar;
-                return Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: height,
-                  child: _Ground(rest <= bar ? 0 : (height - bar) / (rest - bar)),
-                );
-              },
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 56,
-              child: ValueListenableBuilder(
-                valueListenable: stage.isSmall,
-                builder: (context, isSmall, _) => Between(
-                  on: isSmall,
-                  builder: (context, small, _) => Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _Row(shown: 1 - 2 * small, child: const _OpenRow()),
-                      _Row(shown: 2 * small - 1, child: const _SmallRow()),
-                    ],
-                  ),
+    return SizedBox(
+      height: bar,
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          ListenableBuilder(
+            listenable: Listenable.merge([stage.rest, stage.height]),
+            builder: (context, _) {
+              final height = stage.height.value;
+              final rest = stage.rest.value ?? bar;
+              return Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: math.max(bar, height),
+                child: stage.isAtTop
+                    ? const SizedBox.shrink()
+                    : _Ground(rest <= bar ? 0 : (height - bar) / (rest - bar)),
+              );
+            },
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 56,
+            child: ValueListenableBuilder(
+              valueListenable: stage.isSmall,
+              builder: (context, isSmall, _) => Between(
+                on: isSmall,
+                builder: (context, small, _) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _Row(shown: 1 - 2 * small, child: const _OpenRow()),
+                    _Row(shown: 2 * small - 1, child: const _SmallRow()),
+                  ],
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -342,18 +317,10 @@ class HomeHead extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bar = HomeStage.barOf(context);
     final balance = ref.watch(homeBalanceProvider);
-    final head = Stack(
+    return Stack(
       key: stage.head,
       children: [
-        Positioned.fill(
-          bottom: HomeStage.overhang,
-          child: ListenableBuilder(
-            listenable: Listenable.merge([stage.rest, stage.height]),
-            builder: (context, ground) => stage.isAtTop ? _Fading(from: bar, child: ground!) : ground!,
-            // The bar draws the part above it, so that a pull opens a gap between the two.
-            child: ClipRect(clipper: _Below(bar), child: const _Ground(1)),
-          ),
-        ),
+        const Positioned.fill(bottom: HomeStage.overhang, child: _Ground(1)),
         DefaultTextStyle.merge(
           style: AppType.body.copyWith(color: AppColors.onStage),
           child: Column(
@@ -384,42 +351,7 @@ class HomeHead extends ConsumerWidget {
         ),
       ],
     );
-    return SizeChangedLayoutNotifier(child: head);
   }
-}
-
-/// Lets the upper edge of the head come out of the [HomeBackdrop], so that no line shows where a pull parts the two.
-class _Fading extends StatelessWidget {
-  const _Fading({required this.from, required this.child});
-
-  final double from;
-  final Widget child;
-
-  static const _reach = 80.0;
-
-  @override
-  Widget build(BuildContext context) => ShaderMask(
-    blendMode: BlendMode.dstIn,
-    shaderCallback: (area) => LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [AppColors.onStage.withValues(alpha: 0), AppColors.onStage],
-    ).createShader(Rect.fromLTWH(0, from, area.width, _reach)),
-    child: child,
-  );
-}
-
-/// Shows only what lies under [top].
-class _Below extends CustomClipper<Rect> {
-  const _Below(this.top);
-
-  final double top;
-
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(0, math.min(top, size.height), size.width, size.height);
-
-  @override
-  bool shouldReclip(_Below old) => old.top != top;
 }
 
 /// The distance of the balance and the welcome to the bar.
@@ -458,6 +390,8 @@ class _LargeBalance extends ConsumerWidget {
             icon: LucideIcons.plus,
             kind: ButtonKind.stage,
             small: true,
+            corners: 16,
+            style: AppType.segment,
             onTap: () => Go.of(context).to(const AppDestination.addFunds()),
           )
         : null;
@@ -526,12 +460,16 @@ class _Welcome extends StatelessWidget {
               'Sign in',
               kind: ButtonKind.stage,
               small: true,
+              corners: 16,
+              style: AppType.segment,
               onTap: () => Go.of(context).to(const AppDestination.signIn()),
             ),
             AppButton(
               'Create account',
               kind: ButtonKind.stageQuiet,
               small: true,
+              corners: 16,
+              style: AppType.segment,
               onTap: () => Go.of(context).to(const AppDestination.signUp()),
             ),
           ],

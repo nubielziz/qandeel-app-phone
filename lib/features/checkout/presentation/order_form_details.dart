@@ -91,7 +91,7 @@ class OrderDetailsStep extends ConsumerWidget {
     ];
     return OrderStepFrame(
       form: form,
-      button: AppButton('Continue to payment', onTap: onContinue),
+      button: AppButton('Continue to payment', after: LucideIcons.arrowRight, onTap: onContinue),
       children: [
         Surface(padding: const EdgeInsets.all(14), child: head),
         const SizedBox(height: 12),

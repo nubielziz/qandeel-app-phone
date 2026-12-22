@@ -4,8 +4,6 @@ import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
-import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/features/account/application/api_keys_controller.dart';
 import 'package:imei_hub/features/account/application/telegram_controllers.dart';
@@ -34,6 +32,7 @@ class AccountPage extends ConsumerWidget {
     return AppPage(
       child: PullToRefresh(
         top: MediaQuery.paddingOf(context).top,
+        onStage: true,
         onRefresh: () => refreshOrTell(context, () => _refresh(ref)),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -99,21 +98,18 @@ class AccountPage extends ConsumerWidget {
   }
 }
 
-/// The dark head of the page. It scrolls with the page, and the signs of the status bar are light only while it is under them.
+/// The dark head of the page, which scrolls with it.
 class _Head extends ConsumerWidget {
   const _Head();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => AnnotatedRegion(
-    value: systemBars(context, overDark: true, ground: context.colors.stage),
-    child: Stage(
-      radius: Stage.headCorners,
-      child: switch (ref.watch(sessionControllerProvider)) {
-        SignedIn(:final account) => AccountHead(account),
-        SessionUnreachable(:final failure) => UnreachableHead(failure),
-        SessionRestoring() => const WaitingHead(),
-        SignedOut() || SignInPending() => const VisitorHead(),
-      },
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => Stage(
+    radius: Stage.headCorners,
+    child: switch (ref.watch(sessionControllerProvider)) {
+      SignedIn(:final account) => AccountHead(account),
+      SessionUnreachable(:final failure) => UnreachableHead(failure),
+      SessionRestoring() => const WaitingHead(),
+      SignedOut() || SignInPending() => const VisitorHead(),
+    },
   );
 }

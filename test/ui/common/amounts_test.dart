@@ -76,7 +76,23 @@ void main() {
       await screen.show(
         page([_usd('1234.5000'), Money.parse('8.8640', 'JOD'), Money.parse('150000.0000', 'SYP'), _usd('-3.2000')]),
       );
-      expect(texts(screen), [r'$1,234.50', 'JOD\u00A08.864', '£150,000', r'-$3.20']);
+      expect(texts(screen), [r'$1,234.50', 'JOD\u00A08.864', '£150,000', r'−$3.20']);
+    });
+
+    testScreen('says with a sign whether it came or went, where that is asked for', (screen) async {
+      screen.api.example('GET', '/store/v1/config');
+      await screen.show(
+        partsPage([
+          Consumer(
+            builder: (context, ref, _) => Column(
+              children: [
+                for (final it in ['5.0000', '-5.0000', '0.0000']) Text(moneyText(ref, _usd(it), signed: true)),
+              ],
+            ),
+          ),
+        ]),
+      );
+      expect(texts(screen), [r'+$5.00', r'−$5.00', r'$0.00']);
     });
 
     testScreen('is there before the shop answered, and when it cannot be reached', (screen) async {

@@ -129,8 +129,6 @@ class TransferStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    // The number is black on a light page and blue on a dark one, and follows the theme while it changes.
-    final night = colors.stageEdge.a / AppColors.dark.stageEdge.a;
     return Surface(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -144,17 +142,11 @@ class TransferStep extends StatelessWidget {
                   width: 26,
                   height: 26,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Color.lerp(AppColors.light.ink, AppColors.dark.accentSoft, night),
-                  ),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: colors.step),
                   child: Text(
                     '$number',
                     textScaler: TextScaler.noScaling,
-                    style: AppType.smallStrong.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: Color.lerp(AppColors.onPrimary, AppColors.dark.accentInk, night),
-                    ),
+                    style: AppType.smallStrong.copyWith(fontWeight: FontWeight.w700, color: colors.onStep),
                   ),
                 ),
               ),

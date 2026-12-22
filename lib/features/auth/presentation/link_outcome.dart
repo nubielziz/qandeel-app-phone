@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
@@ -15,7 +14,6 @@ import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/format/numbers.dart';
@@ -79,70 +77,67 @@ class LinkOutcome extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AnnotatedRegion<SystemUiOverlayStyle>(
-              value: systemBars(context, overDark: true, ground: colors.over),
-              child: LayoutBuilder(
-                builder: (context, room) => Between(
-                  // A grey ring throws no gold light.
-                  on: stage == OrbitStage.rejected,
-                  builder: (context, spent, content) => Stage(
-                    radius: Stage.headCorners,
-                    padding: const EdgeInsets.only(bottom: 28),
-                    ringLight: RingLight(
-                      centre: Offset(
-                        room.maxWidth / 2,
-                        MediaQuery.paddingOf(context).top + 56 + ring * (0.5 - _ringOver),
-                      ),
-                      radius: ring * 170 / _ring,
-                      strength: 0.15 * (1 - spent),
+            LayoutBuilder(
+              builder: (context, room) => Between(
+                // A grey ring throws no gold light.
+                on: stage == OrbitStage.rejected,
+                builder: (context, spent, content) => Stage(
+                  radius: Stage.headCorners,
+                  padding: const EdgeInsets.only(bottom: 28),
+                  ringLight: RingLight(
+                    centre: Offset(
+                      room.maxWidth / 2,
+                      MediaQuery.paddingOf(context).top + 56 + ring * (0.5 - _ringOver),
                     ),
-                    child: content!,
+                    radius: ring * 170 / _ring,
+                    strength: 0.15 * (1 - spent),
                   ),
-                  child: Column(
-                    children: [
-                      const TopBar('', color: AppColors.onStage),
-                      SizedBox(
-                        height: ring * (1 - _ringOver - _ringUnder),
-                        child: OverflowBox(
-                          alignment: const Alignment(0, 2 * _ringOver / (_ringOver + _ringUnder) - 1),
-                          minHeight: 0,
-                          maxHeight: ring,
-                          child: OrderOrbit(
-                            size: ring,
-                            stage: stage,
-                            // A result that opens by itself draws its ring; one that follows the button goes on from there.
-                            from: stage.isOver ? 0 : null,
-                            fills: true,
-                            mark: true,
-                            child: _Tile(icon, size: ring * 42 / _ring),
-                          ),
+                  child: content!,
+                ),
+                child: Column(
+                  children: [
+                    const TopBar('', color: AppColors.onStage),
+                    SizedBox(
+                      height: ring * (1 - _ringOver - _ringUnder),
+                      child: OverflowBox(
+                        alignment: const Alignment(0, 2 * _ringOver / (_ringOver + _ringUnder) - 1),
+                        minHeight: 0,
+                        maxHeight: ring,
+                        child: OrderOrbit(
+                          size: ring,
+                          stage: stage,
+                          // A result that opens by itself draws its ring; one that follows the button goes on from there.
+                          from: stage.isOver ? 0 : null,
+                          fills: true,
+                          mark: true,
+                          child: _Tile(icon, size: ring * 42 / _ring),
                         ),
                       ),
-                      _Changing(
-                        title,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 28),
-                          child: Column(
-                            children: [
-                              Semantics(
-                                container: true,
-                                header: true,
-                                namesRoute: true,
-                                liveRegion: stage.isOver,
-                                child: Text(title, textAlign: TextAlign.center, style: AppType.stageTitle),
-                              ),
-                              const SizedBox(height: 8),
-                              Text.rich(
-                                text,
-                                textAlign: TextAlign.center,
-                                style: AppType.body.copyWith(color: colors.stageInkSoft),
-                              ),
-                            ],
-                          ),
+                    ),
+                    _Changing(
+                      title,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 28),
+                        child: Column(
+                          children: [
+                            Semantics(
+                              container: true,
+                              header: true,
+                              namesRoute: true,
+                              liveRegion: stage.isOver,
+                              child: Text(title, textAlign: TextAlign.center, style: AppType.stageTitle),
+                            ),
+                            const SizedBox(height: 8),
+                            Text.rich(
+                              text,
+                              textAlign: TextAlign.center,
+                              style: AppType.body.copyWith(color: colors.stageInkSoft),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

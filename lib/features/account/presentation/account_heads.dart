@@ -90,6 +90,8 @@ class AccountHead extends StatelessWidget {
             icon: LucideIcons.pencil,
             kind: ButtonKind.stageQuiet,
             small: true,
+            corners: 14,
+            style: AppType.bodyStrong,
             onTap: () => Go.of(context).to(const AppDestination.settings()),
           ),
         ),
@@ -112,7 +114,7 @@ class _Mark extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 24),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(12)),
+    decoration: BoxDecoration(color: AppColors.stageMark, borderRadius: BorderRadius.circular(12)),
     child: Text(label, style: AppType.captionStrong),
   );
 }
@@ -172,7 +174,7 @@ class _Numbers extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (index, cell) in cells.skip(start).take(inRow).indexed) ...[
-                  if (index > 0) const SizedBox(width: 1, child: ColoredBox(color: AppColors.stageQuiet)),
+                  if (index > 0) const SizedBox(width: 1, child: ColoredBox(color: AppColors.stageMark)),
                   Expanded(child: cell),
                 ],
               ],

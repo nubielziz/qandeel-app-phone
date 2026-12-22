@@ -8,7 +8,6 @@ import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
@@ -82,8 +81,6 @@ class OrderFrame extends StatefulWidget {
 }
 
 class _OrderFrameState extends State<OrderFrame> {
-  final _scroll = ScrollController();
-
   late bool _wasOver = widget.headline.isOver;
   late bool _told = _wasOver;
 
@@ -92,12 +89,6 @@ class _OrderFrameState extends State<OrderFrame> {
     super.didUpdateWidget(old);
     // A finished order can be opened again by the team.
     if (!widget.headline.isOver) _wasOver = _told = false;
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
   }
 
   /// Rises after the ring; on a page that opened with the order over, everything is simply there.
@@ -111,62 +102,40 @@ class _OrderFrameState extends State<OrderFrame> {
     final parts = [...(_told ? widget.over : widget.running), if (bottom != null && !apart) bottom];
     return AppPage(
       bottom: apart ? _news(parts.length, BottomBar(child: bottom)) : null,
-      child: LayoutBuilder(
-        builder: (context, room) {
-          final colors = context.colors;
+      // The context inside the page: a lower bar already took the system's own out of the distances.
+      child: Builder(
+        builder: (context) {
           final padding = MediaQuery.paddingOf(context);
-          return Stack(
-            children: [
-              // Seen while the page is pulled down.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: room.maxHeight / 2,
-                child: ColoredBox(color: colors.stage),
-              ),
-              PullToRefresh(
-                onRefresh: widget.onRefresh,
-                top: padding.top,
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  child: Container(
-                    color: colors.page,
-                    constraints: BoxConstraints(minHeight: room.maxHeight),
-                    child: Column(
-                      children: [
-                        _OrderHead(widget, small: _wasOver, onOver: () => setState(() => _told = true)),
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppPage.side,
-                            _wasOver ? 16 : 14,
-                            AppPage.side,
-                            24 + padding.bottom,
-                          ),
-                          child: AnimatedSwitcher(
-                            duration: context.motion(Motion.enter),
-                            reverseDuration: context.motion(Motion.exit),
-                            layoutBuilder: _fromTheTop,
-                            child: Column(
-                              key: ValueKey(_told),
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (final (index, part) in parts.indexed) ...[
-                                  if (index > 0) const SizedBox(height: 12),
-                                  _news(index, part),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+          return PullToRefresh(
+            onRefresh: widget.onRefresh,
+            top: padding.top,
+            onStage: true,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Column(
+                children: [
+                  _OrderHead(widget, small: _wasOver, onOver: () => setState(() => _told = true)),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(AppPage.side, _wasOver ? 16 : 14, AppPage.side, 24 + padding.bottom),
+                    child: AnimatedSwitcher(
+                      duration: context.motion(Motion.enter),
+                      reverseDuration: context.motion(Motion.exit),
+                      layoutBuilder: _fromTheTop,
+                      child: Column(
+                        key: ValueKey(_told),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (index, part) in parts.indexed) ...[
+                            if (index > 0) const SizedBox(height: 12),
+                            _news(index, part),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-              Positioned(top: 0, left: 0, right: 0, height: padding.top, child: _StatusBar(_scroll)),
-            ],
+            ),
           );
         },
       ),
@@ -176,30 +145,6 @@ class _OrderFrameState extends State<OrderFrame> {
 
 Widget _fromTheTop(Widget? current, List<Widget> previous) =>
     Stack(alignment: Alignment.topCenter, children: [...previous, ?current]);
-
-/// The ground of the phone's own signs. They are light over the head, so it stays dark once the head was scrolled away.
-class _StatusBar extends StatelessWidget {
-  const _StatusBar(this.scroll);
-
-  /// The way after which it is dark.
-  static const _way = 56.0;
-
-  final ScrollController scroll;
-
-  @override
-  Widget build(BuildContext context) => AnnotatedRegion(
-    value: systemBars(context, overDark: true, ground: context.colors.page),
-    child: IgnorePointer(
-      child: ListenableBuilder(
-        listenable: scroll,
-        builder: (context, _) {
-          final gone = scroll.hasClients ? scroll.offset : 0.0;
-          return ColoredBox(color: context.colors.stage.withValues(alpha: (gone / _way).clamp(0, 1)));
-        },
-      ),
-    ),
-  );
-}
 
 class _OrderHead extends StatelessWidget {
   const _OrderHead(this.page, {required this.small, required this.onOver});

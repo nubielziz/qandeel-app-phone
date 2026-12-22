@@ -143,7 +143,7 @@ class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
           child: AppButton(
             open == null ? 'Pay' : 'Pay $total',
             icon: LucideIcons.lock,
-            height: 56,
+            large: true,
             busy: open?.payment is PaymentSending,
             onTap: open?.choice == null ? null : () => unawaited(_pay(due)),
           ),
