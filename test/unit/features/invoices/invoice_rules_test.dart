@@ -117,17 +117,24 @@ void main() {
       final conflict = invoiceCreateRefusals(const ApiFailure(status: 409, code: ApiCodes.conflict)).single;
       expect(conflict.field, isNull);
       expect(conflict.text, startsWith('You already have five unpaid top-up invoices.'));
-      expect(invoiceCreateRefusals(const NetworkFailure()).single.text, startsWith('Could not reach the server.'));
+      expect(
+        invoiceCreateRefusals(const NetworkFailure()).single.text,
+        startsWith('We could not confirm your invoice'),
+      );
+      expect(
+        invoiceCreateRefusals(const ApiFailure(status: 503, code: ApiCodes.maintenance)).single.text,
+        startsWith('We are doing scheduled maintenance.'),
+      );
     });
 
     test('of a receipt', () {
       expect(_said(invoiceReceiptRefusals(_fields([('fileId', 'required'), ('gatewayId', 'required')]))), [
-        ('fileId', 'Attach your receipt.'),
+        ('fileId', 'Upload your receipt first.'),
         ('gatewayId', 'Choose the payment method you used.'),
       ]);
       expect(_said(invoiceReceiptRefusals(_fields([('fileId', 'invalid'), ('reference', 'taken')]))), [
-        ('fileId', 'This value is not valid.'),
-        ('reference', 'This value is already in use.'),
+        ('fileId', 'We could not use that receipt. Upload it again.'),
+        ('reference', 'This reference was already used. Check the reference on your receipt.'),
       ]);
       expect(
         invoiceReceiptRefusals(const ApiFailure(status: 409, code: ApiCodes.conflict)).single.text,

@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
-import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -126,9 +125,11 @@ void main() {
       await screen.pass(300);
       expect(find.text(r'+$20.55'), findsNothing);
       expect(find.text('Choose another service'), findsNothing);
-      // The steps check nothing off that did not happen.
-      final ended = find.descendant(of: find.byType(OrderSteps), matching: find.text('Rejected'));
-      expect(screen.tester.getSemantics(ended), isSemantics(value: StepPhase.refused.spoken));
+      // The list keeps its rows while the ring travels: nothing under it jumps.
+      Finder step(String title) => find.descendant(of: find.byType(OrderSteps), matching: find.text(title));
+      expect(step('Processing'), findsOneWidget);
+      expect(step('Completed'), findsOneWidget);
+      expect(step('Rejected'), findsNothing);
       await screen.pass(3000);
       expect(find.text(r'+$20.55'), findsOneWidget);
       expect(find.text('This device is not supported by the service.'), findsOneWidget);
@@ -136,6 +137,17 @@ void main() {
       await screen.tap(find.text('Choose another service'));
       await screen.tap(find.text('Contact support'));
       expect(screen.routes.visited, [const AppDestination.services(), const AppDestination.newTicket(order: 2478)]);
+    });
+
+    testScreen('that ended just now is not asked about any more, while its cards still stand', (screen) async {
+      await open(screen, runningOrder({'id': 2478, 'canCancel': true}), next: rejectedOrder());
+      await screen.tester.pump(_period);
+      await screen.pass(300);
+      await screen.tap(find.text('Cancel order'));
+      expect(find.text('Cancel this order?'), findsNothing);
+      await screen.pass(3000);
+      expect(find.text('Cancel order'), findsNothing);
+      expect(find.text('Choose another service'), findsOneWidget);
     });
 
     testScreen('shows its result without waiting for a ring that stands still', (screen) async {
@@ -379,10 +391,20 @@ void main() {
       expect(find.text('This file is no longer available.'), findsOneWidget);
     });
 
-    testScreen('is ordered again with its IMEI', (screen) async {
-      await open(screen, finishedOrder());
+    testScreen('is ordered again with its quantity and every value', (screen) async {
+      final answers = {'imei': '356938035643809', 'network': 'Vodafone UK'};
+      await open(
+        screen,
+        finishedOrder({
+          'quantity': 3,
+          'answers': [
+            for (final MapEntry(:key, :value) in answers.entries) {'key': key, 'label': key, 'value': value},
+          ],
+        }),
+      );
       await screen.tap(find.text('Order again'));
-      expect(screen.routes.ordersAgain.single, (serviceId: 5, imei: '356938035643809', quantity: null));
+      expect(screen.routes.ordersAgain.single, (serviceId: 5, imei: '356938035643809', quantity: 3));
+      expect(screen.routes.inputsAgain.single, answers);
     });
 
     testScreen('stays on screen when it cannot be read again, and says so', (screen) async {

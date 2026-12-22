@@ -14,6 +14,7 @@ import '../../support/fake_api.dart';
 import '../support/golden.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
+import '../support/spoken.dart';
 import 'checkout_helpers.dart';
 
 Future<void> _back(LiveScreen screen, Map<String, Object?> checkout) async {
@@ -123,6 +124,25 @@ void main() {
       await screen.tap(find.text('Check again'));
       expect(screen.api.sent('GET', session).length, greaterThan(read));
       expect(find.text('Confirming your payment'), findsOneWidget);
+    });
+
+    testScreen('fades its words into the next ones, and reads only those out', clock: () => now, (screen) async {
+      final semantics = screen.tester.ensureSemantics();
+      await _back(screen, griffinCheckout);
+      await screen.show(const PaymentWaitPage(token));
+      now = now.add(const Duration(minutes: 3));
+      final next = find.text('We have not received the payment confirmation yet');
+      for (var i = 0; i < 100 && next.evaluate().isEmpty; i++) {
+        await screen.tester.runAsync(pumpEventQueue);
+        await screen.tester.pump(const Duration(milliseconds: 50));
+      }
+      await screen.tester.pump(const Duration(milliseconds: 50));
+      expect(next, findsOneWidget);
+      expect(find.text('Confirming your payment'), findsOneWidget);
+      expect(spoken('Confirming your payment'), findsNothing);
+      await screen.pass(1000);
+      expect(find.text('Confirming your payment'), findsNothing);
+      semantics.dispose();
     });
 
     testScreen('offers a new start only when the lock and the wait are over', clock: () => now, (screen) async {

@@ -23,6 +23,10 @@ abstract final class Motion {
   /// Something arrives.
   static const enter = Duration(milliseconds: 300);
 
+  /// How long something that has just come takes no tap: the second one of a finger in a hurry was meant for what stood there
+  /// before.
+  static const calm = Duration(milliseconds: 500);
+
   /// The ring moves on, closes or draws itself.
   static const ring = Duration(milliseconds: 900);
 
@@ -120,7 +124,7 @@ abstract final class Motion {
 
 extension MotionOfContext on BuildContext {
   /// Whether the person turned animations off: changes are then shown at once or with a short fade, and nothing loops.
-  bool get stillMotion => MediaQuery.disableAnimationsOf(this);
+  bool get stillMotion => MediaQuery.disableAnimationsOf(this) || MediaQuery.reduceMotionOf(this);
 
   /// [duration], or no time at all when animations are off.
   Duration motion(Duration duration) => stillMotion ? Duration.zero : duration;

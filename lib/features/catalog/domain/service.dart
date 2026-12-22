@@ -1,4 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/money/decimal_value.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/validation/order_field.dart';
@@ -78,6 +79,11 @@ abstract class ServiceDetail with _$ServiceDetail {
     required List<ServiceFaq> faqs,
   }) = _ServiceDetail;
 }
+
+/// Whether [failure] says that the API takes no question about the service at [slug]: it refuses an address of more than 100
+/// characters, and a listing can have a longer one. Another try does not help there.
+bool isRefusedAddress(String slug, Object? failure) =>
+    slug.length > 100 && failure is ApiFailure && failure.status == 400;
 
 @freezed
 abstract class ServiceFaq with _$ServiceFaq {

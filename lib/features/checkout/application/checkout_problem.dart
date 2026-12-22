@@ -3,7 +3,7 @@ import 'package:imei_hub/core/format/dates.dart';
 import 'package:meta/meta.dart';
 
 /// What a person can do about a refusal besides trying again.
-enum CheckoutWayOut { signIn, support, reopen, addFunds }
+enum CheckoutWayOut { signIn, support, reopen, addFunds, services }
 
 /// A message about a whole purchase step.
 @immutable

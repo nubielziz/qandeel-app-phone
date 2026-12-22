@@ -290,7 +290,7 @@ void main() {
       final next = (await app.container.read(ordersRepositoryProvider).place({
         'serviceId': manual,
         'inputs': {'imei': _imei()},
-      }, idempotencyKey: 'cancel-me-$id')).id;
+      }, idempotencyKey: 'cancel-me-$id')).order.id;
       final open = merchantOrderProvider(next);
       app.watch(open);
       expect((await app.loaded(open)).order.canCancel, isTrue);
@@ -310,7 +310,7 @@ void main() {
       final id = (await app.container.read(ordersRepositoryProvider).place({
         'serviceId': manual,
         'inputs': {'imei': _imei()},
-      }, idempotencyKey: 'seen-${_imei()}')).id;
+      }, idempotencyKey: 'seen-${_imei()}')).order.id;
       app
         ..watch(merchantOrdersProvider)
         ..watch(orderDashboardProvider);
@@ -456,7 +456,7 @@ void main() {
       final repository = app.container.read(ordersRepositoryProvider);
       final imeis = [for (var i = 0; i < 26; i++) _imei()];
       await repository.place({'serviceId': cheap, 'imeis': imeis}, idempotencyKey: 'many-${imeis.first}');
-      final special = await repository.place({
+      final (order: special, isReplay: _) = await repository.place({
         'serviceId': manual,
         'inputs': {'imei': _imei()},
       }, idempotencyKey: 'one-${imeis.first}');

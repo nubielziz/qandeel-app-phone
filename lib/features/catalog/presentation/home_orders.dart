@@ -36,9 +36,9 @@ const HomeOrders _none = (shown: [], count: 0);
 final homeOrdersProvider = Provider.autoDispose<AsyncValue<HomeOrders>>(
   (ref) => switch (ref.watch(accountProvider.select((account) => account?.family))) {
     null => const AsyncData(_none),
-    AccountFamily.client => ref.watch(orderDashboardProvider).whenData((dashboard) {
+    AccountFamily.client => ref.watch(merchantOrdersInProgressProvider).whenData((orders) {
       final shown = [
-        for (final order in dashboard.latestOrders)
+        for (final order in orders.items)
           if (order.status.isOpen)
             HomeOrder(
               page: AppDestination.order('${order.id}'),
@@ -48,7 +48,7 @@ final homeOrdersProvider = Provider.autoDispose<AsyncValue<HomeOrders>>(
               createdAt: order.createdAt,
             ),
       ];
-      return (shown: shown, count: dashboard.openOrders < shown.length ? shown.length : dashboard.openOrders);
+      return (shown: shown, count: orders.total < shown.length ? shown.length : orders.total);
     }),
     AccountFamily.store => ref.watch(retailOrdersInProgressProvider).whenData((orders) {
       final shown = [
@@ -70,6 +70,6 @@ final homeOrdersProvider = Provider.autoDispose<AsyncValue<HomeOrders>>(
 
 /// Reads the orders of [homeOrdersProvider] again.
 Future<Failure?> refreshHomeOrders(WidgetRef ref, AccountFamily family) => switch (family) {
-  AccountFamily.client => ref.read(orderDashboardProvider.notifier).refresh(),
+  AccountFamily.client => ref.read(merchantOrdersInProgressProvider.notifier).refresh(),
   AccountFamily.store => ref.read(retailOrdersInProgressProvider.notifier).refresh(),
 };

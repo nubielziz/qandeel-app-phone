@@ -103,9 +103,18 @@ final class TelegramActionController extends AccountActionNotifier<void> {
   Future<void> disconnect() => perform(() async {
     final ref = this.ref;
     final (account, repository) = accountCall(ref);
-    await repository.removeTelegramLink();
-    if (!ref.mounted || ref.read(accountScopeOrNullProvider) != account.scope) return;
-    ref.read(telegramProvider.notifier).disconnected();
+    bool isGone() => !ref.mounted || ref.read(accountScopeOrNullProvider) != account.scope;
+    try {
+      await repository.removeTelegramLink();
+    } on Failure catch (failure) {
+      if (!failure.isOutcomeUnknown || isGone()) rethrow;
+      // Nobody knows whether it was carried out: the connection itself tells.
+      final unread = await ref.read(telegramProvider.notifier).refresh();
+      if (isGone()) return;
+      if (unread != null || ref.read(telegramProvider).value is TelegramConnected) rethrow;
+      return;
+    }
+    if (!isGone()) ref.read(telegramProvider.notifier).disconnected();
   });
 }
 

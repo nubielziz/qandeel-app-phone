@@ -34,9 +34,10 @@ final class OrderStep {
 }
 
 /// The way an order goes, from top to bottom. On the dark stage the step that runs now is gold and a refusal red. The lines
-/// between the steps fill down to the last one that was reached, one after another when the list is first seen.
+/// between the steps fill down to the last one that was reached, one after another when the list is first seen. No line fills
+/// into a refusal.
 class StepList extends StatelessWidget {
-  const StepList(this.steps, {super.key, this.onStage = false, this.play = true});
+  const StepList(this.steps, {super.key, this.onStage = false, this.play = true, this.wait = Duration.zero});
 
   final List<OrderStep> steps;
   final bool onStage;
@@ -44,9 +45,13 @@ class StepList extends StatelessWidget {
   /// False as long as something else has to happen before the lines fill.
   final bool play;
 
+  /// How long the lines wait then, for a list that still arrives.
+  final Duration wait;
+
   @override
   Widget build(BuildContext context) => PlayOnce(
     duration: Motion.ring,
+    wait: wait,
     play: play,
     builder: (context, way) => Column(
       children: [
@@ -120,7 +125,7 @@ class _StepRow extends StatelessWidget {
                 if (next case final next?)
                   Expanded(
                     child: Between(
-                      on: next != StepPhase.next,
+                      on: next != StepPhase.next && next != StepPhase.refused,
                       builder: (context, reached, _) => CustomPaint(
                         painter: _LinePainter(
                           way,

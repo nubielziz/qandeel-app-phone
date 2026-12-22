@@ -3,18 +3,20 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/calm.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/take_back.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/heading.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Opens a sheet from the lower edge. It follows the finger, settles on a spring and closes with a fling; the back gesture and a
-/// tap beside it close it too.
+/// tap beside it close it too. In its first moment it takes no tap: a finger in a hurry may still be at the button that opened it.
 ///
 /// [list] is a tall sheet with rows of its own cards: it takes the ground of a page and the height it can get.
 Future<T?> showSheet<T>(
@@ -22,7 +24,11 @@ Future<T?> showSheet<T>(
   required WidgetBuilder builder,
   String label = 'Sheet',
   bool list = false,
-}) => Navigator.of(context, rootNavigator: true).push<T>(_SheetRoute<T>(builder, label, list: list));
+}) {
+  // What an earlier step said would lie over the new one.
+  NoticeHost.maybeOf(context)?.clear();
+  return Navigator.of(context, rootNavigator: true).push<T>(_SheetRoute<T>(builder, label, list: list));
+}
 
 class _SheetRoute<T> extends PopupRoute<T> {
   _SheetRoute(this.builder, this.label, {required this.list});
@@ -45,11 +51,14 @@ class _SheetRoute<T> extends PopupRoute<T> {
   String get barrierLabel => 'Close';
 
   @override
+  Widget buildModalBarrier() => Calm(child: super.buildModalBarrier());
+
+  @override
   Duration get transitionDuration => _still ? Motion.exit : Motion.enter;
 
   @override
   void install() {
-    _still = MediaQuery.disableAnimationsOf(navigator!.context);
+    _still = navigator!.context.stillMotion;
     super.install();
   }
 
@@ -183,6 +192,52 @@ class _SheetState extends State<_Sheet> {
         : dark
         ? colors.surface
         : colors.page;
+    final body = Container(
+      width: double.infinity,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: ground,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        // In the dark its ground is nearly that of the page behind it.
+        boxShadow: [if (list && dark) BoxShadow(color: colors.lineStrong, spreadRadius: 1)],
+      ),
+      padding: EdgeInsets.only(
+        top: 10,
+        // The larger of both: a keyboard on its way up is lower than the system bar at first. A list runs under the bar
+        // and has the room at its end.
+        bottom: list ? view.viewInsets.bottom : math.max(view.viewInsets.bottom + 16, view.viewPadding.bottom + 10),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: DefaultTextStyle.merge(
+            style: AppType.body.copyWith(color: colors.ink),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 32,
+                  height: 4,
+                  decoration: BoxDecoration(color: colors.lineStrong, borderRadius: BorderRadius.circular(2)),
+                ),
+                Flexible(
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context)
+                          .copyWith(overscroll: false, physics: const ClampingScrollPhysics()),
+                      child: widget.child,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
     return AnnotatedRegion(
       value: systemBars(context, ground: ground),
       sized: true,
@@ -203,54 +258,8 @@ class _SheetState extends State<_Sheet> {
           namesRoute: true,
           explicitChildNodes: true,
           label: widget.label,
-          child: Container(
-            width: double.infinity,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: ground,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-              // In the dark its ground is nearly that of the page behind it.
-              boxShadow: [if (list && dark) BoxShadow(color: colors.lineStrong, spreadRadius: 1)],
-            ),
-            padding: EdgeInsets.only(
-              top: 10,
-              // The larger of both: a keyboard on its way up is lower than the system bar at first. A list runs under the bar
-              // and has the room at its end.
-              bottom: list
-                  ? view.viewInsets.bottom
-                  : math.max(view.viewInsets.bottom + 16, view.viewPadding.bottom + 10),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: SafeArea(
-                top: false,
-                bottom: false,
-                child: DefaultTextStyle.merge(
-                  style: AppType.body.copyWith(color: colors.ink),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 4,
-                        decoration: BoxDecoration(color: colors.lineStrong, borderRadius: BorderRadius.circular(2)),
-                      ),
-                      Flexible(
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: _onScroll,
-                          child: ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(context)
-                                .copyWith(overscroll: false, physics: const ClampingScrollPhysics()),
-                            child: widget.child,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+          // The rows of a list may lie under a notice, the buttons of a question not.
+          child: Calm(child: list ? body : NoticeFloor(child: body)),
         ),
       ),
     );

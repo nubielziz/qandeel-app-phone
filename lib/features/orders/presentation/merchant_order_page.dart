@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/quiet_toasts.dart';
 import 'package:imei_hub/app/ui/device/phone_channel.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -14,6 +15,7 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/validation/imei.dart';
+import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/orders/application/merchant_order_controllers.dart';
 import 'package:imei_hub/features/orders/domain/merchant_order.dart';
 import 'package:imei_hub/features/orders/domain/order_action_notes.dart';
@@ -35,12 +37,15 @@ class MerchantOrderPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final title = 'Order #$id';
     final refresh = ref.watch(merchantOrderProvider(id).notifier).refresh;
-    return Loaded(
-      ref.watch(merchantOrderProvider(id)),
-      waiting: OrderWaiting(title),
-      onRetry: refresh,
-      failure: (failure) => OrderNotShown(title, failure: failure, onRetry: refresh),
-      builder: (detail) => _MerchantOrder(detail, title: title),
+    return QuietToasts(
+      only: NotificationCategory.order,
+      child: Loaded(
+        ref.watch(merchantOrderProvider(id)),
+        waiting: OrderWaiting(title),
+        onRetry: refresh,
+        failure: (failure) => OrderNotShown(title, failure: failure, onRetry: refresh),
+        builder: (detail) => _MerchantOrder(detail, title: title),
+      ),
     );
   }
 }
@@ -80,10 +85,13 @@ class _MerchantOrder extends ConsumerWidget {
   /// Why the order was not completed, as the team or the supplier wrote it.
   String get _reason {
     final written = [
+      _order.result.code,
       _order.result.comment,
       detail.events.where((event) => event.type == OrderEventType.rejected).lastOrNull?.message,
     ];
-    return written.nonNulls.map((text) => text.trim()).where((text) => text.isNotEmpty).firstOrNull ??
+    // Without a reason the API writes no more than the state itself.
+    const empty = {'', 'Rejected', 'Refunded'};
+    return written.nonNulls.map((text) => text.trim()).where((text) => !empty.contains(text)).firstOrNull ??
         'This order could not be completed.';
   }
 
@@ -169,6 +177,7 @@ class _MerchantOrder extends ConsumerWidget {
     );
     void support() => go.to(AppDestination.newTicket(order: order.id));
     return OrderFrame(
+      orderKey: _order.id,
       title: title,
       action: AppIconButton(
         LucideIcons.share2,
@@ -234,7 +243,12 @@ class _MerchantOrder extends ConsumerWidget {
         OrderTile(
           LucideIcons.refreshCw,
           'Order again',
-          onTap: () => Go.of(context).orderAgain(order.serviceId, imei: _imei),
+          onTap: () => Go.of(context).orderAgain(
+            order.serviceId,
+            imei: _imei,
+            quantity: order.quantity,
+            inputs: {for (final OrderAnswer(:key, :value) in detail.answers) key: value},
+          ),
         ),
         ?switch (order.verificationStatus) {
           VerificationStatus.requested => const OrderTile.done(LucideIcons.badgeCheck, 'Verification requested'),

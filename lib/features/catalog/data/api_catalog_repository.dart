@@ -286,6 +286,28 @@ final class ApiCatalogRepository implements CatalogRepository {
   );
 
   @override
+  Future<List<CatalogCategory>> merchantCategories({RequestCancellation? cancellation}) async {
+    final categories = <int, CatalogCategory>{};
+    var read = 0;
+    while (true) {
+      final page = await merchantServices(
+        MerchantPriceQuery(),
+        start: read,
+        limit: _mostRows,
+        cancellation: cancellation,
+      );
+      for (final MerchantService(:category, :type) in page.items) {
+        final known = categories[category.id];
+        categories[category.id] = known == null
+            ? CatalogCategory(id: category.id, slug: '', name: category.name, type: type, serviceCount: 1)
+            : known.copyWith(serviceCount: known.serviceCount + 1);
+      }
+      read += page.items.length;
+      if (page.items.isEmpty || read >= page.total) return categories.values.toList();
+    }
+  }
+
+  @override
   Future<DownloadedFile> exportPrices(MerchantPriceQuery query) => _api.download(
     '/client/prices/export',
     fallbackName: 'prices.csv',

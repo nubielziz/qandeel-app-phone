@@ -14,7 +14,7 @@ class Shell extends StatefulWidget {
 
   /// Runs when the person goes to a tab.
   final VoidCallback? onOpen;
-  final int runningOrders;
+  final int? runningOrders;
 
   static ShellState of(BuildContext context) => context.findAncestorStateOfType<ShellState>()!;
 

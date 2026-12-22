@@ -116,6 +116,26 @@ void main() {
       expect(state.failure?.code, 'PASSWORD_NOT_SET');
       expect(app.container.read(accountProvider)?.hasPassword, isFalse);
     });
+
+    test('that replaces a temporary one is known to be changed also when the answer was lost', () async {
+      await signIn(AccountFamily.client, {'mustChangePassword': true});
+      app.api.on('POST', '/client/security/password', (_) => FakeReply.unreachable());
+      accountIs(AccountFamily.client, {'mustChangePassword': false});
+      expect(await change(), isA<ActionDone<void>>());
+
+      accountIs(AccountFamily.client, {'mustChangePassword': true});
+      await app.container.read(sessionControllerProvider.notifier).reloadAccount();
+      expect((await change()).failure, isA<NetworkFailure>());
+      expect(app.api.sent('POST', '/client/security/password'), hasLength(2), reason: 'a write is never repeated');
+    });
+
+    test('of any other account may have been changed when the answer was lost, and nothing says so', () async {
+      await signIn(AccountFamily.store);
+      app.api.on('POST', '/store/v1/me/password', (_) => FakeReply.unreachable());
+      final failure = (await change()).failure;
+      expect(failure, isA<NetworkFailure>());
+      expect(failure!.isOutcomeUnknown, isTrue);
+    });
   });
 
   group('two-step sign-in', () {
@@ -154,6 +174,29 @@ void main() {
         ..problem('GET', '/store/v1/me', 500, 'INTERNAL_ERROR');
       await controller().enable('123456');
       expect(twoStepOn(), isTrue);
+    });
+
+    test('is known to be on or off when the answer was lost and the account can be read', () async {
+      await signIn(AccountFamily.store);
+      app.api
+        ..example('POST', '/store/v1/me/2fa/setup')
+        ..on('POST', '/store/v1/me/2fa/enable', (_) => FakeReply.unreachable())
+        ..on('POST', '/store/v1/me/2fa/disable', (_) => FakeReply(502, ''));
+      await controller().setUp();
+      await controller().enable('123456');
+      expect(twoStep().action.failure, isA<NetworkFailure>());
+      expect(twoStep().setup, isNotNull, reason: 'the account says it is still off');
+
+      accountIs(AccountFamily.store, {'twofaEnabled': true});
+      await controller().enable('123456');
+      expect(twoStep().action, isA<ActionDone<bool>>().having((done) => done.value, 'on', isTrue));
+      expect(twoStep().setup, isNull);
+      expect(twoStepOn(), isTrue);
+
+      accountIs(AccountFamily.store, {'twofaEnabled': false});
+      await controller().disable('123456');
+      expect(twoStep().action, isA<ActionDone<bool>>().having((done) => done.value, 'on', isFalse));
+      expect(twoStepOn(), isFalse);
     });
 
     test('a code that is not six digits is not sent, and the secret stays', () async {

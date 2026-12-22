@@ -152,6 +152,63 @@ void main() {
       await tester.pump();
       expect(way, 1);
     });
+
+    testWidgets('shows its end at once with the Reduce Motion of an iPhone', (tester) async {
+      usePhone(tester);
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(reduceMotion: true);
+      await tester.pumpWidget(themed(picture()));
+      await tester.pump();
+      expect(way, 1);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    /// A part of [height] under [above] of other things, in a list of the whole screen.
+    Widget inList(ScrollController scroll, {required double height, double above = 1000, double covered = 0}) => themed(
+      ListView(
+        controller: scroll,
+        padding: EdgeInsets.zero,
+        children: [
+          SizedBox(height: above),
+          PlayOnce(
+            duration: const Duration(milliseconds: 400),
+            covered: covered,
+            builder: (_, shown) => AnimatedBuilder(
+              animation: shown,
+              builder: (_, _) {
+                way = shown.value;
+                return SizedBox(height: height);
+              },
+            ),
+          ),
+          const SizedBox(height: 1000),
+        ],
+      ),
+    );
+
+    testWidgets('that is higher than its window plays once most of the window shows it', (tester) async {
+      usePhone(tester);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(inList(scroll, height: 2000));
+      scroll.jumpTo(1000);
+      await tester.play(600);
+      expect(way, 1);
+    });
+
+    testWidgets('does not count what something floating covers at the lower edge', (tester) async {
+      usePhone(tester);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(inList(scroll, height: 100, covered: 200));
+      final screen = tester.getRect(find.byType(ListView)).height;
+      scroll.jumpTo(1000 + 100 - screen);
+      await tester.play(600);
+      expect(way, 0, reason: 'all of it is behind what floats');
+
+      scroll.jumpTo(1000 + 270 - screen);
+      await tester.play(600);
+      expect(way, 1);
+    });
   });
 
   group('an icon that answers', () {
@@ -181,6 +238,19 @@ void main() {
       expect(way(tester), 1);
       await tester.pumpWidget(icon(LucideIcons.eyeOff, first: false));
       expect(way(tester), 0);
+    });
+
+    testWidgets('that was simply there is no news when it comes back', (tester) async {
+      await tester.pumpWidget(icon(LucideIcons.copy, first: false));
+      await tester.pumpWidget(icon(LucideIcons.check, first: false));
+      await tester.play(100);
+      // Also while the other one is still drawing itself.
+      await tester.pumpWidget(icon(LucideIcons.copy, first: false));
+      expect(way(tester), 1);
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pumpWidget(icon(LucideIcons.check, first: false));
+      expect(way(tester), 0);
+      await tester.play(400);
     });
 
     testWidgets('that can be chosen draws itself over its faint shape, and never when it is let go', (tester) async {
@@ -263,6 +333,11 @@ void main() {
     await tester.play(260);
     expect(tester.hasRunningAnimations, isFalse);
     if (tester.any(find.descendant(of: find.byType(Pop), matching: find.byType(Transform)))) expect(size(), 1);
+
+    await tester.pumpWidget(count(2));
+    await tester.play(100);
+    expect(size(), 1, reason: 'a number that went down is no news');
+    expect(tester.hasRunningAnimations, isFalse);
   });
 
   group('a bar of shares', () {
@@ -367,6 +442,12 @@ void main() {
       expect(filled(tester), [1, 1, allOf(greaterThan(0), lessThan(1))]);
       await tester.play(400);
       expect(filled(tester), [1, 1, 1]);
+    });
+
+    testWidgets('leave the line into a refusal as it was: it did not go well up to there', (tester) async {
+      await tester.pumpWidget(steps(StepPhase.refused));
+      await tester.play(960);
+      expect(filled(tester), [1, 1, 0]);
     });
   });
 }

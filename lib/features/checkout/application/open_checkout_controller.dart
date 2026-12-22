@@ -59,6 +59,9 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
   bool _marketing = false;
   PaymentProgress _payment = const PaymentIdle();
   CheckoutProblem? _problem;
+
+  /// The refusal that calls the checkout paid or over, until a read of the checkout says whether it is.
+  Failure? _refusedAsOver;
   RequestCancellation? _reading;
   Timer? _expiry;
 
@@ -82,6 +85,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     _marketing = false;
     _payment = const PaymentIdle();
     _problem = null;
+    _refusedAsOver = null;
     _reading = null;
     _expiry = null;
     _lateReads = 0;
@@ -138,6 +142,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
   void choose(PaymentChoice choice) {
     _picked = choice;
     _problem = null;
+    _refusedAsOver = null;
     _emit();
   }
 
@@ -158,6 +163,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     final before = _payment;
     _payment = const PaymentSending();
     _problem = null;
+    _refusedAsOver = null;
     _emit();
     try {
       await _recordConsents(ref, open.checkout);
@@ -175,6 +181,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
       if (refusesConsents) _ticked = {};
       _payment = before;
       _problem = _refusal(failure, choice);
+      if (failure.code == ApiCodes.invalidTransition) _refusedAsOver = failure;
       _emit();
       if (failure.code == ApiCodes.rankNotAllowed ||
           (failure is ApiFailure && failure.isUnauthorized && ref.read(accountProvider) != null)) {
@@ -339,6 +346,16 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
     };
   }
 
+  /// Why an open checkout is refused as if it were over: the shop has taken its service off sale. At a gateway, a payment that was
+  /// closed while its page opened is refused the same way.
+  CheckoutProblem _notPayable(Failure failure) => CheckoutProblem(
+    _picked is BalanceChoice
+        ? 'This service is no longer available, so nothing was charged. Choose another one.'
+        : 'We could not start this payment, so you were not charged. The service may no longer be available.',
+    reference: failureReference(failure),
+    wayOut: CheckoutWayOut.services,
+  );
+
   Future<void> _start(Ref ref) async {
     // Without the record there is no memory of an earlier payment page.
     final kept = await ref.read(unfinishedCheckoutProvider.notifier).recordOf(token);
@@ -411,6 +428,10 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
         _emit();
       case CheckoutStatus.open || CheckoutStatus.unknown:
         _arm(ref, checkout.expiresAt);
+        if (_refusedAsOver case final failure? when checkout.status == CheckoutStatus.open) {
+          _refusedAsOver = null;
+          _problem = _notPayable(failure);
+        }
         _emit();
     }
   }

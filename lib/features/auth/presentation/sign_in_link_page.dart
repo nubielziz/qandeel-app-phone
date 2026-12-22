@@ -16,6 +16,7 @@ import 'package:imei_hub/features/auth/application/auth_controllers.dart';
 import 'package:imei_hub/features/auth/domain/link_exchange.dart';
 import 'package:imei_hub/features/auth/presentation/finish_sign_up_page.dart';
 import 'package:imei_hub/features/auth/presentation/link_outcome.dart';
+import 'package:imei_hub/features/auth/presentation/link_request_page.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -178,7 +179,13 @@ class _SignInLinkPageState extends ConsumerState<SignInLinkPage> with SignsOut {
       actions: [
         signedIn
             ? AppButton('Continue', onTap: _leave)
-            : AppButton('Request a new link', onTap: context.replaceBySignIn),
+            : AppButton(
+                'Request a new link',
+                onTap: () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const LinkRequestPage.signIn()),
+                ),
+              ),
       ],
     );
   }

@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/data/secure_unfinished_checkout_store.dart';
 import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/notifications/domain/live_event.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 import '../../../support/test_app.dart';
@@ -99,6 +102,96 @@ void main() {
     test('a record it cannot read is none', () async {
       final secure = MemorySecureStore()..values['checkout.unfinished'] = '{"token": 1';
       expect(await SecureUnfinishedCheckoutStore(secure).read(), isNull);
+    });
+  });
+
+  group('the offer on a screen', () {
+    late TestApp app;
+    late List<UnfinishedCheckout?> offers;
+
+    final paid = checkoutJson({'status': 'paid', 'trackingToken': orderToken});
+
+    setUp(() {
+      app = checkoutApp();
+      offers = [];
+    });
+
+    /// A guest's checkout of an earlier run, and what a screen offers of it from its first moment on.
+    Future<void> start() async {
+      await app.container.read(unfinishedCheckoutStoreProvider).keep(_checkout(token));
+      app.container.listen(checkoutOfferProvider, (_, offer) => offers.add(offer), fireImmediately: true);
+      await settle();
+    }
+
+    Future<UnfinishedCheckout?> stored() => app.container.read(unfinishedCheckoutStoreProvider).read();
+
+    Future<List<String>> orders() async => [
+      for (final order in await app.container.read(guestOrdersProvider).all()) order.token,
+    ];
+
+    test('waits for the word of the shop', () async {
+      app.api.reply('GET', session, checkoutJson());
+      await start();
+      expect(offers, [null, _checkout(token)]);
+      expect(app.api.sent('GET', session), hasLength(1));
+    });
+
+    test('is never made for a checkout that was paid without the app noticing, whose order is kept', () async {
+      app.api.reply('GET', session, paid);
+      await start();
+      expect(offers.toSet(), {null});
+      expect(await stored(), isNull);
+      expect(await orders(), [orderToken]);
+    });
+
+    test('stands when the shop cannot be reached', () async {
+      app.api.problem('GET', session, 500, 'INTERNAL_ERROR');
+      await start();
+      expect(offers.last, _checkout(token));
+      expect(await stored(), isNotNull);
+    });
+
+    test('ends with a checkout that is gone', () async {
+      app.api.problem('GET', session, 404, 'NOT_FOUND');
+      await start();
+      expect(offers.toSet(), {null});
+      expect(await stored(), isNull);
+    });
+
+    test('ends when the checkout was paid while the app was away', () async {
+      app.api
+        ..reply('GET', session, checkoutJson())
+        ..reply('GET', session, paid);
+      await start();
+      expect(offers.last, isNotNull);
+      app.container.read(liveBusProvider).add(const LiveResync());
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      await settle();
+      expect(offers.last, isNull);
+      expect(await stored(), isNull);
+    });
+
+    test('waits for the order of a checkout that is paid, and whoever pulls asks again', () async {
+      app.api
+        ..reply('GET', session, checkoutJson({'status': 'paid'}))
+        ..reply('GET', session, paid);
+      await start();
+      expect(offers.toSet(), {null});
+      // The record says whose order it will be.
+      expect(await stored(), isNotNull);
+      await app.container.read(checkoutOfferProvider.notifier).refresh();
+      await settle();
+      expect(await stored(), isNull);
+      expect(await orders(), [orderToken]);
+    });
+
+    test('stays while a payment is started', () async {
+      app.api.reply('GET', session, checkoutJson());
+      await start();
+      await app.container.read(unfinishedCheckoutProvider.notifier).paymentStarted(token);
+      await settle();
+      expect(offers.skip(1), everyElement(isNotNull));
+      expect(offers.last!.paymentStarted, isTrue);
     });
   });
 

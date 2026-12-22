@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
+import 'package:imei_hub/app/ui/common/quiet_toasts.dart';
 import 'package:imei_hub/app/ui/common/transfer_steps.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
@@ -29,6 +30,7 @@ import 'package:imei_hub/features/invoices/domain/invoice.dart';
 import 'package:imei_hub/features/invoices/domain/invoice_rules.dart';
 import 'package:imei_hub/features/invoices/presentation/invoice_facts.dart';
 import 'package:imei_hub/features/invoices/presentation/invoice_transfer.dart';
+import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart';
 import 'package:imei_hub/features/wallet/domain/return_check.dart';
 
@@ -194,35 +196,38 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
       _Stage.online => OnlinePaymentButtons(page: detail!.paymentPage!, onOpened: _follow, onCheck: _check),
       _ => null,
     };
-    return PaymentFrame(
-      detail == null ? 'Invoice' : 'Invoice ${detail.invoice.number}',
-      button: button,
-      refusal: stage == _Stage.transfer ? Refusal(refusals[null], reference: reference) : null,
-      onRefresh: _refresh,
-      child: Loaded(
-        value,
-        waiting: const PaymentBones(label: 'Loading the invoice'),
-        onRetry: () => ref.invalidate(provider),
-        failure: (failure) => _Unread(failure, onRetry: () => ref.invalidate(provider)),
-        builder: (detail) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InvoiceHead(detail, method: method, badge: _badgeOf(stage!), stage: stage.ring),
-            const SizedBox(height: 12),
-            // The form may be gone by the time its refusal is read: the invoice moved on.
-            if (stage != _Stage.transfer)
-              Refusal(refusals[null], reference: reference, padding: const EdgeInsets.only(bottom: 12)),
-            PaymentCards(
-              state: stage,
-              children: [
-                ..._cards(detail, stage, receipt, refusals),
-                if (invoiceFacts(context, ref, detail.invoice) case final facts when facts.isNotEmpty)
-                  PaymentFacts(facts),
-                if (detail.payments.isNotEmpty) InvoicePayments(detail.payments),
-                if (detail.invoice.pdfFileId case final file?) InvoiceDocument(file),
-              ],
-            ),
-          ],
+    return QuietToasts(
+      only: NotificationCategory.billing,
+      child: PaymentFrame(
+        detail == null ? 'Invoice' : 'Invoice ${detail.invoice.number}',
+        button: button,
+        refusal: stage == _Stage.transfer ? Refusal(refusals[null], reference: reference) : null,
+        onRefresh: _refresh,
+        child: Loaded(
+          value,
+          waiting: const PaymentBones(label: 'Loading the invoice'),
+          onRetry: () => ref.invalidate(provider),
+          failure: (failure) => _Unread(failure, onRetry: () => ref.invalidate(provider)),
+          builder: (detail) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InvoiceHead(detail, method: method, badge: _badgeOf(stage!), stage: stage.ring),
+              const SizedBox(height: 12),
+              // The form may be gone by the time its refusal is read: the invoice moved on.
+              if (stage != _Stage.transfer)
+                Refusal(refusals[null], reference: reference, padding: const EdgeInsets.only(bottom: 12)),
+              PaymentCards(
+                state: stage,
+                children: [
+                  ..._cards(detail, stage, receipt, refusals),
+                  if (invoiceFacts(context, ref, detail.invoice) case final facts when facts.isNotEmpty)
+                    PaymentFacts(facts),
+                  if (detail.payments.isNotEmpty) InvoicePayments(detail.payments),
+                  if (detail.invoice.pdfFileId case final file?) InvoiceDocument(file),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -244,7 +249,6 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
     ActionState<InvoicePayment> receipt,
     Map<String?, String> refusals,
   ) {
-    final credits = detail.invoice.kind == InvoiceKind.topup;
     final refused = lastPaymentOf(detail)?.status == PaymentStatus.rejected;
     return switch (stage) {
       _Stage.transfer => [
@@ -285,7 +289,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
             title: 'Your last payment was rejected',
             text: 'You can pay this invoice again.',
           ),
-        OnlinePaymentCard(_watch, outcome: credits ? 'Your wallet is credited' : 'This invoice is marked as paid'),
+        OnlinePaymentCard(_watch, outcome: 'Your wallet is credited'),
       ],
       _Stage.unpayable => [
         StateCard(
@@ -295,14 +299,12 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
           action: LinkButton('Contact support', onTap: _support),
         ),
       ],
-      _Stage.review => [
+      _Stage.review => const [
         StateCard(
           icon: LucideIcons.hourglass,
           tone: Tone.accent,
           title: 'We are checking your receipt',
-          text: credits
-              ? 'Your wallet is credited as soon as the receipt is approved.'
-              : 'This invoice is marked as paid as soon as the receipt is approved.',
+          text: 'Your wallet is credited as soon as the receipt is approved.',
         ),
       ],
       _Stage.paid => [
@@ -314,6 +316,16 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
             final paid? => 'The payment arrived on ${formatDate(paid)}.',
             null => 'There is nothing left to do.',
           },
+        ),
+      ],
+      // A rejected receipt voids a top-up.
+      _Stage.voided when refused => [
+        StateCard(
+          icon: LucideIcons.circleX,
+          tone: Tone.danger,
+          title: 'Your receipt was rejected',
+          text: 'Nothing was added to your wallet. If you sent the money, contact support.',
+          action: LinkButton('Contact support', onTap: _support),
         ),
       ],
       _Stage.voided => const [

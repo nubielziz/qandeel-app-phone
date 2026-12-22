@@ -228,7 +228,9 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> with LeavesOnce {
               ofForm,
               reference: ofForm == null ? null : failureReference(failure!),
               padding: const EdgeInsets.only(bottom: 12),
-              action: failure?.code == ApiCodes.conflict ? _WayOut(merchant: merchant) : null,
+              action: failure != null && (failure.code == ApiCodes.conflict || failure.leavesDoubt)
+                  ? _WayOut(merchant: merchant)
+                  : null,
             ),
             AppButton(
               ready && !draft.isInRange ? draft.hint : 'Continue',
@@ -294,13 +296,16 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> with LeavesOnce {
             builder: (context, room) => SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: AppPage.side, vertical: around),
               sliver: SliverToBoxAdapter(
-                child: Keypad(
-                  // The keys take the room that is left on the screen, as far as a finger finds them well.
-                  keyHeight: ((room.viewportMainAxisExtent - room.precedingScrollExtent - 2 * around - 3 * 8) / 4)
-                      .clamp(48, 88),
-                  onDigit: (digit) => type(FundsDraft.after(_typed, digit)),
-                  onPoint: () => type(FundsDraft.after(_typed, '.')),
-                  onDelete: () => type(_typed.isEmpty ? '' : _typed.substring(0, _typed.length - 1)),
+                child: NoticeFloor(
+                  onBar: true,
+                  child: Keypad(
+                    // The keys take the room that is left on the screen, as far as a finger finds them well.
+                    keyHeight: ((room.viewportMainAxisExtent - room.precedingScrollExtent - 2 * around - 3 * 8) / 4)
+                        .clamp(48, 88),
+                    onDigit: (digit) => type(FundsDraft.after(_typed, digit)),
+                    onPoint: () => type(FundsDraft.after(_typed, '.')),
+                    onDelete: () => type(_typed.isEmpty ? '' : _typed.substring(0, _typed.length - 1)),
+                  ),
                 ),
               ),
             ),
@@ -467,7 +472,7 @@ class _HoldNotice extends StatelessWidget {
   }
 }
 
-/// Leads from "too many unpaid ones" to where they can be paid.
+/// Leads from "too many unpaid ones", and from a payment nobody knows was created, to where they are.
 class _WayOut extends StatelessWidget {
   const _WayOut({required this.merchant});
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 
@@ -17,6 +19,9 @@ mixin SightState<T extends StatefulWidget> on State<T> {
 
   /// How much of the height must be seen, from 0 for any of it to 1 for all of it.
   double get enough => 0;
+
+  /// How much at the lower edge of the screen something floating covers, which is not seen.
+  double get covered => 0;
 
   /// Runs when [inSight] or [isPlaced] changed.
   void onSight();
@@ -60,9 +65,11 @@ mixin SightState<T extends StatefulWidget> on State<T> {
     final place = box.localToGlobal(Offset.zero, ancestor: view);
     // A row that the list keeps although it is far away has no place at all.
     if (!place.isFinite) return false;
-    final (part, window) = (place & box.size, Offset.zero & view.size);
+    // Only the outermost list reaches the lower edge of the screen.
+    final below = list == _lists.last ? covered : 0.0;
+    final (part, window) = (place & box.size, Offset.zero & Size(view.size.width, view.size.height - below));
     if (!part.overlaps(window)) return false;
-    return part.intersect(window).height >= enough * part.height;
+    return part.intersect(window).height >= enough * math.min(part.height, window.height);
   }
 }
 
@@ -77,7 +84,11 @@ class PlayOnce extends StatefulWidget {
     this.wait = Duration.zero,
     this.play = true,
     this.id,
+    this.covered = 0,
   });
+
+  /// The height that something floating covers at the lower edge of the screen, such as the navigation bar.
+  final double covered;
 
   final Duration duration;
 
@@ -104,6 +115,9 @@ class _PlayOnceState extends State<PlayOnce> with SingleTickerProviderStateMixin
 
   @override
   double get enough => 0.6;
+
+  @override
+  double get covered => widget.covered;
 
   @override
   void didChangeDependencies() {

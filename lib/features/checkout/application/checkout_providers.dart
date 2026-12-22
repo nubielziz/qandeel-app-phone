@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/features/checkout/data/api_checkout_repository.dart';
 import 'package:imei_hub/features/checkout/data/secure_unfinished_checkout_store.dart';
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/checkout_repository.dart';
+import 'package:imei_hub/features/checkout/domain/payment_wait.dart';
 import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
@@ -30,8 +33,8 @@ final checkoutBuyerProvider = Provider<({int? accountId, bool merchant})?>(
   },
 );
 
-/// The checkout this device left unfinished, offered only to its owner. Watch it from the start of the app, so that another
-/// account or a sign-out drops the record at once.
+/// The checkout this device left unfinished, known only to its owner. Watch it from the start of the app, so that another account
+/// or a sign-out drops the record at once. What a screen offers is [checkoutOfferProvider].
 final class UnfinishedCheckoutController extends Notifier<UnfinishedCheckout?> {
   /// Grows with every change, so that a slow first read never brings back an older record.
   int _changes = 0;
@@ -133,6 +136,50 @@ final class UnfinishedCheckoutController extends Notifier<UnfinishedCheckout?> {
 
 final unfinishedCheckoutProvider = NotifierProvider<UnfinishedCheckoutController, UnfinishedCheckout?>(
   UnfinishedCheckoutController.new,
+);
+
+/// The checkout to offer again: the one this device left unfinished, unless the shop says that it is paid. That happens without
+/// the app noticing when an answer is lost, or when the app is closed while the payment page is open.
+///
+/// Nothing is offered before the shop has answered. When it cannot be reached, the offer stands as the device knows it.
+final class CheckoutOfferController extends Notifier<UnfinishedCheckout?> with BuildLife<UnfinishedCheckout?> {
+  @override
+  UnfinishedCheckout? build() {
+    final kept = ref.watch(unfinishedCheckoutProvider);
+    if (kept == null) return null;
+    final built = ref;
+    void ask() => unawaited(_ask(built, kept));
+    ref.refreshOnLive({'order', 'payment'}, ask);
+    ask();
+    // The note that a payment began does not take it off the screen.
+    return stateOrNull?.token == kept.token ? kept : null;
+  }
+
+  /// Asks once more, for whoever pulls the page.
+  Future<void> refresh() async {
+    final kept = ref.read(unfinishedCheckoutProvider);
+    if (kept != null) await _ask(ref, kept);
+  }
+
+  Future<void> _ask(Ref ref, UnfinishedCheckout kept) async {
+    try {
+      final checkout = await ref.read(checkoutRepositoryProvider).read(kept.token);
+      if (isOver(ref)) return;
+      if (isPaymentDone(checkout)) return settlePayment(ref, checkout, checkout.trackingToken!);
+      state = checkout.status == CheckoutStatus.paid ? null : kept;
+    } on Failure catch (failure) {
+      if (isOver(ref)) return;
+      if (failure case ApiFailure(status: 404 || 422)) {
+        await ref.read(unfinishedCheckoutProvider.notifier).forget(kept.token);
+      } else {
+        state = kept;
+      }
+    }
+  }
+}
+
+final checkoutOfferProvider = NotifierProvider.autoDispose<CheckoutOfferController, UnfinishedCheckout?>(
+  CheckoutOfferController.new,
 );
 
 /// What follows a payment: orders and the wallet are read again, the record goes and the order of a guest keeps its token. Who

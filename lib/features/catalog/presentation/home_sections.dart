@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
@@ -287,6 +288,7 @@ class _Example extends StatelessWidget {
       child: PlayOnce(
         id: 'home_voice',
         duration: Motion.story,
+        covered: AppNavigationBar.roomOf(context),
         builder: (context, way) {
           final heard = way.drive(CurveTween(curve: const Interval(0, 0.78)));
           final answered = way.drive(CurveTween(curve: const Interval(0.78, 1, curve: Motion.enterCurve)));
@@ -303,27 +305,16 @@ class _Example extends StatelessWidget {
               const SizedBox(height: 8),
               Text('\u201c${example.transcript}\u201d', style: AppType.body),
               const SizedBox(height: 10),
-              FadeTransition(
-                opacity: answered,
-                // A screen reader does not wait for the picture.
-                alwaysIncludeSemantics: true,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 10,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(top: (context.lineOf(AppType.bodyStrong) - 17) / 2),
-                      child: AppIcon(
-                        LucideIcons.check,
-                        size: 17,
-                        stroke: 2.6,
-                        color: AppColors.gold,
-                        progress: answered,
-                      ),
-                    ),
-                    Expanded(child: Text(example.understood, style: AppType.bodyStrong)),
-                  ],
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 10,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(top: (context.lineOf(AppType.bodyStrong) - 17) / 2),
+                    child: AppIcon(LucideIcons.check, size: 17, stroke: 2.6, color: AppColors.gold, progress: answered),
+                  ),
+                  Expanded(child: Text(example.understood, style: AppType.bodyStrong)),
+                ],
               ),
             ],
           );

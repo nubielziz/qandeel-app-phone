@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
@@ -12,14 +13,17 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
+import 'package:imei_hub/features/orders/presentation/merchant_order_page.dart';
 import 'package:imei_hub/features/orders/presentation/orders_list.dart';
 import 'package:imei_hub/features/orders/presentation/orders_rows.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:material_ui/material_ui.dart' show MaterialPageRoute;
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
+import 'order_answers.dart' show finishedOrder, orderRoute, runningOrder;
 import 'orders_answers.dart';
 
 const _merchantList = '/client/orders';
@@ -376,6 +380,42 @@ void main() {
       await screen.pass(3000);
       expect(find.text('Running now'), findsNothing);
       expect(find.byType(FinishedOrderRow), findsNWidgets(2));
+    });
+
+    testScreen('sees an order that ended on its own page finished at once, with no second ring or touch', (
+      screen,
+    ) async {
+      final felt = <Object?>[];
+      screen.tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') felt.add(call.arguments);
+        return null;
+      });
+      addTearDown(
+        () => screen.tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      var status = 'processing';
+      screen.api.on('GET', _merchantList, (_) => page([merchantRow(2483, status), merchantRow(1, 'completed')]));
+      screen.api
+        ..example('GET', '/store/v1/config')
+        ..reply('GET', orderRoute, runningOrder({'id': 2483}));
+      await screen.enter(AccountFamily.client);
+      await screen.show(ordersTab());
+      final navigator = screen.tester.state<NavigatorState>(find.byType(Navigator));
+      navigator.push(MaterialPageRoute<void>(builder: (_) => const MerchantOrderPage(2483))).ignore();
+      await screen.settle();
+
+      status = 'completed';
+      screen.api.reply('GET', orderRoute, finishedOrder());
+      screen.container.read(liveBusProvider).add(ordersChanged);
+      await screen.pass(3000);
+      expect(felt, hasLength(1));
+
+      navigator.pop();
+      await screen.pass(600);
+      expect(find.text('Running now'), findsNothing);
+      expect(find.byType(FinishedOrderRow), findsNWidgets(2));
+      await screen.pass(3000);
+      expect(felt, hasLength(1));
     });
 
     testScreen('sees a new order slide in over those that were there', (screen) async {

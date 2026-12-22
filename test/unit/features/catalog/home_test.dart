@@ -190,7 +190,8 @@ void main() {
 
     expect(viewAll('popular'), const ServicesDestination(sort: 'popular'));
     expect(viewAll('newest'), const ServicesDestination(sort: 'newest'));
-    expect(viewAll('featured'), const ServicesDestination());
+    // With its sort named, so that the list drops the filters it was left with.
+    expect(viewAll('featured'), const ServicesDestination(sort: 'group'));
     expect(viewAll('manual', category: group), const ServicesDestination(categories: ['4-carrier-unlock']));
     for (final source in ['manual', 'random', null]) {
       expect(viewAll(source), isNull, reason: '$source');

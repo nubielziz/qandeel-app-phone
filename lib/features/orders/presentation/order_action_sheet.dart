@@ -8,6 +8,8 @@ import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/orders/application/merchant_order_controllers.dart';
+import 'package:imei_hub/features/orders/domain/merchant_order.dart';
+import 'package:imei_hub/features/orders/domain/order_status.dart';
 
 /// What a merchant can ask for an order, each with the words of its question.
 enum OrderAction {
@@ -43,10 +45,22 @@ enum OrderAction {
   final String keep;
   final ButtonKind kind;
   final String done;
+
+  /// Whether [order] still allows it.
+  bool isOpenIn(MerchantOrder order) => this == cancel ? order.canCancel : order.canVerify;
+
+  /// Whether [order] shows that it was carried out, whatever its answer said.
+  bool isDoneIn(MerchantOrder order) => switch (this) {
+    cancel => order.status == OrderStatus.rejected,
+    verify => order.verificationStatus == VerificationStatus.requested,
+  };
 }
 
 /// Asks before [action] is done. The order below does not change by itself while the question is open.
 Future<void> askOrderAction(BuildContext context, WidgetRef ref, int orderId, OrderAction action) async {
+  // The button of an order that ended just now stays until its ring has closed.
+  final order = ref.read(merchantOrderProvider(orderId)).value?.order;
+  if (order != null && !action.isOpenIn(order)) return;
   final release = ref.read(merchantOrderProvider(orderId).notifier).hold();
   ref.read(orderActionProvider(orderId).notifier).reset();
   try {
@@ -83,9 +97,28 @@ class _OrderActionSheet extends ConsumerWidget {
     }
   }
 
+  /// The order moved on while the question was open: there is nothing left to answer.
+  void _close(BuildContext context, WidgetRef ref, MerchantOrder order) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    final notices = NoticeHost.of(context);
+    final failure = ref.read(orderActionProvider(orderId)).failure;
+    Navigator.pop(context);
+    // Without an answer only the order itself can say that it was carried out.
+    if (failure != null && failure.isOutcomeUnknown && action.isDoneIn(order)) {
+      notices.done(action.done);
+    } else if (failure != null) {
+      notices.problem(failureText(failure));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(orderActionProvider(orderId));
+    ref.listen(merchantOrderProvider(orderId), (_, detail) {
+      final order = detail.value?.order;
+      if (order == null || ref.read(orderActionProvider(orderId)).isRunning || action.isOpenIn(order)) return;
+      _close(context, ref, order);
+    });
     return SheetMessage(
       title: action.title,
       text: action.text,

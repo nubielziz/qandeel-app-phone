@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 
 /// Around a button that pays: takes no tap that was meant for what stood there before, such as the second one of a double tap on
 /// "Continue to payment".
@@ -10,8 +11,7 @@ import 'package:flutter/widgets.dart';
 class PayGuard extends StatefulWidget {
   const PayGuard({required this.amount, required this.onPay, required this.builder, super.key});
 
-  /// Longer than a slow double tap.
-  static const quiet = Duration(milliseconds: 500);
+  static const quiet = Motion.calm;
 
   /// What would be paid, or null while the button does not say it. Another amount has to be seen first too.
   final String? amount;

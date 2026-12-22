@@ -35,8 +35,8 @@ class AppNavigationBar extends StatelessWidget {
   final AppTab tab;
   final ValueChanged<AppTab> onTab;
 
-  /// The gold number on the Orders tab.
-  final int runningOrders;
+  /// The gold number on the Orders tab; null until it was read for the first time.
+  final int? runningOrders;
 
   static double _below(BuildContext context) => math.max(26, MediaQuery.viewPaddingOf(context).bottom + 2);
 
@@ -139,7 +139,7 @@ class _TabItem extends StatelessWidget {
   final AppTab tab;
   final bool chosen;
   final VoidCallback onTap;
-  final int count;
+  final int? count;
 
   @override
   Widget build(BuildContext context) {
@@ -147,7 +147,7 @@ class _TabItem extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       selected: chosen,
-      label: count == 0 ? tab.label : '${tab.label}, $count running',
+      label: (count ?? 0) == 0 ? tab.label : '${tab.label}, $count running',
       radius: BorderRadius.circular(20),
       child: Between(
         on: chosen,
@@ -182,7 +182,7 @@ class _TabItem extends StatelessWidget {
                   ),
                 ],
               ),
-              if (count > 0)
+              if (tab == AppTab.orders)
                 Positioned.fill(
                   top: 8,
                   child: LayoutBuilder(
@@ -190,9 +190,19 @@ class _TabItem extends StatelessWidget {
                       padding: EdgeInsets.only(left: box.maxWidth / 2 + 6),
                       child: Align(
                         alignment: Alignment.topLeft,
+                        // Another one once the number is known: the first that is read is no news.
                         child: Pop(
+                          key: ValueKey(count != null),
                           signal: count,
-                          child: CountBadge(count, ground: AppColors.gold, ink: AppColors.onGold, size: 16),
+                          child: switch (count) {
+                            final count? when count > 0 => CountBadge(
+                              count,
+                              ground: AppColors.gold,
+                              ink: AppColors.onGold,
+                              size: 16,
+                            ),
+                            _ => const SizedBox.shrink(),
+                          },
                         ),
                       ),
                     ),

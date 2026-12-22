@@ -120,6 +120,29 @@ void main() {
       });
     }
 
+    test('that arrived although its answer is lost is no failure', () async {
+      await open();
+      app.api
+        ..on('POST', receiptRoute, (_) => FakeReply.unreachable())
+        ..reply('GET', topUpRoute, topUpJson(status: 'in_review', changes: {'receiptUploaded': true}));
+      expect((await sendReceipt())?.status, TopUpStatus.inReview);
+      expect(app.container.read(topUpReceiptProvider(42)).failure, isNull);
+      await pumpEventQueue();
+      expect(app.api.sent('GET', walletRoute), hasLength(2));
+    });
+
+    test('that did not arrive keeps its failure, also when the top-up cannot be read', () async {
+      await open();
+      app.api.on('POST', receiptRoute, (_) => FakeReply.unreachable());
+      expect(await sendReceipt(), isNull);
+      expect(app.container.read(topUpReceiptProvider(42)).failure, isA<NetworkFailure>());
+
+      app.api.problem('GET', topUpRoute, 500, 'INTERNAL_ERROR');
+      expect(await sendReceipt(), isNull);
+      expect(app.container.read(topUpReceiptProvider(42)).failure, isA<NetworkFailure>());
+      expect(keys(receiptRoute).toSet(), hasLength(1));
+    });
+
     test('a key used for another request is forgotten', () async {
       await open();
       app.api.problem('POST', receiptRoute, 409, 'IDEMPOTENCY_KEY_REUSED');
@@ -156,6 +179,15 @@ void main() {
       await pumpEventQueue();
       expect(app.api.sent('GET', topUpRoute), hasLength(2));
       expect(app.api.sent('GET', walletRoute), hasLength(2));
+    });
+
+    test('that was done although its answer is lost is no failure', () async {
+      await open();
+      app.api
+        ..on('POST', cancelRoute, (_) => FakeReply.unreachable())
+        ..reply('GET', topUpRoute, topUpJson(status: 'cancelled'));
+      expect((await cancel())?.status, TopUpStatus.cancelled);
+      expect(app.container.read(topUpCancelProvider(42)).failure, isNull);
     });
 
     test('a top-up that moved on is read again', () async {

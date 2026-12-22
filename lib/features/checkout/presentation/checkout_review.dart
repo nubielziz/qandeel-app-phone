@@ -284,7 +284,8 @@ class _OrderCard extends ConsumerWidget {
         child: ServiceHead(art: art, name: service.name, note: deliverySentence(service.deliveryTime) ?? ''),
       ),
       rows: [
-        if (imei != null && imei.isNotEmpty) ValueRow('IMEI', imei),
+        // The API names no kind: it can be a serial number as well.
+        if (imei != null && imei.isNotEmpty) ValueRow('Device or input', imei),
         if (guest) ValueRow('Email', checkout.email),
         if (quantity > 1) ValueRow('Quantity', formatNumber(quantity)),
         if (taxed) ...[

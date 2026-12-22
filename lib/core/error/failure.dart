@@ -37,6 +37,10 @@ sealed class Failure implements Exception {
 
   /// Whether a write that failed with this may have been carried out all the same: what it changes has to be read again.
   bool get isOutcomeUnknown => false;
+
+  /// Whether a person has to hear that such a write may have worked. Some answers of an unknown outcome say more than that: that the
+  /// API or the payment provider did nothing, or that the request still runs.
+  bool get leavesDoubt => isOutcomeUnknown;
 }
 
 /// No answer came: no connection, a time-out, a TLS problem.
@@ -159,6 +163,10 @@ final class ApiFailure extends Failure {
 
   @override
   bool get isOutcomeUnknown => status >= 500 || code == ApiCodes.idempotencyInProgress;
+
+  @override
+  bool get leavesDoubt => isOutcomeUnknown && !_plain.contains(code);
+  static const _plain = {ApiCodes.maintenance, ApiCodes.gatewayError, ApiCodes.idempotencyInProgress};
 
   /// Whether this says what became of a write. Being asked to slow down says nothing about an earlier send of it.
   bool get isVerdict => !isOutcomeUnknown && !isRateLimited;

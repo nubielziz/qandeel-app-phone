@@ -42,6 +42,21 @@ void main() {
       expect(app.api.requests[1].headers['content-type'], contains('application/json'));
     });
 
+    test('say when their answer is the stored one of an earlier send', () async {
+      var replays = 0;
+      app.api
+        ..example('POST', '/store/v1/me/data-export')
+        ..example('POST', '/store/v1/me/data-export', headers: {'idempotency-replayed': 'true'});
+      for (final expected in [0, 1]) {
+        await client.run(
+          WriteMethod.post,
+          '/store/v1/me/data-export',
+          options: WriteOptions(idempotencyKey: 'key', onReplay: () => replays++),
+        );
+        expect(replays, expected);
+      }
+    });
+
     test('are never repeated by the client', () async {
       app.api.on('POST', '/store/v1/me/data-export', (_) => FakeReply.unreachable());
       await expectLater(client.run(WriteMethod.post, '/store/v1/me/data-export'), throwsA(isA<NetworkFailure>()));

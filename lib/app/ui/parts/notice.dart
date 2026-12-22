@@ -15,7 +15,12 @@ class NoticeHost extends StatefulWidget {
 
   final Widget child;
 
-  static NoticeHostState of(BuildContext context) => context.getInheritedWidgetOfExactType<_NoticeScope>()!.state;
+  static NoticeHostState of(BuildContext context) => maybeOf(context)!;
+
+  static NoticeHostState? maybeOf(BuildContext context) => context.getInheritedWidgetOfExactType<_NoticeScope>()?.state;
+
+  /// How much of the screen a bar may lift a message at most: over a sheet that fills the screen it stands before the sheet.
+  static const _highest = 0.65;
 
   @override
   State<NoticeHost> createState() => NoticeHostState();
@@ -45,9 +50,15 @@ class NoticeHostState extends State<NoticeHost> {
   void _measure() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
     var floor = (height: 0.0, onKeyboard: false);
+    var onBar = 0.0;
     for (final bar in _floors) {
-      if (bar._height > floor.height) floor = (height: bar._height, onKeyboard: bar.widget.onKeyboard);
+      if (bar.widget.onBar) {
+        onBar = math.max(onBar, bar._height);
+      } else if (bar._height > floor.height) {
+        floor = (height: bar._height, onKeyboard: bar.widget.onKeyboard);
+      }
     }
+    floor = (height: floor.height + onBar, onKeyboard: floor.onKeyboard);
     if (floor != _floor) setState(() => _floor = floor);
   });
 
@@ -56,6 +67,10 @@ class NoticeHostState extends State<NoticeHost> {
 
   /// Something did not work, and what is on screen stays as it was.
   void problem(String text, {NoticeAction? action}) => _show(_Notice(text, LucideIcons.triangleAlert, action));
+
+  /// Something happened elsewhere, with the mark of what it is about. The answer takes the message away before its time.
+  VoidCallback news(String text, {required LucideIcon icon, NoticeAction? action}) =>
+      _show(_Notice(text, icon, action));
 
   VoidCallback _show(_Notice notice) {
     _end?.cancel();
@@ -70,6 +85,11 @@ class NoticeHostState extends State<NoticeHost> {
 
   /// By now another one may be there, which stays.
   void _leave(_Notice notice) => identical(notice, _notice) ? _hide() : null;
+
+  /// The person has moved on to something else, over which the last message has nothing to say.
+  void clear() {
+    if (_notice != null) _hide();
+  }
 
   void _hide() {
     _end?.cancel();
@@ -99,9 +119,12 @@ class NoticeHostState extends State<NoticeHost> {
             left: 16 + view.viewPadding.left,
             right: 16 + view.viewPadding.right,
             // Over the lower bar of a page, and without one over the navigation of the tabs.
-            bottom: math.max(
-              keyboard + 12,
-              height > 0 ? height + (onKeyboard ? keyboard : 0) + 16 : view.viewPadding.bottom + 80,
+            bottom: math.min(
+              view.size.height * NoticeHost._highest,
+              math.max(
+                keyboard + 12,
+                height > 0 ? height + (onKeyboard ? keyboard : 0) + 16 : view.viewPadding.bottom + 80,
+              ),
             ),
             child: AnimatedSwitcher(
               duration: context.motion(Motion.enter),
@@ -151,11 +174,14 @@ class NoticeHostState extends State<NoticeHost> {
   }
 }
 
-/// The lower bar of a page. A notice stands over it, however high it is.
+/// The lower bar of a page, or a sheet with its buttons. A notice stands over it.
 class NoticeFloor extends StatefulWidget {
-  const NoticeFloor({required this.child, super.key, this.onKeyboard = false});
+  const NoticeFloor({required this.child, super.key, this.onKeyboard = false, this.onBar = false});
 
   final Widget child;
+
+  /// Whether it is not the bar itself but stands on it, as keys that are pressed all the time.
+  final bool onBar;
 
   /// Whether it stands on the keyboard. The lower bar of a frame reaches down behind it.
   final bool onKeyboard;
@@ -175,7 +201,7 @@ class _NoticeFloorState extends State<NoticeFloor> {
     super.didChangeDependencies();
     // Asked for here as well, so that a page that opens over this one is noticed.
     ModalRoute.isCurrentOf(context);
-    _host = context.getInheritedWidgetOfExactType<_NoticeScope>()?.state
+    _host = NoticeHost.maybeOf(context)
       ?.._floors.add(this)
       .._measure();
   }

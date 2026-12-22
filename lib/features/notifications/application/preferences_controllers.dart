@@ -54,7 +54,18 @@ final class SaveNotificationPreferencesController extends AccountActionNotifier<
     await perform(() async {
       if (issue != null) throw ValidationFailure([FieldFailure(field: 'lowBalanceThreshold', code: issue.code)]);
       _sent = [for (final (:event, email: _) in change.events) event];
-      final saved = await repository.savePreferences(change);
+      final NotificationPreferences saved;
+      try {
+        saved = await repository.savePreferences(change);
+      } on Failure catch (failure) {
+        if (!failure.isOutcomeUnknown || isOver(ref)) rethrow;
+        // Nobody knows whether they were saved: the API tells what it keeps now.
+        final unread = await ref.read(notificationPreferencesProvider.notifier).refresh();
+        final now = isOver(ref) ? null : ref.read(notificationPreferencesProvider).value;
+        if (unread != null || now == null) rethrow;
+        if (!preferencesChange(now, threshold: thresholdOf(threshold), email: email).isEmpty) rethrow;
+        return now;
+      }
       // Never into the preferences of the next account.
       if (!isOver(ref)) ref.read(notificationPreferencesProvider.notifier).saved(saved);
       return saved;

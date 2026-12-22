@@ -17,15 +17,15 @@ final class NotificationToastController extends Notifier<NotificationToast?> wit
   static const _window = Duration(seconds: 3);
 
   Timer? _timer;
-  int _held = 0;
-  NotificationItem? _last;
-  bool _screenOpen = false;
+  final _held = <NotificationItem>[];
+
+  /// One entry per screen that is open and tells news by itself: the category it shows, or null for all of them.
+  final _open = <NotificationCategory?>[];
 
   @override
   NotificationToast? build() {
     ref.watch(accountScopeOrNullProvider);
     _timer = null;
-    _screenOpen = false;
     _forget();
     // The feed closes when its account is gone, also while nobody listens here and this is not built again yet.
     final events = ref.watch(notificationFeedProvider).events.listen(_onEvent, onDone: _forget);
@@ -43,27 +43,26 @@ final class NotificationToastController extends Notifier<NotificationToast?> wit
   @override
   bool updateShouldNotify(NotificationToast? previous, NotificationToast? next) => true;
 
-  /// The notifications are on screen, which shows new items itself. Call [screenClosed] when it goes away.
-  void screenOpened() {
-    _screenOpen = true;
-    _forget();
+  /// A screen is open that tells new items by itself: all of them, or those of the category [only]. Call [screenClosed] with
+  /// the same when it goes away.
+  void screenOpened([NotificationCategory? only]) {
+    _open.add(only);
+    _held.removeWhere((item) => _isShown(item.category));
   }
 
-  void screenClosed() => _screenOpen = false;
+  void screenClosed([NotificationCategory? only]) => _open.remove(only);
 
-  void _forget() {
-    _held = 0;
-    _last = null;
-  }
+  bool _isShown(NotificationCategory category) => _open.contains(null) || _open.contains(category);
+
+  void _forget() => _held.clear();
 
   void _onEvent(NotificationEvent event) {
     if (event is! NotificationArrived || !event.isLive || isOver(ref)) return;
-    if (_screenOpen || !ref.read(appActiveProvider)) return;
+    if (_isShown(event.item.category) || !ref.read(appActiveProvider)) return;
     if (_timer == null) {
-      _show(_toastOf(event.item));
+      _show(ItemToast(event.item));
     } else {
-      _held++;
-      _last = event.item;
+      _held.add(event.item);
     }
   }
 
@@ -77,14 +76,10 @@ final class NotificationToastController extends Notifier<NotificationToast?> wit
 
   void _endWindow() {
     _timer = null;
-    final last = _last;
-    if (last == null) return;
-    _show(_held == 1 ? _toastOf(last) : SummaryToast(_held));
+    if (_held.isEmpty) return;
+    _show(_held.length == 1 ? ItemToast(_held.single) : SummaryToast(_held.length));
     _forget();
   }
-
-  NotificationToast _toastOf(NotificationItem item) =>
-      ItemToast(title: item.title, text: toastText(item.body), link: item.link);
 }
 
 final notificationToastProvider = NotifierProvider<NotificationToastController, NotificationToast?>(

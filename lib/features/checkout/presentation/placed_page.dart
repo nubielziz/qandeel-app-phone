@@ -4,8 +4,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
+import 'package:imei_hub/app/ui/common/quiet_toasts.dart';
 import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
+import 'package:imei_hub/app/ui/motion/calm.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -13,6 +15,7 @@ import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/heading.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -22,6 +25,7 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
+import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/orders/application/merchant_order_controllers.dart';
 import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/orders/domain/merchant_order.dart';
@@ -36,9 +40,13 @@ class PlacedPage extends StatelessWidget {
   final Rect? from;
 
   @override
-  Widget build(BuildContext context) => PayHandover(
-    from: from,
-    builder: (context, ringKey, {required landed}) => _Placed(order, ringKey: ringKey, landed: landed),
+  Widget build(BuildContext context) => QuietToasts(
+    only: NotificationCategory.order,
+    child: PayHandover(
+      from: from,
+      builder: (context, ringKey, {required landed}) =>
+          _Placed(order, ringKey: ringKey, handedOver: from != null, landed: landed),
+    ),
   );
 }
 
@@ -101,10 +109,13 @@ final class _Progress {
 }
 
 class _Placed extends ConsumerStatefulWidget {
-  const _Placed(this.order, {required this.ringKey, required this.landed});
+  const _Placed(this.order, {required this.ringKey, required this.handedOver, required this.landed});
 
   final PlacedOrder order;
   final GlobalKey ringKey;
+
+  /// Whether the Pay button turns into the ring. Without one the page before showed the ring at its paid stage already.
+  final bool handedOver;
   final bool landed;
 
   @override
@@ -193,7 +204,7 @@ class _PlacedState extends ConsumerState<_Placed> {
                               key: widget.ringKey,
                               size: ring,
                               stage: progress.stage,
-                              from: 0,
+                              from: widget.handedOver ? 0 : OrbitStage.paid.travelled,
                               play: landed,
                               mark: true,
                               fills: art.fills,
@@ -211,38 +222,44 @@ class _PlacedState extends ConsumerState<_Placed> {
                     RiseIn(
                       play: landed,
                       order: 3,
-                      child: StepList(_steps(progress), onStage: true, play: landed),
+                      // The lines fill once the list is there to be seen.
+                      child: StepList(_steps(progress), onStage: true, play: landed, wait: Motion.enter),
                     ),
                     if (read == null && failure != null) _NotRead(failure, onRetry: readAgain),
                   ],
                 ),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(AppPage.side, 8, AppPage.side, 10 + viewPadding.bottom),
-              child: RiseIn(
-                play: landed,
-                order: 6,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 4,
-                  children: [
-                    AppButton(
-                      switch (progress.status) {
-                        OrderStatus.completed => 'See the result',
-                        OrderStatus.rejected => 'See the order',
-                        _ => 'Follow the order',
-                      },
-                      kind: ButtonKind.stage,
-                      onTap: () => Go.of(context).to(AppDestination.order(token ?? '$id'), replace: true),
+            NoticeFloor(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(AppPage.side, 8, AppPage.side, 10 + viewPadding.bottom),
+                child: RiseIn(
+                  play: landed,
+                  order: 6,
+                  child: Calm(
+                    signal: landed,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 4,
+                      children: [
+                        AppButton(
+                          switch (progress.status) {
+                            OrderStatus.completed => 'See the result',
+                            OrderStatus.rejected => 'See the order',
+                            _ => 'Follow the order',
+                          },
+                          kind: ButtonKind.stage,
+                          onTap: () => Go.of(context).to(AppDestination.order(token ?? '$id'), replace: true),
+                        ),
+                        AppButton(
+                          'Back to home',
+                          kind: ButtonKind.text,
+                          color: AppColors.onStage,
+                          onTap: () => Go.of(context).to(const AppDestination.home()),
+                        ),
+                      ],
                     ),
-                    AppButton(
-                      'Back to home',
-                      kind: ButtonKind.text,
-                      color: AppColors.onStage,
-                      onTap: () => Go.of(context).to(const AppDestination.home()),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -326,7 +343,10 @@ class _Words extends StatelessWidget {
             Text(
               state,
               textAlign: TextAlign.center,
-              style: AppType.bodyStrong.copyWith(color: AppColors.gold),
+              // Gold says that something goes on or went well.
+              style: AppType.bodyStrong.copyWith(
+                color: status == OrderStatus.rejected ? context.colors.stageInkSoft : AppColors.gold,
+              ),
             ),
             const SizedBox(height: 4),
             Heading(Text(title, textAlign: TextAlign.center, style: AppType.stageTitle), apart: false),

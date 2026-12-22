@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/common/quiet_toasts.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -11,6 +12,7 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
+import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/orders/domain/order_result.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
@@ -32,16 +34,19 @@ class TrackedOrderPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final refresh = ref.watch(trackedOrderProvider(token).notifier).refresh;
-    return Loaded(
-      // An answer without an order is an answer too.
-      ref.watch(trackedOrderProvider(token)).whenData((order) => (order: order)),
-      waiting: const OrderWaiting(_title),
-      onRetry: refresh,
-      failure: (failure) => OrderNotShown(_title, failure: failure, onRetry: refresh),
-      builder: (answer) => switch (answer.order) {
-        final order? => _TrackedOrder(order, token: token),
-        null => OrderNotShown(_title, failure: null, onRetry: refresh),
-      },
+    return QuietToasts(
+      only: NotificationCategory.order,
+      child: Loaded(
+        // An answer without an order is an answer too.
+        ref.watch(trackedOrderProvider(token)).whenData((order) => (order: order)),
+        waiting: const OrderWaiting(_title),
+        onRetry: refresh,
+        failure: (failure) => OrderNotShown(_title, failure: failure, onRetry: refresh),
+        builder: (answer) => switch (answer.order) {
+          final order? => _TrackedOrder(order, token: token),
+          null => OrderNotShown(_title, failure: null, onRetry: refresh),
+        },
+      ),
     );
   }
 }
@@ -88,6 +93,7 @@ class _TrackedOrder extends ConsumerWidget {
     void services({String? search}) => go.to(AppDestination.services(search: search));
     final receipt = _ReceiptTile(token);
     return OrderFrame(
+      orderKey: token.hashCode,
       title: TrackedOrderPage._title,
       action: AppIconButton(
         LucideIcons.link,

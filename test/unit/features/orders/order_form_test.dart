@@ -29,6 +29,10 @@ FakeReply _placed(SentRequest _) => FakeReply(201, {
   'orders': [orderRow(id: 901, status: 'pending')],
 });
 
+/// The stored answer of an order that an earlier send with the same key has placed.
+FakeReply _replayed(SentRequest request) =>
+    FakeReply(201, _placed(request).body, const {'idempotency-replayed': 'true'});
+
 void main() {
   const second = Duration(seconds: 1);
   late FakeAsync time;
@@ -42,13 +46,19 @@ void main() {
   int serviceReads() => app.api.sent('GET', _serviceRoute).length;
   void settle() => time.elapse(Duration.zero);
 
+  /// Starts the app with a signed-in merchant. [stored] is what the device kept from before.
+  void start({Map<String, String> stored = const {}}) {
+    app = TestApp();
+    app.secureStore.values.addAll(stored);
+    app.signIn(AccountFamily.client).ignore();
+    settle();
+  }
+
   /// A test with a signed-in merchant whose wallet holds 15.0000, or cannot be read, under fake time.
   void formTest(String description, void Function() body, {bool walletFails = false}) => test(description, () {
     fakeAsync((async) {
       time = async;
-      app = TestApp();
-      app.signIn(AccountFamily.client).ignore();
-      settle();
+      start();
       walletFails
           ? app.api.problem('GET', _walletRoute, 500, 'INTERNAL_ERROR')
           : app.api.reply('GET', _walletRoute, merchantWallet('15.0000'));
@@ -230,29 +240,39 @@ void main() {
       expect(open().draft.values['imei'], imei);
     });
 
-    formTest('keeps the key for the same order after a lost connection, and takes a new one after a change', () {
+    formTest('keeps the key after a lost connection, also for other entries, and says that it may have worked', () {
       reachReview();
       app.api.on('POST', _orders, (_) => FakeReply.unreachable());
       place();
-      expect((open().refusal! as OrderFailed).failure, isA<NetworkFailure>());
+      expect(open().refusal, isA<OrderUnsure>().having((r) => r.failure, 'failure', isA<NetworkFailure>()));
       expect(open().step, OrderStep.review);
       place();
       form().editDetails();
       form().setField('imei', otherImei);
       form().proceed();
       place();
-      final [first, again, changed] = keys();
-      expect(again, first);
-      expect(changed, isNot(first));
+      expect(keys(), hasLength(3));
+      expect(keys().toSet(), hasLength(1));
       expect(serviceReads(), 4);
     });
 
-    formTest('takes a new key after the API says the key was used', () {
+    formTest('says that the order before went through when the API knows its key from other entries', () {
       reachReview();
+      app.api.on('POST', _orders, (_) => FakeReply.unreachable());
+      place();
+      form().editDetails();
+      form().setField('imei', otherImei);
+      form().proceed();
       app.api.problem('POST', _orders, 409, ApiCodes.idempotencyKeyReused);
       place();
+      expect(open().refusal, isA<EarlierOrderPlaced>().having((r) => r.orderId, 'orderId', isNull));
+      expect(open().placedOrderId, isNull);
+      app.api.on('POST', _orders, _placed);
       place();
-      expect(keys().toSet(), hasLength(2));
+      expect(open().placedOrderId, 901);
+      final [first, refused, placed] = keys();
+      expect(refused, first);
+      expect(placed, isNot(first));
     });
 
     formTest('takes an answer without an order as a failed send and keeps the key', () {
@@ -260,7 +280,7 @@ void main() {
       app.api.reply('POST', _orders, {'orders': <Object>[]});
       place();
       expect(open().placedOrderId, isNull);
-      expect((open().refusal! as OrderFailed).failure, isA<InvalidResponseFailure>());
+      expect((open().refusal! as OrderUnsure).failure, isA<InvalidResponseFailure>());
       place();
       expect(keys().toSet(), hasLength(1));
     });
@@ -324,7 +344,7 @@ void main() {
       });
     }
 
-    formTest('keeps the key of this account when a send of the previous one succeeds late', () {
+    formTest('keeps the key of this account when a send of the previous account succeeds late', () {
       reachReview();
       final previous = Completer<FakeReply>();
       final current = Completer<FakeReply>();
@@ -335,7 +355,7 @@ void main() {
       place();
       app.container.read(sessionControllerProvider.notifier).signOut().ignore();
       settle();
-      app.signIn(AccountFamily.client).ignore();
+      app.signIn(AccountFamily.client, account: {'id': 78}).ignore();
       settle();
       form().setField('imei', imei);
       form().proceed();
@@ -583,12 +603,17 @@ void main() {
       expect(open().placedOrderId, 901);
     });
 
-    formTest('of a service that is gone leaves no form', () {
+    formTest('of a service that was switched off sends nothing, and what was entered waits for it', () {
       reachReview();
       app.api.problem('GET', _serviceRoute, 404, ApiCodes.notFound);
       place();
-      expect(state(), isA<OrderFormUnavailable>());
       expect(sends(), isEmpty);
+      expect(open().isSending, isFalse);
+      expect(open().reloadFailure, isA<ApiFailure>().having((f) => f.status, 'status', 404));
+      expect(open().draft.values, {'imei': imei});
+      serviceNow(serviceAnswer());
+      place();
+      expect(open().placedOrderId, 901);
     });
 
     formTest('shows the details when the quantity had to change', () {
@@ -662,6 +687,28 @@ void main() {
       expect(open().isSending, isFalse);
       expect(open().step, OrderStep.details);
       expect(open().messages[inputBox('note')], 'This field is required.');
+    });
+
+    formTest('names a box that is gone before anything is paid, and leaves it out with the next tap', () {
+      openForm(serviceAnswer(fields: [imeiField, field('note', required: false), field('colour', required: false)]));
+      form()
+        ..setField('imei', imei)
+        ..setField('note', 'Blue');
+      expect(form().proceed(), isNull);
+      // Nothing was typed for the colour, so nobody misses it.
+      serviceNow(serviceAnswer());
+      place();
+      expect(sends(), isEmpty);
+      expect(open().isSending, isFalse);
+      expect(open().step, OrderStep.review);
+      final label = field('note')['label'];
+      expect(
+        (open().refusal! as OrderFailed).message,
+        'This service no longer asks for: $label. Check the order, then pay again.',
+      );
+      place();
+      expect((sends().single.body! as Map)['inputs'], {'imei': imei});
+      expect(open().placedOrderId, 901);
     });
 
     formTest('runs once for two taps, holds the form and drops a read that was running', () {
@@ -804,6 +851,19 @@ void main() {
       expect(readsBehind(), [2, 2]);
     });
 
+    formTest('leaves open what stays in the wallet, which may have paid already', () {
+      reachReview();
+      expect(open().afterOrder, isNotNull);
+      app.api
+        ..on('POST', _orders, (_) => FakeReply.unreachable())
+        ..reply('GET', _walletRoute, merchantWallet('1.0000'));
+      place();
+      time.elapse(second);
+      expect(open().refusal, isA<OrderUnsure>());
+      expect(open().available, Money.parse('1', 'USD'));
+      expect((open().afterOrder, open().isLowBalance), (null, false));
+    });
+
     formTest('is not an ordinary refusal, which reads nothing', () {
       behind();
       reachReview();
@@ -876,17 +936,16 @@ void main() {
       expect(keys().toSet(), hasLength(1));
     });
 
-    formTest('is over once the API refuses the order', () {
+    formTest('is what the form holds once the API refuses the order', () {
       lose(serviceAnswer(), serviceAnswer(max: 10));
       app.api.problem('POST', _orders, 409, ApiCodes.insufficientFunds);
       place();
       app.api.on('POST', _orders, _placed);
       place();
       expect(sends().last.body, containsPair('quantity', 1));
-      expect(keys().last, isNot(keys().first));
     });
 
-    formTest('is not used once something else was entered', () {
+    formTest('is something else once something else was entered, with the same key', () {
       lose(serviceAnswer(), serviceAnswer());
       form().setField('imei', otherImei);
       app.api.on('POST', _orders, _placed);
@@ -895,6 +954,94 @@ void main() {
         'serviceId': 42,
         'inputs': {'imei': otherImei},
       });
+      expect(keys().toSet(), hasLength(1));
+      expect(open().placedOrderId, 901);
+    });
+  });
+
+  group('the next form after an order without an answer', () {
+    /// Another opening of the same page. The answer to its order is [answer].
+    void orderAgain(ReplyWith answer) {
+      openForm();
+      form().setField('imei', imei);
+      form().proceed();
+      app.api.on('POST', _orders, answer);
+      place();
+    }
+
+    /// Orders from a page that is left before the answer, and gives the function that ends its request.
+    void Function(FakeReply answer) leaveBehind() {
+      app.api.reply('GET', _serviceRoute, serviceAnswer());
+      final page = app.container.listen(orderFormProvider(42), (_, _) {});
+      settle();
+      form().setField('imei', imei);
+      form().proceed();
+      final answer = Completer<FakeReply>();
+      app.api.on('POST', _orders, (_) => answer.future);
+      place();
+      page.close();
+      settle();
+      return (reply) {
+        answer.complete(reply);
+        settle();
+      };
+    }
+
+    formTest('says that the first went through, leads to it, and orders once more only when asked', () {
+      leaveBehind()(FakeReply.unreachable());
+      orderAgain(_replayed);
+      expect(open().refusal, isA<EarlierOrderPlaced>().having((r) => r.orderId, 'orderId', 901));
+      expect(open().placedOrderId, isNull);
+      expect(open().isSending, isFalse);
+      expect(open().step, OrderStep.review);
+      app.api.on('POST', _orders, _placed);
+      place();
+      expect(open().placedOrderId, 901);
+      final [first, replay, second] = keys();
+      expect(replay, first);
+      expect(second, isNot(first));
+    });
+
+    formTest('simply orders when the first never arrived', () {
+      leaveBehind()(FakeReply.unreachable());
+      orderAgain(_placed);
+      expect(open().placedOrderId, 901);
+      expect(open().refusal, isNull);
+      expect(keys().toSet(), hasLength(1));
+    });
+
+    formTest('says so also after the app was started again', () {
+      leaveBehind()(FakeReply.unreachable());
+      final first = keys().single;
+      start(stored: app.secureStore.values);
+      app.api.reply('GET', _walletRoute, merchantWallet('15.0000'));
+      orderAgain(_replayed);
+      expect(keys().single, first);
+      expect(open().refusal, isA<EarlierOrderPlaced>());
+    });
+
+    formTest('takes a key of its own once the first has its answer, also when nobody was there for it', () {
+      leaveBehind()(_placed(sends().last));
+      orderAgain(_placed);
+      expect(open().placedOrderId, 901);
+      expect(keys().toSet(), hasLength(2));
+    });
+
+    formTest('asks for the first while its request still runs, and its answer comes too late to change that', () {
+      final end = leaveBehind();
+      orderAgain((_) => problemReply(409, ApiCodes.idempotencyInProgress));
+      app.api.on('POST', _orders, _replayed);
+      end(_placed(sends().first));
+      time.elapse(second);
+      expect(keys().toSet(), hasLength(1));
+      expect(open().refusal, isA<EarlierOrderPlaced>().having((r) => r.orderId, 'orderId', 901));
+    });
+
+    formTest('has no key to ask with while the device keeps its secure storage closed, and orders all the same', () {
+      app.secureStore.isLocked = true;
+      leaveBehind()(FakeReply.unreachable());
+      orderAgain(_placed);
+      expect(open().placedOrderId, 901);
       expect(keys().toSet(), hasLength(2));
     });
   });

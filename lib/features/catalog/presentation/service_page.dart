@@ -14,6 +14,7 @@ import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/validation/quantity_rule.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
@@ -66,8 +67,9 @@ class _ServicePageState extends ConsumerState<ServicePage> {
     final detail = answer.value;
     if (answer.hasValue && detail == null) return const _NotOnSale();
     final service = detail?.service ?? widget.known;
+    final refused = isRefusedAddress(widget.slug, answer.error);
     if (service == null && answer.hasError) {
-      return _MessagePage(child: FailureMessage(answer.error!, onRetry: readAgain));
+      return _MessagePage(child: refused ? const _Refused() : FailureMessage(answer.error!, onRetry: readAgain));
     }
 
     final heroTag = widget.known == null ? null : widget.heroTag;
@@ -79,6 +81,7 @@ class _ServicePageState extends ConsumerState<ServicePage> {
           : ServiceBar(
               service,
               perUnit: detail != null && detail.quantity.mode is! SingleQuantity,
+              readable: !refused,
               imei: widget.imei,
               quantity: widget.quantity,
             ),
@@ -107,8 +110,18 @@ class _ServicePageState extends ConsumerState<ServicePage> {
                                 waiting: const Breathing(label: _loading, child: ServiceAboutBones()),
                                 onRetry: readAgain,
                                 failure: (failure) => Padding(
-                                  padding: const EdgeInsets.fromLTRB(AppPage.side, 22, AppPage.side, 0),
-                                  child: FailureMessage(failure, onRetry: readAgain),
+                                  padding: const EdgeInsets.only(top: 20),
+                                  child: refused
+                                      ? const PartMessage(
+                                          icon: LucideIcons.fileText,
+                                          title: 'No description to show',
+                                          text: 'The details of this service cannot be shown in the app yet.',
+                                        )
+                                      : PartMessage.failure(
+                                          failure,
+                                          title: failure is NetworkFailure ? 'You are offline' : 'This did not work',
+                                          onRetry: readAgain,
+                                        ),
                                 ),
                                 builder: (detail) => Column(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -157,7 +170,7 @@ class _StatusGround extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final height = MediaQuery.paddingOf(context).top;
+    final height = MediaQuery.paddingOf(context).top + 60;
     final sheet = ServiceSheet.topOf(context);
     return Positioned(
       top: 0,
@@ -213,6 +226,30 @@ class _MessagePage extends StatelessWidget {
       padding: const EdgeInsets.all(AppPage.side),
       child: RiseIn(child: child),
     ),
+  );
+}
+
+/// The API takes no question about this service ([isRefusedAddress]).
+class _Refused extends StatelessWidget {
+  const _Refused();
+
+  @override
+  Widget build(BuildContext context) => StageMessage(
+    icon: LucideIcons.fileText,
+    title: 'This service cannot be shown in the app yet',
+    text: 'Our team will tell you about it and help you to order it.',
+    actions: [
+      AppButton(
+        'Contact support',
+        kind: ButtonKind.stage,
+        onTap: () => Go.of(context).to(const AppDestination.support()),
+      ),
+      AppButton(
+        'Browse services',
+        kind: ButtonKind.stageQuiet,
+        onTap: () => Go.of(context).to(const AppDestination.services()),
+      ),
+    ],
   );
 }
 

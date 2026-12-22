@@ -66,7 +66,8 @@ class ImeiBoxes extends StatelessWidget {
 
   Widget _digit(BuildContext context, int index, Color ink) => PopIn(
     play: arrives,
-    order: index,
+    // Two at a time, so that the last one is not long in coming.
+    order: index ~/ 2,
     child: FittedBox(
       fit: BoxFit.scaleDown,
       child: Text(

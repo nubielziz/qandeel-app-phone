@@ -69,7 +69,8 @@ const _fieldSentences = {
   'custom': 'This value is not valid.',
   'not_account_email': 'Use the email of the account you are signed in with.',
   'WEAK_PASSWORD':
-      'Use 10–128 characters, at least 5 different ones, no common words, sequences, or parts of your name or email.',
+      'Use 10–128 characters, at least 5 different ones, no common words, sequences, parts of your name or email, or the '
+      'password you are using now.',
   'INVALID_IMEI': 'Enter a valid 15-digit IMEI (the last digit is a check digit).',
   'too_many_imeis': 'Enter at most 30 IMEIs.',
   'duplicate_imei': 'An IMEI of this list appears more than once.',

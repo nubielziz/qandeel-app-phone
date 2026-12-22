@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/common/security_check.dart';
 import 'package:imei_hub/app/ui/device/file_choice.dart';
 import 'package:imei_hub/app/ui/device/owner_check.dart';
 import 'package:imei_hub/app/ui/device/phone_channel.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
@@ -36,6 +37,9 @@ final class RecordingRoutes implements AppRoutes {
   final List<({Service service, String? imei, Object? heroTag})> services = [];
   final List<({Service service, String? imei, int? quantity})> orders = [];
   final List<({int serviceId, String? imei, int? quantity})> ordersAgain = [];
+
+  /// What each of [ordersAgain] brought back.
+  final List<Map<String, String>> inputsAgain = [];
   final List<({PlacedOrder order, Rect? from})> placedOrders = [];
   final List<String> searches = [];
 
@@ -54,8 +58,16 @@ final class RecordingRoutes implements AppRoutes {
       orders.add((service: service, imei: imei, quantity: quantity));
 
   @override
-  void orderAgain(int serviceId, {String? imei, int? quantity, bool replace = false}) =>
-      ordersAgain.add((serviceId: serviceId, imei: imei, quantity: quantity));
+  void orderAgain(
+    int serviceId, {
+    String? imei,
+    int? quantity,
+    Map<String, String> inputs = const {},
+    bool replace = false,
+  }) {
+    ordersAgain.add((serviceId: serviceId, imei: imei, quantity: quantity));
+    inputsAgain.add(inputs);
+  }
 
   @override
   void placed(PlacedOrder order, {Rect? from}) => placedOrders.add((order: order, from: from));
@@ -216,10 +228,11 @@ final class LiveScreen {
     await settle();
   }
 
-  /// Lets answers arrive that are on their way, and the time go by frame by frame.
-  Future<void> pass([int milliseconds = 500]) async {
+  /// Lets answers arrive that are on their way, and the time go by frame by frame: without [milliseconds] until what is new on
+  /// screen takes a tap.
+  Future<void> pass([int? milliseconds]) async {
     await tester.runAsync(pumpEventQueue);
-    for (var i = 0; i < milliseconds; i += 50) {
+    for (var i = 0; i < (milliseconds ?? Motion.calm.inMilliseconds + 100); i += 50) {
       await tester.pump(const Duration(milliseconds: 50));
     }
   }
@@ -231,7 +244,7 @@ final class LiveScreen {
     }
   }
 
-  /// Taps and waits for what follows. The target is scrolled into view first.
+  /// Taps and waits until what follows takes a tap itself. The target is scrolled into view first.
   Future<void> tap(Finder finder) async {
     await tester.ensureVisible(finder);
     await tester.pump();

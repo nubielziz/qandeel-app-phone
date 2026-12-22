@@ -11,6 +11,7 @@ import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
+import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/phone/country.dart';
@@ -752,7 +753,7 @@ void main() {
 
       await screen.tap(find.bySemanticsLabel(RegExp('^Category, ')));
       await screen.settle();
-      await screen.tap(find.text('OumseGsmToolPro'));
+      await screen.tap(find.descendant(of: find.byType(ListSheet), matching: find.text('Griffin-Unlocker')));
       await screen.settle();
       await screen.tap(find.bySemanticsLabel(RegExp('^Type, ')));
       await screen.settle();
@@ -762,7 +763,7 @@ void main() {
       expect(lastPrices(screen), isNot(contains('categoryId')), reason: 'it is of another type');
       await screen.tap(find.bySemanticsLabel(RegExp('^Category, ')));
       await screen.settle();
-      await screen.tap(find.text('Samsung Frp BY IMEI'));
+      await screen.tap(find.descendant(of: find.byType(ListSheet), matching: find.text('Samsung Frp BY IMEI')));
       await screen.settle();
 
       await screen.tap(find.text('Export CSV'));
@@ -773,6 +774,35 @@ void main() {
       });
       expect(screen.phone.saved.single.name, 'prices.csv');
       expect(find.text('File saved'), findsOneWidget);
+    });
+
+    testScreen('is narrowed to its own categories, also to one the shop does not show', (screen) async {
+      openShop(screen);
+      final licence = {
+        ...merchantServices.first,
+        'id': 900,
+        'name': 'Yearly licence',
+        'type': 'server',
+        'category': {'id': 77, 'name': 'Licenses'},
+      };
+      screen.api.on('GET', merchantRoute, (_) => rows([...merchantServices, licence]));
+      await screen.signIn(AccountFamily.client);
+      await screen.show(const PriceListPage());
+      await screen.tap(find.bySemanticsLabel(RegExp('^Category, ')));
+      await screen.settle();
+      expect(find.descendant(of: find.byType(ListSheet), matching: find.text('Licenses')), findsOneWidget);
+      // The shop has it, the merchant's list does not.
+      expect(find.text('Chimera Tool Activation & Credits'), findsNothing);
+      final reads = screen.api.sent('GET', merchantRoute).length;
+      await screen.tap(find.descendant(of: find.byType(ListSheet), matching: find.text('Licenses')));
+      await screen.settle();
+      expect(lastPrices(screen), containsPair('categoryId', ['77']));
+
+      // The second look reads nothing but the list itself.
+      await screen.tap(find.bySemanticsLabel(RegExp('^Category, ')));
+      await screen.settle();
+      expect(find.descendant(of: find.byType(ListSheet), matching: find.text('Licenses')), findsOneWidget);
+      expect(screen.api.sent('GET', merchantRoute), hasLength(reads + 1));
     });
 
     testScreen('stays when its export fails', (screen) async {

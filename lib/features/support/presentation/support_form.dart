@@ -166,16 +166,7 @@ class TicketFormFrame extends StatelessWidget {
   Widget build(BuildContext context) => AppPage(
     bar: const TopBar('New ticket'),
     child: FormFrame(
-      refusal: Refusal.of(
-        refusal,
-        action: switch (unsure) {
-          final unsure? when refusal?.isOutcomeUnknown ?? false => Padding(
-            padding: const EdgeInsets.only(top: 3),
-            child: Text(unsure, style: AppType.small.copyWith(color: context.colors.inkSoft)),
-          ),
-          _ => null,
-        },
-      ),
+      refusal: Refusal.of(refusal, unsure: unsure),
       button: AppButton(button, onTap: onSend, busy: isSending),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -48,6 +48,9 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
   AccessAccount? _account;
   ShopConfig? _config;
   ServiceDetail? _service;
+
+  /// The service of the checkout this form has opened.
+  ServiceDetail? _ordered;
   String _currency = '';
   RequestCancellation? _reading;
   Map<String, String> _errors = {};
@@ -62,6 +65,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
     _account = null;
     _config = null;
     _service = null;
+    _ordered = null;
     _reading = null;
     _errors = {};
     _problem = null;
@@ -106,6 +110,17 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
       if (ref.read(shopConfigProvider).hasError) ref.invalidate(shopConfigProvider);
       ref.invalidateSelf();
     }
+  }
+
+  /// Takes the form up again once the checkout it opened was left: with everything that was typed, and with the fields and the price
+  /// of today.
+  void takeUpAgain() {
+    // Another account or a new session has built the form again already.
+    if (state is! FormOpened) return;
+    _service = _ordered;
+    _sending = false;
+    _emit();
+    unawaited(_reprice(ref));
   }
 
   void setEmail(String email) {
@@ -188,6 +203,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
               ),
             ),
       );
+      _ordered = _service;
       _end(FormOpened(checkout.token));
     } on Failure catch (failure) {
       // A form that was closed meanwhile has nothing left to say the refusal on.
@@ -236,8 +252,8 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
   /// Puts each field error under its box; whatever has none becomes the message of the form.
   Future<void> _place(Ref ref, Failure failure) async {
     final reference = failureReference(failure);
-    var service = _service!;
-    final mainInput = service.fields.where((field) => field.isMainInput).firstOrNull;
+    final shown = _service!;
+    final mainInput = shown.fields.where((field) => field.isMainInput).firstOrNull;
     final mainPath = mainInput == null ? null : 'inputs.${mainInput.key}';
     var errors = failure is ApiFailure ? failure.fields : const <FieldFailure>[];
     if (failure.code == ApiCodes.invalidImei && mainPath != null) {
@@ -247,6 +263,13 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
         if (errors.isEmpty) FieldFailure(field: mainPath, code: ApiCodes.invalidImei),
       ];
     }
+    final refusesQuantity = errors.any((error) => error.field == 'quantity' && _quantityCodes.contains(error.code));
+    // Staff may have changed the fields or the quantities since they were read: the refusal speaks of those of today.
+    if (refusesQuantity || errors.any((error) => error.field.startsWith('inputs.'))) {
+      await _reprice(ref, refused: refusesQuantity);
+      if (isOver(ref) || state is! FormReady) return;
+    }
+    final service = _service!;
     final placed = placeFieldErrors(
       errors,
       drawnPaths(
@@ -266,17 +289,17 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
         reference: reference,
         wayOut: CheckoutWayOut.support,
       );
+    } else if (_dropped(errors, from: shown, now: service) case final dropped when dropped.isNotEmpty) {
+      _problem = CheckoutProblem(
+        'This service no longer asks for: ${dropped.join(', ')}. Check the form, then continue.',
+      );
     } else if (placed.unplaced case final refused?) {
       _problem = _unboxed(refused, reference);
     } else if (_errors.isEmpty) {
       _problem = CheckoutProblem(failureText(failure), reference: reference);
     }
 
-    if (!errors.any((error) => error.field == 'quantity' && _quantityCodes.contains(error.code))) return;
-    // Word it from the rule as it is today, which may not be the one the form was drawn with.
-    await _reprice(ref, refused: true);
-    if (isOver(ref) || state is! FormReady) return;
-    service = _service!;
+    if (!refusesQuantity) return;
     final text = service.quantity.invalidText;
     if (service.quantity.mode is RangeQuantity || service.quantity.mode is PackQuantity) {
       _errors['quantity'] = text;
@@ -284,6 +307,16 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> with Buil
       _errors.remove('quantity');
       _problem = CheckoutProblem(text, reference: reference);
     }
+  }
+
+  /// The names of the boxes that were filled in and refused because the service has them no more.
+  static List<String> _dropped(List<FieldFailure> errors, {required ServiceDetail from, required ServiceDetail now}) {
+    final kept = {for (final field in now.fields) field.key};
+    final refused = {for (final error in errors) error.field};
+    return [
+      for (final field in from.fields)
+        if (!kept.contains(field.key) && refused.contains('inputs.${field.key}')) field.label,
+    ];
   }
 
   /// The message of the form for a refused value it has no box for, so it has to name the value.

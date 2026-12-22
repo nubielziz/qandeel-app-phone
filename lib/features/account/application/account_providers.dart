@@ -20,11 +20,14 @@ final accountRepositoryProvider = Provider.family<AccountRepository, AccountFami
   return (account, ref.read(accountRepositoryProvider(account.family)));
 }
 
-/// Reads the account again after a call it made, also when the screen that asked is closed by now. Nothing happens when it
-/// is not signed in any more: the read would end a sign-in that waits for its next step.
-final accountReloadProvider = Provider<Future<void> Function(AccountScope)>(
+/// Reads the account again after a call it made, also when the screen that asked is closed by now. Returns what the API has now,
+/// or null when that cannot be told. Nothing happens when it is not signed in any more: the read would end a sign-in that waits
+/// for its next step.
+final accountReloadProvider = Provider<Future<AccountProfile?> Function(AccountScope)>(
   (ref) => (scope) async {
-    if (ref.read(accountScopeOrNullProvider) != scope) return;
-    await ref.read(sessionControllerProvider.notifier).reloadAccount();
+    if (ref.read(accountScopeOrNullProvider) != scope) return null;
+    if (await ref.read(sessionControllerProvider.notifier).reloadAccount() != null || !ref.mounted) return null;
+    final now = ref.read(accountProvider);
+    return now?.scope == scope ? now : null;
   },
 );

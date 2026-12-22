@@ -55,7 +55,7 @@ class ServiceAbout extends ConsumerWidget {
             const _Heading('Description'),
             StaffText(detail.description, folds: true),
           ],
-          _Needs(detail),
+          _Needs(detail, merchant: merchant),
           if (ordered) ...[
             const _Heading('How it runs'),
             _Runs(detail.service, merchant: merchant),
@@ -87,9 +87,10 @@ class _Heading extends StatelessWidget {
 
 /// The boxes of the order form, how many can be ordered and what staff ask the buyer to prepare.
 class _Needs extends StatelessWidget {
-  const _Needs(this.detail);
+  const _Needs(this.detail, {required this.merchant});
 
   final ServiceDetail detail;
+  final bool merchant;
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +103,8 @@ class _Needs extends StatelessWidget {
           note: _noteOf(field),
           end: field.required ? 'Required' : 'Optional',
         ),
+      if (merchant && service.type == ServiceType.file)
+        const _NeedRow(icon: LucideIcons.paperclip, title: 'Input file', note: 'Up to 25 MB', end: 'Required'),
       if (quantity.mode is! SingleQuantity)
         _NeedRow(
           icon: LucideIcons.layoutGrid,
@@ -245,7 +248,7 @@ class _Runs extends StatelessWidget {
   String get _process {
     if (service.availability == ServiceAvailability.inStock) return 'From stock, at once';
     if (service.type == ServiceType.file) return 'Handled by our team';
-    return merchant ? 'Sent through the API' : 'Starts after the payment';
+    return 'Starts after the payment';
   }
 }
 

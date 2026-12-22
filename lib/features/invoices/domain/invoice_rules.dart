@@ -3,6 +3,7 @@ import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/money_format.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/features/wallet/domain/payment_method.dart';
+import 'package:imei_hub/features/wallet/domain/receipt.dart';
 import 'package:imei_hub/features/wallet/domain/refusal.dart';
 import 'package:imei_hub/features/wallet/domain/top_up_amount.dart';
 import 'package:meta/meta.dart';
@@ -34,7 +35,17 @@ String? invoiceAmountProblem(Money? amount, PaymentMethod method) {
 /// What a refused new invoice says. [method] gives the numbers of a sentence about the amount.
 List<Refusal> invoiceCreateRefusals(Failure failure, {PaymentMethod? method}) {
   if (failure.code == ApiCodes.conflict) {
-    return const [Refusal('You already have five unpaid top-up invoices. Pay one of them first, or try again later.')];
+    return const [
+      Refusal('You already have five unpaid top-up invoices. Pay one of them first, or ask support to close one.'),
+    ];
+  }
+  if (failure.leavesDoubt) {
+    return const [
+      Refusal(
+        'We could not confirm your invoice, so it may have been created. Open your invoices, or try again: the same one is '
+        'never created twice.',
+      ),
+    ];
   }
   return fieldRefusals(failure, {
     'amount': (problem) => switch (problem.code) {
@@ -62,8 +73,7 @@ List<Refusal> invoiceReceiptRefusals(Failure failure) {
     ];
   }
   return fieldRefusals(failure, {
-    'fileId': (problem) => problem.code == 'required' ? 'Attach your receipt.' : fieldText(problem),
-    'reference': fieldText,
+    ...receiptWording,
     'gatewayId': (problem) => problem.code == 'required' ? 'Choose the payment method you used.' : fieldText(problem),
   });
 }

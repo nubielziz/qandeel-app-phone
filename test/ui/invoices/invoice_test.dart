@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/common/transfer_steps.dart';
 import 'package:imei_hub/app/ui/device/file_choice.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
@@ -321,6 +323,40 @@ void main() {
     expect(find.text('We are checking your receipt'), findsOneWidget);
     expect(find.text('Send receipt'), findsNothing);
     expect(screen.api.sent('POST', _receiptPath), hasLength(1));
+  });
+
+  for (final (end, payments, mark) in [
+    ('that was voided has no mark of a refusal', <Map<String, Object?>>[], false),
+    ('whose receipt was rejected keeps its mark', [payment(status: 'rejected', receipt: 9001)], true),
+  ]) {
+    testScreen('the ring of an invoice $end', (screen) async {
+      await _open(screen, invoiceDetail(invoice: {'status': 'void'}, payments: payments, instructions: null));
+      expect(screen.tester.widget<OrderOrbit>(find.byType(OrderOrbit)).mark, mark);
+    });
+  }
+
+  testScreen('a second quick tap on Try again leaves one box of each kind', (screen) async {
+    await _open(screen, invoiceDetail());
+    screen.files.files = [receiptFile];
+    screen.api.on('POST', '/client/files', (_) => FakeReply.unreachable());
+    await screen.tap(find.text('Choose file'));
+    await screen.settle();
+    for (var tap = 0; tap < 2; tap++) {
+      await screen.tester.tap(find.bySemanticsLabel('Try again').last);
+      // The try is seen on its way, fails at once, and the next tap comes while the box before is still fading.
+      await screen.tester.pump();
+      await screen.tester.runAsync(pumpEventQueue);
+      await screen.tester.pump(const Duration(milliseconds: 20));
+      await screen.tester.pump(const Duration(milliseconds: 40));
+    }
+    expect(screen.tester.takeException(), isNull);
+    expect(screen.api.sent('POST', '/client/files'), hasLength(3));
+  });
+
+  testScreen('the check of a finished upload draws itself', (screen) async {
+    await _open(screen, invoiceDetail());
+    await _addReceipt(screen);
+    expect(find.descendant(of: find.byType(ReceiptBox), matching: find.byType(DrawnIcon)), findsOneWidget);
   });
 
   testScreen('a receipt that staff reject later leaves an empty form for another one', (screen) async {

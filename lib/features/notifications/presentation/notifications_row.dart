@@ -15,6 +15,7 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/features/notifications/domain/notification_item.dart';
 import 'package:imei_hub/features/notifications/domain/price_change.dart';
+import 'package:imei_hub/features/notifications/presentation/notification_mark.dart';
 
 const _tile = 42.0;
 const _padding = EdgeInsets.all(14);
@@ -33,30 +34,8 @@ String? _nameOf(NotificationCategory category) => switch (category) {
   NotificationCategory.unknown => null,
 };
 
-/// What happened says more than its category, where the API names it.
-(LucideIcon, Tone?) _markOf(NotificationItem item) => switch (item.event) {
-  'order.completed' => (LucideIcons.circleCheck, Tone.success),
-  'order.failed' => (LucideIcons.rotateCcw, Tone.danger),
-  'deposit.approved' => (LucideIcons.arrowDownLeft, Tone.success),
-  'invoice.paid' => (LucideIcons.receipt, Tone.success),
-  'wallet.low_balance' => (LucideIcons.wallet, Tone.warning),
-  _ => switch (item.category) {
-    NotificationCategory.announcement => (LucideIcons.megaphone, null),
-    NotificationCategory.marketing => (LucideIcons.badgeDollarSign, null),
-    NotificationCategory.order => (LucideIcons.clipboardList, null),
-    NotificationCategory.payment => (LucideIcons.creditCard, null),
-    NotificationCategory.wallet => (LucideIcons.wallet, null),
-    NotificationCategory.billing => (LucideIcons.receipt, null),
-    NotificationCategory.support => (LucideIcons.headset, null),
-    NotificationCategory.account => (LucideIcons.userRound, null),
-    NotificationCategory.alert => (LucideIcons.triangleAlert, Tone.warning),
-    NotificationCategory.price => (LucideIcons.tag, Tone.accent),
-    NotificationCategory.unknown => (LucideIcons.bell, null),
-  },
-};
-
 /// One notification as a card: what it is about, when it came, what it says, and the prices of a price notice.
-class NotificationRow extends StatelessWidget {
+class NotificationRow extends ConsumerWidget {
   const NotificationRow(this.item, {required this.onTap, required this.onPrice, super.key});
 
   final NotificationItem item;
@@ -68,9 +47,9 @@ class NotificationRow extends StatelessWidget {
   final VoidCallback? Function(PriceLine line) onPrice;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final (icon, tone) = _markOf(item);
+    final (icon, tone) = notificationMark(item);
     final card = Padding(
       padding: _padding,
       child: Row(
@@ -98,7 +77,7 @@ class NotificationRow extends StatelessWidget {
                 if (item.prices.isNotEmpty) ...[
                   const SizedBox(height: 9),
                   _Prices(item, onPrice: onPrice),
-                ] else if (item.body.isNotEmpty) ...[
+                ] else if (item.body.isNotEmpty && !(item.namesBalance && hidesBalance(ref))) ...[
                   const SizedBox(height: 1),
                   Text(item.body, style: AppType.small.copyWith(color: colors.inkSoft)),
                 ],

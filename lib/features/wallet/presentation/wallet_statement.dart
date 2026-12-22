@@ -83,18 +83,18 @@ class WalletStatement extends ConsumerWidget {
               statement,
               waiting: const _Bones(),
               onRetry: () => ref.invalidate(statementProvider),
-              failure: (failure) => WalletPartMessage.failure(
+              failure: (failure) => PartMessage.failure(
                 failure,
                 title: 'We could not load the statement',
                 onRetry: () => ref.invalidate(statementProvider),
               ),
               builder: (_) => narrowed
-                  ? const WalletPartMessage(
+                  ? const PartMessage(
                       icon: LucideIcons.calendar,
                       title: 'Nothing in this period',
                       text: 'Try other dates, or clear them to see every transaction.',
                     )
-                  : WalletPartMessage(
+                  : PartMessage(
                       icon: LucideIcons.receipt,
                       title: 'No transactions yet',
                       text: family.isMerchant

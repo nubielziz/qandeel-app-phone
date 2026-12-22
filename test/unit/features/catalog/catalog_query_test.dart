@@ -60,6 +60,11 @@ void main() {
       expect(CatalogQuery(search: '${'x' * 99}😀').search, 'x' * 99);
     });
 
+    test('reads the digits of an Arabic keyboard, as an IMEI is typed there', () {
+      expect(CatalogQuery(search: '٣٥٦٩٣٨٠٣٥٦٤٣٨٠٩').search, '356938035643809');
+      expect(CatalogQuery(search: 'iPhone ۱۶').search, 'iPhone 16');
+    });
+
     test('offers six sorts for each kind of list, the other kind\'s sort becomes the default', () {
       expect(ServiceSort.offered(search: false), [
         ServiceSort.group,

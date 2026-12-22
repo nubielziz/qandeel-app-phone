@@ -219,8 +219,12 @@ abstract class _TopUpActionController extends AccountActionNotifier<TopUp> {
   }
 
   /// Sends the action; [body] is what it says, and the same one again uses the same key. The answer replaces what is shown,
-  /// and a top-up that moved on is read again.
-  Future<TopUp> _act(Object? body, Future<TopUp> Function(TopUpRepository repository, String key) send) async {
+  /// and a top-up that moved on is read again. When the answer is lost, the top-up says whether the action [isDone].
+  Future<TopUp> _act(
+    Object? body,
+    Future<TopUp> Function(TopUpRepository repository, String key) send, {
+    required bool Function(TopUp topUp) isDone,
+  }) async {
     final ref = this.ref;
     ref.requireFamily(AccountFamily.store);
     final views = ref.read(walletViewsProvider);
@@ -235,7 +239,16 @@ abstract class _TopUpActionController extends AccountActionNotifier<TopUp> {
       views.refresh();
       return topUp;
     } on Failure catch (failure) {
-      if (failure.isOutcomeUnknown || hasMovedOn(failure)) views.refresh(topUp: id);
+      if (failure.isOutcomeUnknown && ref.read(topUpProvider(id).exists)) {
+        final reading = ref.read(topUpProvider(id).notifier).refresh();
+        views.refresh();
+        final unread = await reading;
+        if (isOver(ref)) throw const CancelledFailure();
+        final topUp = unread == null ? ref.read(topUpProvider(id)).value : null;
+        if (topUp != null && isDone(topUp)) return topUp;
+      } else if (failure.isOutcomeUnknown || hasMovedOn(failure)) {
+        views.refresh(topUp: id);
+      }
       rethrow;
     }
   }
@@ -247,12 +260,13 @@ final class TopUpReceiptController extends _TopUpActionController {
 
   /// [fileId] is the uploaded receipt; [reference] is what is printed on the transfer, and may be empty.
   Future<TopUp?> send({required int? fileId, String reference = ''}) => perform(() {
-    final note = reference.trim();
+    final note = latinDigits(reference.trim());
     checkReceipt(fileId: fileId, reference: note);
-    return _act([
-      fileId,
-      note,
-    ], (repository, key) => repository.sendReceipt(id, fileId: fileId!, reference: note, idempotencyKey: key));
+    return _act(
+      [fileId, note],
+      (repository, key) => repository.sendReceipt(id, fileId: fileId!, reference: note, idempotencyKey: key),
+      isDone: (topUp) => topUp.hasReceipt,
+    );
   });
 }
 
@@ -264,7 +278,13 @@ final topUpReceiptProvider = NotifierProvider.autoDispose.family<TopUpReceiptCon
 final class TopUpCancelController extends _TopUpActionController {
   TopUpCancelController(super.id);
 
-  Future<TopUp?> cancel() => perform(() => _act(null, (repository, key) => repository.cancel(id, idempotencyKey: key)));
+  Future<TopUp?> cancel() => perform(
+    () => _act(
+      null,
+      (repository, key) => repository.cancel(id, idempotencyKey: key),
+      isDone: (topUp) => topUp.status == TopUpStatus.cancelled,
+    ),
+  );
 }
 
 final topUpCancelProvider = NotifierProvider.autoDispose.family<TopUpCancelController, ActionState<TopUp>, int>(

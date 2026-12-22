@@ -94,7 +94,7 @@ class HomeCheckout extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final merchant = ref.watch(accountProvider.select((account) => account?.family.isMerchant ?? false));
-    final unfinished = ref.watch(unfinishedCheckoutProvider);
+    final unfinished = ref.watch(checkoutOfferProvider);
     return Opening(
       child: merchant || unfinished == null
           ? null
@@ -130,7 +130,7 @@ class HomeTypes extends ConsumerWidget {
       ref.watch(shopConfigProvider),
       waiting: Breathing(
         label: 'Loading the kinds of services',
-        child: _rows(context, List.filled(3, const _TypeBones())),
+        child: _rows(context, List.filled(defaultServiceTypes.length, const _TypeBones())),
       ),
       onRetry: ref.read(shopConfigProvider.notifier).refresh,
       // The shop has these while its settings cannot be read, as its menu does.
@@ -291,35 +291,17 @@ class HomeBanners extends ConsumerWidget {
   const HomeBanners({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Loaded(
-    ref.watch(homeBannersProvider),
-    waiting: Breathing(
-      label: 'Loading the banners',
-      child: LayoutBuilder(
-        builder: (context, room) {
-          final width = _Banners.widthIn(room.maxWidth);
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(AppPage.side, 16, AppPage.side, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              heightFactor: 1,
-              child: Bone(width: width, height: width / _Banners.usualRatio, radius: _Banners.radius),
-            ),
-          );
-        },
-      ),
-    ),
-    onRetry: ref.read(homeBannersProvider.notifier).refresh,
-    failure: (_) => const SizedBox.shrink(),
-    builder: (banners) => banners.isEmpty ? const SizedBox.shrink() : _Banners(banners),
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Nothing holds their place: whether the shop has any is only known with the answer.
+    final banners = ref.watch(homeBannersProvider).value ?? const [];
+    return Opening(child: banners.isEmpty ? null : _Banners(banners));
+  }
 }
 
 class _Banners extends StatefulWidget {
   const _Banners(this.banners);
 
   static const radius = 22.0;
-  static const usualRatio = 1.5;
   static const _gap = 10.0;
 
   /// What the next banner shows of itself.

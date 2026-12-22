@@ -5,6 +5,7 @@ import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/core/validation/quantity_rule.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_controller.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_state.dart';
 import 'package:imei_hub/features/checkout/application/checkout_problem.dart';
@@ -369,6 +370,30 @@ void main() {
       expect(app.form.estimatedTotal, Money.parse('11.5200', 'GBP'));
       expect(app.form.estimatedTax, Money.parse('1.9200', 'GBP'));
     });
+
+    test('the tax of several is rounded once, as the checkout does it', () async {
+      // One alone costs 0.50 and 0.095 tax, which is 0.10 in whole cents. Ten are 5.95, not 6.00.
+      final app = _guest(
+        service: serviceJson({
+          ...rule(1, 10),
+          'price': {
+            'currency': 'GBP',
+            'fxRate': '1',
+            'net': '0.5000',
+            'tax': '0.1000',
+            'gross': '0.6000',
+            'taxRate': '19.0000',
+          },
+        }),
+      );
+      await app.open();
+      app.controller.setCountry('DE');
+      await settle();
+      expect(app.form.estimatedTotal, Money.parse('0.6000', 'GBP'));
+      app.controller.setQuantity('10');
+      expect(app.form.estimatedTax, Money.parse('0.9500', 'GBP'));
+      expect(app.form.estimatedTotal, Money.parse('5.9500', 'GBP'));
+    });
   });
 
   group('the indicative price', () {
@@ -605,6 +630,151 @@ void main() {
       final app = await refusedQuantity(rule(1, 10), rule(1, 1));
       expect(app.form.errors, isEmpty);
       expect(app.form.problem!.message, 'This service sells 1 per order.');
+    });
+  });
+
+  group('boxes that staff change while the form is open', () {
+    Map<String, Object?> box(
+      String key,
+      String label, {
+      String type = 'text',
+      bool required = false,
+      List<String> options = const [],
+    }) => {
+      'key': key,
+      'label': label,
+      'fieldType': type,
+      'options': options,
+      'required': required,
+      'isMainInput': key == 'imei',
+    };
+    final device = box('imei', 'IMEI', type: 'imei', required: true);
+
+    /// The form with [before] is sent as [typed] while the service already asks for [now], and is refused for [refused].
+    Future<TestApp> changed(
+      List<Map<String, Object?>> before,
+      List<Map<String, Object?>>? now, {
+      required ({String field, String code}) refused,
+      Map<String, String> typed = const {},
+    }) async {
+      final app = _guest(service: serviceJson({'fields': before}));
+      app.api
+        ..problem('POST', sessions, 422, 'VALIDATION_FAILED', errors: [refused])
+        ..reply('POST', sessions, checkoutJson(), status: 201);
+      await app.open();
+      await app.fill();
+      typed.forEach(app.controller.setInput);
+      now == null
+          ? app.api.problem('GET', serviceRoute, 500, 'INTERNAL_ERROR')
+          : app.api.reply('GET', serviceRoute, serviceJson({'fields': now}));
+      await app.submit();
+      expect(app.form.sending, isFalse);
+      return app;
+    }
+
+    test('one that is gone is named, and what was typed there is not sent again', () async {
+      final app = await changed(
+        [device, box('remark', 'Remark')],
+        [device],
+        refused: (field: 'inputs.remark', code: 'unknown_field'),
+        typed: {'remark': 'Blue'},
+      );
+      expect(app.form.service.fields.map((field) => field.key), ['imei']);
+      expect(app.form.errors, isEmpty);
+      expect(app.form.problem!.message, 'This service no longer asks for: Remark. Check the form, then continue.');
+      await app.submit();
+      expect((app.created.last.body! as Map)['inputs'], {'imei': imei});
+      expect(app.state, isA<FormOpened>());
+    });
+
+    test('a new one is there, with the word that it is missing', () async {
+      final app = await changed(
+        [device],
+        [device, box('serial', 'Serial number', type: 'serial', required: true)],
+        refused: (field: 'inputs.serial', code: 'required'),
+      );
+      expect(app.form.service.fields.map((field) => field.key), ['imei', 'serial']);
+      expect(app.form.errors, {'inputs.serial': 'This field is required.'});
+      expect(app.form.problem, isNull);
+    });
+
+    test('one with other choices offers those of today', () async {
+      Map<String, Object?> network(List<String> options) =>
+          box('network', 'Network', type: 'select', required: true, options: options);
+      final app = await changed(
+        [
+          device,
+          network(['O2 UK', 'EE UK']),
+        ],
+        [
+          device,
+          network(['EE UK', 'Three UK']),
+        ],
+        refused: (field: 'inputs.network', code: 'invalid_option'),
+        typed: {'network': 'O2 UK'},
+      );
+      expect(app.form.service.fields.last.options, ['EE UK', 'Three UK']);
+      expect(app.form.errors, {'inputs.network': 'Choose one of the offered options.'});
+    });
+
+    test('keep the refusal under the box on screen when they cannot be read', () async {
+      final app = await changed(
+        [device, box('serial', 'Serial number', type: 'serial')],
+        null,
+        refused: (field: 'inputs.serial', code: 'invalid_format'),
+      );
+      expect(app.form.errors.keys, ['inputs.serial']);
+      expect(app.form.problem, isNull);
+    });
+  });
+
+  group('the way back from the checkout', () {
+    test('finds what was typed, with the price of today, and can open another checkout', () async {
+      final app = _guest(service: serviceJson(rule(1, 10)))..api.reply('POST', sessions, checkoutJson(), status: 201);
+      await app.open();
+      await app.fill();
+      app.controller.setQuantity('4');
+      await app.submit();
+      expect(app.state, isA<FormOpened>());
+      final before = app.priceReads.length;
+      app.api.reply('GET', serviceRoute, serviceJson(rule(1, 5)));
+      app.controller.takeUpAgain();
+      expect(app.form.quantity, '4');
+      expect(app.form.inputs, {'imei': imei});
+      expect((app.form.email, app.form.country, app.form.sending), ('buyer@example.com', 'GB', false));
+      await settle();
+      expect(app.priceReads, hasLength(before + 1));
+      expect(app.form.service.quantity.mode, isA<RangeQuantity>().having((range) => range.max, 'max', 5));
+      expect(app.form.pricing, isFalse);
+      await app.submit();
+      expect(app.created, hasLength(2));
+      expect(app.created.last.body, app.created.first.body);
+      expect(app.state, isA<FormOpened>());
+    });
+
+    test('finds that the service is gone, when it is', () async {
+      final app = _guest()..api.reply('POST', sessions, checkoutJson(), status: 201);
+      await app.open();
+      await app.fill();
+      await app.submit();
+      app.api.problem('GET', serviceRoute, 404, 'NOT_FOUND');
+      app.controller.takeUpAgain();
+      await settle();
+      expect((app.state as FormClosed).reason, CheckoutClosedReason.gone);
+    });
+
+    test('brings nothing back of an account that left meanwhile', () async {
+      final app = checkoutApp()..api.reply('POST', sessions, checkoutJson(), status: 201);
+      await signInRetail(app);
+      await app.open();
+      app.controller.setInput('imei', imei);
+      await app.submit();
+      expect(app.state, isA<FormOpened>());
+      app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+      await settle();
+      expect(app.state, isA<FormSignIn>());
+      app.controller.takeUpAgain();
+      expect(app.state, isA<FormSignIn>());
     });
   });
 

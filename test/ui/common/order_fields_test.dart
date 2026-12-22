@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
+import 'package:imei_hub/app/ui/icons/app_icon.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/pop_in.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
@@ -143,6 +146,52 @@ void main() {
       expectBoxed(_imei);
       expect(form.sent.last, '35-693803-564380-9');
       expect(screen.tester.testTextInput.isVisible, isFalse);
+    });
+
+    /// How much of each digit and how much of the check under them is seen.
+    (List<double>, double) shown(LiveScreen screen) => (
+      [
+        for (final digit in screen.tester.widgetList<FadeTransition>(
+          find.descendant(of: find.byType(PopIn), matching: find.byType(FadeTransition)),
+        ))
+          digit.opacity.value,
+      ],
+      screen.tester
+          .widget<AppIcon>(find.descendant(of: find.byType(DrawnIcon), matching: find.byType(AppIcon)).first)
+          .progress!
+          .value,
+    );
+
+    void expectAllThere(LiveScreen screen) {
+      final (digits, check) = shown(screen);
+      expect(digits, List.filled(15, 1.0));
+      expect(check, 1);
+    }
+
+    testScreen('has the digits and the check of a number that was not typed simply there', (screen) async {
+      form = _Form(_field(OrderFieldType.imei), _imei);
+      // One frame only: nothing is on its way.
+      await screen.tester.pumpWidget(themed(form.page));
+      expectAllThere(screen);
+
+      form.value.value = '';
+      await screen.tester.pump();
+      form.value.value = _other;
+      await screen.tester.pump();
+      expectAllThere(screen);
+    });
+
+    testScreen('lets the digits of a typed number come in within half a second', (screen) async {
+      form = _Form(_field(OrderFieldType.imei));
+      await screen.show(form.page);
+      await screen.type(_box, _imei);
+      await screen.tester.pump();
+      expect(shown(screen).$1.last, 0);
+      expect(shown(screen).$2, lessThan(1));
+      for (var i = 0; i < 22; i++) {
+        await screen.tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(shown(screen).$1, List.filled(15, 1.0));
     });
 
     testScreen('can be typed again, with the keyboard open', (screen) async {

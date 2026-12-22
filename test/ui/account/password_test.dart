@@ -236,7 +236,8 @@ void main() {
       'newPassword',
       'WEAK_PASSWORD',
       _nextBox,
-      'Use 10–128 characters, at least 5 different ones, no common words, sequences, or parts of your name or email.',
+      'Use 10–128 characters, at least 5 different ones, no common words, sequences, parts of your name or email, or the '
+          'password you are using now.',
     ),
   ]) {
     testScreen('$code stands under its box, which takes the focus, and the form can be sent again', (screen) async {

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
+import 'package:imei_hub/app/ui/motion/calm.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/navigation/leaving.dart';
@@ -66,13 +67,17 @@ class LinkOutcome extends StatelessWidget {
     final ring = MediaQuery.sizeOf(context).height < 700 ? _ring * 0.66 : _ring;
     return AppPage(
       bottom: BottomBar(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ?refusal,
-            for (final (index, action) in actions.indexed) ...[if (index > 0) const SizedBox(height: 4), action],
-          ],
+        // What follows the button comes to where the button was.
+        child: Calm(
+          signal: stage,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?refusal,
+              for (final (index, action) in actions.indexed) ...[if (index > 0) const SizedBox(height: 4), action],
+            ],
+          ),
         ),
       ),
       child: SingleChildScrollView(

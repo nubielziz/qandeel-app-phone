@@ -64,10 +64,10 @@ void main() {
     }
   }
 
-  /// Starts the app and waits until its launch is over.
+  /// Starts the app and waits until its launch is over and the first page takes a tap.
   Future<void> open(WidgetTester tester) async {
     await start(tester);
-    await pass(tester, 1400);
+    await pass(tester, 2000);
   }
 
   /// A session is stored, and [answer] is all the API says about it. The app has already asked.

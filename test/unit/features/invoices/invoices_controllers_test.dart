@@ -141,6 +141,33 @@ void main() {
     expect(app.api.sent('GET', invoiceRoute).single.path, '/client/invoices/312');
   });
 
+  test('an invoice reads itself again while a receipt is checked, and says when it was rejected', () {
+    fakeAsync((time) {
+      app.api
+        ..reply('GET', invoicesRoute, [invoiceJson()])
+        ..reply('GET', invoiceRoute, detailJson());
+      app.signIn(AccountFamily.client).ignore();
+      time.elapse(const Duration(seconds: 1));
+      app.watch(invoicesProvider);
+      app.watch(invoiceProvider(312));
+      time.elapse(const Duration(minutes: 5));
+      expect(app.api.sent('GET', invoiceRoute), hasLength(1), reason: 'nobody checks anything');
+      app.api
+        ..reply('GET', invoiceRoute, detailJson(payments: ['pending']))
+        ..reply('GET', invoiceRoute, detailJson(payments: ['pending']))
+        ..reply('GET', invoiceRoute, detailJson(status: 'void', payments: ['rejected']));
+      app.container.read(invoiceProvider(312).notifier).refresh().ignore();
+      time.elapse(const Duration(seconds: 31));
+      expect(app.api.sent('GET', invoiceRoute), hasLength(3));
+      expect(app.api.sent('GET', invoicesRoute), hasLength(1));
+      time.elapse(const Duration(seconds: 30));
+      expect(app.container.read(invoiceProvider(312)).requireValue.invoice.status, InvoiceStatus.voided);
+      expect(app.api.sent('GET', invoicesRoute), hasLength(2), reason: 'the list shows it as open');
+      time.elapse(const Duration(minutes: 5));
+      expect(app.api.sent('GET', invoiceRoute), hasLength(4));
+    });
+  });
+
   test('the list, the counts and the invoice are read again after a movement of money', () {
     fakeAsync((time) {
       app.api.reply('GET', invoicesRoute, [invoiceJson()]);

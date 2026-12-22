@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/every_minute.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/restore_button.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
@@ -517,7 +518,7 @@ class _RunningOrders extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final orders = ref.watch(homeOrdersProvider).value?.shown ?? const [];
-    final now = ref.read(clockProvider)();
+    final clock = ref.watch(clockProvider);
     return Opening(
       child: orders.isEmpty
           ? null
@@ -528,26 +529,28 @@ class _RunningOrders extends ConsumerWidget {
                   key: const PageStorageKey('home_orders'),
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(AppPage.side, 20, AppPage.side, 0),
-                  child: Row(
-                    spacing: _gap,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final order in orders)
-                        SizedBox(
-                          key: ValueKey(order.page),
-                          width: math.min(orders.length == 1 ? whole : whole - _peek, _widest),
-                          child: RunningOrderCard(
-                            large: true,
-                            stage: orderStage(order.status),
-                            status: orderStatusText(order.status),
-                            title: order.service,
-                            note: 'Ordered ${_since(order.createdAt, now)}',
-                            picture: order.art.picture(width: 48),
-                            fills: order.art.fills,
-                            onTap: () => Go.of(context).to(order.page),
+                  child: EveryMinute(
+                    builder: (context) => Row(
+                      spacing: _gap,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final order in orders)
+                          SizedBox(
+                            key: ValueKey(order.page),
+                            width: math.min(orders.length == 1 ? whole : whole - _peek, _widest),
+                            child: RunningOrderCard(
+                              large: true,
+                              stage: orderStage(order.status),
+                              status: orderStatusText(order.status),
+                              title: order.service,
+                              note: 'Ordered ${_since(order.createdAt, clock())}',
+                              picture: order.art.picture(width: 48),
+                              fills: order.art.fills,
+                              onTap: () => Go.of(context).to(order.page),
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               },

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -144,6 +145,58 @@ void main() {
       await app.container.read(sessionControllerProvider.notifier).signOut();
       await pumpEventQueue();
       expect(stateOf(query).value, isNull);
+    });
+  });
+
+  group('the categories', () {
+    /// A list of 1200 rows: 700 in one category, 499 in the next and one in the last.
+    FakeReply page(SentRequest request) {
+      final example = (contractRoute('GET', _list).example! as List).first as Map<String, dynamic>;
+      int at(String key) => int.parse(request.query[key]!.single);
+      return FakeReply(
+        200,
+        [
+          for (var row = at('_start'); row < at('_end') && row < 1200; row++)
+            {
+              ...example,
+              'id': row + 1,
+              'type': row < 700 ? 'imei' : 'file',
+              'category': switch (row) {
+                < 700 => {'id': 9, 'name': 'Zebra'},
+                < 1199 => {'id': 4, 'name': 'Files'},
+                _ => {'id': 6, 'name': 'Licenses'},
+              },
+            },
+        ],
+        {'x-total-count': '1200'},
+      );
+    }
+
+    test('are those of all rows of the own list, in its order', () async {
+      app.api.on('GET', _list, page);
+      await app.signIn(AccountFamily.client);
+      app.watch(merchantCategoriesProvider);
+      await pumpEventQueue();
+      final categories = app.container.read(merchantCategoriesProvider).requireValue;
+      expect(
+        [for (final category in categories) (category.id, category.name, category.type, category.serviceCount)],
+        [
+          (9, 'Zebra', ServiceType.imei, 700),
+          (4, 'Files', ServiceType.file, 499),
+          (6, 'Licenses', ServiceType.file, 1),
+        ],
+      );
+      expect([for (final request in app.api.sent('GET', _list)) request.query['_start']!.single], ['0', '1000']);
+    });
+
+    test('are gone with the session', () async {
+      app.api.on('GET', _list, page);
+      await app.signIn(AccountFamily.client);
+      app.watch(merchantCategoriesProvider);
+      await pumpEventQueue();
+      app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+      await pumpEventQueue();
+      expect(app.container.read(merchantCategoriesProvider).hasValue, isFalse);
     });
   });
 

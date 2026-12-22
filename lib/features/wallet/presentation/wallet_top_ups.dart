@@ -63,13 +63,13 @@ class LatestTopUps extends ConsumerWidget {
             ),
           ),
           onRetry: () => ref.invalidate(latestTopUpsProvider),
-          failure: (failure) => WalletPartMessage.failure(
+          failure: (failure) => PartMessage.failure(
             failure,
             title: 'We could not load your top-ups',
             onRetry: () => ref.invalidate(latestTopUpsProvider),
           ),
           builder: (topUps) => topUps.isEmpty
-              ? const WalletPartMessage(
+              ? const PartMessage(
                   icon: LucideIcons.landmark,
                   title: 'No top-ups yet',
                   text: 'Funds you add appear here, with their status.',

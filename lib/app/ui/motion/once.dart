@@ -29,6 +29,8 @@ class _OnceState extends State<_Once> with SingleTickerProviderStateMixin {
   void didUpdateWidget(_Once old) {
     super.didUpdateWidget(old);
     if (widget.signal == null || widget.signal == old.signal) return;
+    // A number that went down is no news.
+    if ((old.signal, widget.signal) case (final num before, final num now) when now <= before) return;
     widget.onNews?.call();
     // One that comes in the middle lets the motion finish, instead of jumping back to its start.
     if (!context.stillMotion && !_motion.isAnimating) _motion.forward(from: 0);

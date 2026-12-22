@@ -109,7 +109,10 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
           child: const NoPasswordCard(),
         ),
         true => FormFrame(
-          refusal: Refusal.of(_boxes.refusal),
+          refusal: Refusal.of(
+            _boxes.refusal,
+            unsure: 'It may have been changed all the same. If your current password is refused now, use the new one.',
+          ),
           button: AppButton(
             'Change password',
             busy: ref.watch(passwordChangeProvider).isRunning,

@@ -6,7 +6,7 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 
 /// The pages that still leave, each once: one that went and came back within the time of a fade leaves twice, and a [Stack] takes
 /// every key only once.
-Iterable<Widget> _leaving(List<Widget> pages) => {for (final page in pages) page.key: page}.values;
+Iterable<Widget> leaving(List<Widget> pages) => {for (final page in pages) page.key: page}.values;
 
 /// Shows [waiting] while [ready] is false, but only after 200 ms, and fades into [child] when it is ready.
 ///
@@ -55,7 +55,7 @@ class _LoadingSwapState extends State<LoadingSwap> {
     duration: context.motion(Motion.enter),
     reverseDuration: context.motion(Motion.exit),
     layoutBuilder: (current, previous) =>
-        Stack(alignment: Alignment.topCenter, children: [..._leaving(previous), ?current]),
+        Stack(alignment: Alignment.topCenter, children: [...leaving(previous), ?current]),
     child: widget.ready
         ? KeyedSubtree(key: const ValueKey('content'), child: widget.child)
         : KeyedSubtree(
@@ -90,7 +90,7 @@ class PageSwap extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         // A page that leaves is no longer read out.
-        for (final page in [..._leaving(previous), ?current])
+        for (final page in [...leaving(previous), ?current])
           ExcludeSemantics(key: page.key, excluding: page != current, child: page),
       ],
     ),

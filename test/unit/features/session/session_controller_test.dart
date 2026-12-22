@@ -354,6 +354,32 @@ void main() {
       expect((await second).name, 'Second');
     });
 
+    test('without an answer counts when the account has it by now, and only then', () async {
+      await app.signIn(AccountFamily.store);
+      app.api
+        ..on('PATCH', '/store/v1/me', (_) => FakeReply.unreachable())
+        ..reply('GET', '/store/v1/me', me({'name': 'New', 'phone': ''}));
+      final saved = await controller().updateProfile(const ProfileChanges(name: 'New', phone: ''));
+      expect(saved.name, 'New');
+      expect(app.container.read(accountProvider), saved);
+      expect(app.api.sent('PATCH', '/store/v1/me'), hasLength(1), reason: 'a write is never repeated');
+
+      const another = ProfileChanges(name: 'Newer');
+      await expectLater(controller().updateProfile(another), throwsA(isA<NetworkFailure>()));
+      expect(app.container.read(accountProvider)?.name, 'New');
+
+      app.api.problem('GET', '/store/v1/me', 500, 'INTERNAL_ERROR');
+      await expectLater(controller().updateProfile(another), throwsA(isA<NetworkFailure>()));
+    });
+
+    test('that was refused does not read the account again', () async {
+      await app.signIn(AccountFamily.store);
+      app.api.problem('PATCH', '/store/v1/me', 422, 'VALIDATION_FAILED');
+      final reads = app.api.sent('GET', '/store/v1/me').length;
+      await expectLater(controller().updateProfile(const ProfileChanges(name: 'N')), throwsA(isA<ApiFailure>()));
+      expect(app.api.sent('GET', '/store/v1/me'), hasLength(reads));
+    });
+
     test('changes run one after the other, so the last one wins', () async {
       await app.signIn(AccountFamily.store);
       final slow = Completer<FakeReply>();

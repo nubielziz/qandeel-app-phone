@@ -13,6 +13,8 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/checkout/presentation/order_form_page.dart';
 import 'package:imei_hub/features/checkout/presentation/purchase_parts.dart';
+import 'package:imei_hub/features/orders/application/order_form_controller.dart';
+import 'package:imei_hub/features/orders/application/order_form_state.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:material_ui/material_ui.dart';
@@ -143,6 +145,37 @@ void main() {
       await merchantWith(screen, service: serviceAnswer(changes: {'minQty': 2, 'maxQty': 10}));
       await screen.show(const OrderFormPage(serviceId: serviceId, quantity: 50));
       expect(screen.tester.widget<TextField>(_field('Quantity')).controller!.text, '2');
+    });
+
+    testScreen('start with the values of an earlier order, as far as the service still takes them', (screen) async {
+      await merchantWith(
+        screen,
+        service: serviceAnswer(
+          fields: [
+            imeiField,
+            field('network', 'Network', type: 'select', options: ['Vodafone UK', 'O2 UK']),
+            field('model', 'Model', type: 'select', options: ['iPhone 16']),
+            field('remark', 'Remark', required: false),
+          ],
+          changes: {'minQty': 1, 'maxQty': 10},
+        ),
+      );
+      const earlier = {'imei': imei, 'network': 'O2 UK', 'model': 'iPhone 15', 'gone': 'x', 'remark': 'Blue'};
+      await screen.show(const OrderFormPage(serviceId: serviceId, imei: imei, quantity: 3, inputs: earlier));
+      final draft = (screen.container.read(orderFormProvider(serviceId)) as OrderFormOpen).draft;
+      expect(draft.values, {'imei': imei, 'network': 'O2 UK', 'remark': 'Blue'});
+      expect(draft.quantityText, '3');
+      expect(find.text('O2 UK'), findsOneWidget);
+      expect(screen.tester.widget<TextField>(_field('Remark (optional)')).controller!.text, 'Blue');
+    });
+
+    testScreen('put a known IMEI into the box that names the order', (screen) async {
+      final second = field('second', 'Second IMEI', type: 'imei', required: false);
+      await merchantWith(screen, service: serviceAnswer(fields: [second, imeiField]));
+      // Also when the service has given that box another name since the earlier order.
+      await screen.show(const OrderFormPage(serviceId: serviceId, imei: imei, inputs: {'device': imei}));
+      final draft = (screen.container.read(orderFormProvider(serviceId)) as OrderFormOpen).draft;
+      expect(draft.values, {'imei': imei});
     });
 
     testScreen('say what is missing and lead to the first box, then go on once it is right', (screen) async {
@@ -342,6 +375,19 @@ void main() {
       screen.api.on('POST', ordersRoute, placedAnswer);
       await _pay(screen);
       expect(screen.routes.placedOrders, hasLength(1));
+    });
+
+    testScreen('does not take an amount off twice that may have been paid already', (screen) async {
+      await _showReview(screen);
+      expect(find.text('Balance after the order'), findsOneWidget);
+      screen.api
+        ..on('POST', ordersRoute, (_) => FakeReply.unreachable())
+        ..reply('GET', walletRoute, walletAnswer('0.1000'));
+      await _pay(screen);
+      await screen.pass(1000);
+      expect(find.text(r'$0.10'), findsOneWidget);
+      expect(find.text('Balance after the order'), findsNothing);
+      expect(find.text('Your available balance is lower than this total.'), findsNothing);
     });
 
     testScreen('still lets order while the wallet cannot be read', (screen) async {
@@ -566,13 +612,54 @@ void main() {
       expect(find.text('This service is temporarily unavailable.').hitTestable(), findsOneWidget);
       screen.api.on('POST', ordersRoute, (_) => FakeReply.unreachable());
       await _pay(screen);
-      expect(find.textContaining('Could not reach the server.').hitTestable(), findsOneWidget);
+      expect(find.textContaining('it may have gone through').hitTestable(), findsOneWidget);
+      await screen.tap(find.text('View your orders'));
+      expect(screen.routes.visited, const [AppDestination.orders()]);
       final keys = [for (final sent in screen.api.sent('POST', ordersRoute)) sent.headers['idempotency-key']];
       screen.api.on('POST', ordersRoute, placedAnswer);
       await _pay(screen);
       // What may have reached the shop is sent with the same key.
       expect(screen.api.sent('POST', ordersRoute).last.headers['idempotency-key'], keys.last);
       expect(screen.routes.placedOrders, hasLength(1));
+    });
+
+    testScreen('tells of an earlier order that went through after all, instead of placing a second one', (
+      screen,
+    ) async {
+      await _showReview(screen);
+      screen.api.on('POST', ordersRoute, (_) => FakeReply.unreachable());
+      await _pay(screen);
+      // The person leaves the form and starts again.
+      await screen.show(const SizedBox());
+      await screen.show(_filled);
+      await _toReview(screen);
+      screen.api.on('POST', ordersRoute, (request) {
+        final placed = placedAnswer(request);
+        return FakeReply(placed.status, placed.body, {'idempotency-replayed': 'true'});
+      });
+      await _pay(screen);
+      expect(screen.api.sent('POST', ordersRoute).map((sent) => sent.headers['idempotency-key']).toSet(), hasLength(1));
+      expect(find.textContaining('nothing was ordered now').hitTestable(), findsOneWidget);
+      expect(screen.routes.placedOrders, isEmpty);
+      await screen.tap(find.text('View order #$placedId'));
+      expect(screen.routes.visited, const [AppDestination.order('$placedId')]);
+
+      // Whoever wants one more gets it.
+      screen.api.on('POST', ordersRoute, placedAnswer);
+      await _pay(screen);
+      expect(screen.api.sent('POST', ordersRoute).map((sent) => sent.headers['idempotency-key']).toSet(), hasLength(2));
+      expect(screen.routes.placedOrders, hasLength(1));
+    });
+
+    testScreen('keeps the form when the service is switched off just before the payment', (screen) async {
+      await _showReview(screen);
+      screen.api
+        ..problem('POST', ordersRoute, 409, 'PRICE_CHANGED', extensions: {'listedPrice': '0.4700', 'currentPrice': '1'})
+        ..problem('GET', serviceRoute, 404, 'NOT_FOUND');
+      await _pay(screen);
+      expect(find.textContaining('This service is temporarily unavailable.').hitTestable(), findsOneWidget);
+      expect(find.text('Review and pay'), findsOneWidget);
+      expect(find.text(imei), findsOneWidget);
     });
 
     testScreen('waits by itself while the first send still runs', (screen) async {

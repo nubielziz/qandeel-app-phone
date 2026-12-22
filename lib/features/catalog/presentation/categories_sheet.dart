@@ -20,6 +20,7 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/application/home_controllers.dart';
+import 'package:imei_hub/features/catalog/application/merchant_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_category.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_query.dart';
 import 'package:imei_hub/features/catalog/domain/chosen_categories.dart';
@@ -32,16 +33,18 @@ typedef CategoryChoice = ({CatalogCategory? category});
 ///
 /// [query] is the list it is for: its own category is marked, and a search counts its matches in place of the services.
 ///
-/// With [types] only the categories of these are offered.
+/// With [types] only the categories of these are offered. With [priceList] they are those of the merchant's own list, which holds
+/// more than the shop shows.
 Future<CategoryChoice?> showCategoriesSheet(
   BuildContext context,
   CatalogQuery query, {
   List<ServiceType> types = const [],
+  bool priceList = false,
 }) => showSheet<CategoryChoice>(
   context,
   label: 'Categories',
   list: true,
-  builder: (context) => _CategoryList(query, types),
+  builder: (context) => _CategoryList(query, types, priceList: priceList),
 );
 
 /// "1 service", "1,200 services".
@@ -54,10 +57,11 @@ ServiceArt artOfCategory(CatalogCategory category) => ServiceArt(type: category.
 typedef _Line = ({String? heading, CategoryEntry? entry});
 
 class _CategoryList extends ConsumerStatefulWidget {
-  const _CategoryList(this.query, this.types);
+  const _CategoryList(this.query, this.types, {required this.priceList});
 
   final CatalogQuery query;
   final List<ServiceType> types;
+  final bool priceList;
 
   @override
   ConsumerState<_CategoryList> createState() => _CategoryListState();
@@ -127,12 +131,17 @@ class _CategoryListState extends ConsumerState<_CategoryList> {
 
   @override
   Widget build(BuildContext context) {
-    final top = ref.watch(topCategoriesProvider).value ?? const [];
+    final own = widget.priceList;
+    final top = own ? const <CategoryEntry>[] : ref.watch(topCategoriesProvider).value ?? const [];
     return ListSheet(
       title: 'Categories',
       search: SearchBox(controller: _typed, hint: 'Find a category', onChanged: _find),
       child: Loaded(
-        ref.watch(categoriesChosenFirstProvider),
+        own
+            ? ref
+                  .watch(merchantCategoriesProvider)
+                  .whenData((categories) => categoriesChosenFirst(categories, const []))
+            : ref.watch(categoriesChosenFirstProvider),
         waiting: const _Bones(),
         onRetry: _retry,
         failure: (failure) => SingleChildScrollView(
@@ -148,7 +157,12 @@ class _CategoryListState extends ConsumerState<_CategoryList> {
     );
   }
 
-  Future<void> _retry() => refreshOrTell(context, ref.read(catalogCategoriesProvider.notifier).refresh);
+  Future<void> _retry() => refreshOrTell(
+    context,
+    widget.priceList
+        ? ref.read(merchantCategoriesProvider.notifier).refresh
+        : ref.read(catalogCategoriesProvider.notifier).refresh,
+  );
 
   Widget _nothing(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(16, 28, 40, 34),

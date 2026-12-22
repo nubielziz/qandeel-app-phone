@@ -37,7 +37,13 @@ abstract interface class AppRoutes {
 
   /// Opens a merchant's order form where only the id of the service is known, such as "Order again". With [replace] the page on top
   /// leaves for it.
-  void orderAgain(int serviceId, {String? imei, int? quantity, bool replace = false});
+  void orderAgain(
+    int serviceId, {
+    String? imei,
+    int? quantity,
+    Map<String, String> inputs = const {},
+    bool replace = false,
+  });
 
   /// Shows that an order was placed, in place of the pages that led to it. [from] is where its Pay button was.
   void placed(PlacedOrder order, {Rect? from});

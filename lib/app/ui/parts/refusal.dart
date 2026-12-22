@@ -10,14 +10,18 @@ import 'package:imei_hub/core/error/failure_text.dart';
 
 /// Why a form as a whole was refused. It opens over the button and stays there until the next try, so it can be read again.
 class Refusal extends StatefulWidget {
-  const Refusal(this.sentence, {super.key, this.reference, this.action, this.padding = EdgeInsets.zero});
+  const Refusal(this.sentence, {super.key, this.unsure, this.reference, this.action, this.padding = EdgeInsets.zero});
 
-  /// The sentence of a failed call; null shows nothing.
-  Refusal.of(Failure? failure, {super.key, this.action, this.padding = EdgeInsets.zero})
+  /// The sentence of a failed call; null shows nothing. [unsure] is only shown when nobody knows whether the call did its work.
+  Refusal.of(Failure? failure, {super.key, String? unsure, this.action, this.padding = EdgeInsets.zero})
     : sentence = failure == null ? null : failureText(failure),
+      unsure = failure != null && failure.leavesDoubt ? unsure : null,
       reference = failure == null ? null : failureReference(failure);
 
   final String? sentence;
+
+  /// What to look at before the next try, because this one may have worked all the same.
+  final String? unsure;
 
   /// The small print for the support.
   final String? reference;
@@ -68,6 +72,10 @@ class _RefusalState extends State<Refusal> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(sentence, style: AppType.smallStrong.copyWith(color: colors.danger)),
+                            if (widget.unsure case final unsure?) ...[
+                              const SizedBox(height: 3),
+                              Text(unsure, style: AppType.small.copyWith(color: colors.inkSoft)),
+                            ],
                             if (widget.reference case final reference?) ...[
                               const SizedBox(height: 3),
                               Text(reference, style: AppType.caption.copyWith(color: colors.inkSoft)),

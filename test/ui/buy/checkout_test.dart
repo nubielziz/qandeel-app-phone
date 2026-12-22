@@ -231,11 +231,11 @@ void main() {
           .keep(UnfinishedCheckout(token: token, slug: slug, quantity: 1, ownerId: account, paymentStarted: true)),
     );
     await screen.show(const CheckoutPage(token));
-    expect(find.textContaining('You already opened a payment page'), findsOneWidget);
-    await screen.tap(find.text('See the payment'));
+    // The wait comes first, so that nobody pays twice by mistake.
     expect(find.text('Confirming your payment'), findsOneWidget);
     await screen.tap(find.text('Back to payment'));
     expect(find.text('Review and pay'), findsOneWidget);
+    expect(find.textContaining('You already opened a payment page'), findsOneWidget);
     screen.api.reply('GET', session, {...griffinCheckout, 'status': 'paid', 'trackingToken': orderToken});
     await screen.pass(4000);
     expect(screen.routes.placedOrders.single.order.token, orderToken);

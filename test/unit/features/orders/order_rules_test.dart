@@ -204,6 +204,17 @@ void main() {
       expect(query(MerchantOrderFilter(search: 'a' * 250))['q'], ['a' * 200]);
     });
 
+    test('ask for what was meant by a number as people write and copy it', () {
+      for (final typed in ['1042', '#1042', ' # 1042 ', 'Order #1042', 'order#1042', '\u0661\u0660\u0664\u0662']) {
+        expect(orderSearch(typed), '1042', reason: typed);
+      }
+      expect(orderSearch('35 693803-564380 9'), '356938035643809');
+      expect(orderSearch(' iPhone 15 Pro '), 'iPhone 15 Pro');
+      expect(orderSearch('C39-XY 12'), 'C39-XY 12', reason: 'only a number is written without its spaces');
+      expect(orderSearch('Order'), 'Order');
+      expect(orderSearch('  '), '');
+    });
+
     test('give the file the same filters, days included, without paging', () {
       const filter = MerchantOrderFilter(statuses: {OrderStatus.pending}, search: 'iphone', from: '2026-11-01');
       expect(encodeQuery(filter.exportQuery), {
@@ -337,6 +348,19 @@ void main() {
       expect(read(ApiCodes.insufficientFunds), isA<InsufficientFunds>());
       expect(read(ApiCodes.serviceDisabled), isA<OrderFailed>());
       expect(read(ApiCodes.serviceDisabled).failure.code, ApiCodes.serviceDisabled);
+      expect(
+        read(ApiCodes.walletFrozen),
+        isA<OrderFailed>().having((r) => r.message, 'message', startsWith('Your wallet')),
+      );
+      expect(read(ApiCodes.idempotencyKeyReused), isA<EarlierOrderPlaced>());
+      expect(read(ApiCodes.idempotencyInProgress), isA<OrderFailed>());
+    });
+
+    test('says when the order may have been placed', () {
+      OrderRefusal read(Failure failure) => readRefusal(failure, draft).refusal;
+      expect(read(const NetworkFailure()), isA<OrderUnsure>());
+      expect(read(const ApiFailure(status: 500, code: 'INTERNAL_ERROR')), isA<OrderUnsure>());
+      expect(read(const ApiFailure(status: 503, code: ApiCodes.maintenance)), isA<OrderFailed>());
     });
 
     test('waits what the API asks, from 1 to 10 seconds', () {

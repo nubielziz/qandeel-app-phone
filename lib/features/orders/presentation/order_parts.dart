@@ -1,6 +1,5 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/every_minute.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -41,59 +40,43 @@ String? endedText(OrderStatus status, {required DateTime placed, required DateTi
 }
 
 /// The way of an order: what happened, the stage it is at now, and what follows.
-class OrderSteps extends ConsumerStatefulWidget {
+class OrderSteps extends ConsumerWidget {
   const OrderSteps(this.moments, {required this.status, super.key});
 
   final List<OrderMoment> moments;
   final OrderStatus status;
 
   @override
-  ConsumerState<OrderSteps> createState() => _OrderStepsState();
-}
-
-class _OrderStepsState extends ConsumerState<OrderSteps> {
-  /// The steps say how long ago something happened.
-  late final Timer _minute;
-
-  @override
-  void initState() {
-    super.initState();
-    _minute = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _minute.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final OrderSteps(:moments, :status) = widget;
-    final now = ref.watch(clockProvider)();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final clock = ref.watch(clockProvider);
     return Surface(
       padding: const EdgeInsets.all(16),
-      child: StepList([
-        for (final OrderMoment(:title, :at, :amount, :note) in moments)
-          OrderStep(
-            title,
-            state: title == OrderMoment.rejected ? StepPhase.refused : StepPhase.done,
-            end: amount ?? formatRelativeTime(at, now: now),
-            note: note,
-          ),
-        ...switch (status) {
-          OrderStatus.pending => const [
-            OrderStep('Pending', state: StepPhase.now, end: 'Now'),
-            OrderStep('Processing', state: StepPhase.next, end: 'Next'),
-            OrderStep('Completed', state: StepPhase.next),
-          ],
-          OrderStatus.processing => const [
-            OrderStep('Processing', state: StepPhase.now, end: 'Now'),
-            OrderStep('Completed', state: StepPhase.next, end: 'Next'),
-          ],
-          OrderStatus.completed || OrderStatus.rejected || OrderStatus.unknown => const [],
+      child: EveryMinute(
+        builder: (_) {
+          final now = clock();
+          return StepList([
+            for (final OrderMoment(:title, :at, :amount, :note) in moments)
+              OrderStep(
+                title,
+                state: title == OrderMoment.rejected ? StepPhase.refused : StepPhase.done,
+                end: amount ?? formatRelativeTime(at, now: now),
+                note: note,
+              ),
+            ...switch (status) {
+              OrderStatus.pending => const [
+                OrderStep('Pending', state: StepPhase.now, end: 'Now'),
+                OrderStep('Processing', state: StepPhase.next, end: 'Next'),
+                OrderStep('Completed', state: StepPhase.next),
+              ],
+              OrderStatus.processing => const [
+                OrderStep('Processing', state: StepPhase.now, end: 'Now'),
+                OrderStep('Completed', state: StepPhase.next, end: 'Next'),
+              ],
+              OrderStatus.completed || OrderStatus.rejected || OrderStatus.unknown => const [],
+            },
+          ]);
         },
-      ]),
+      ),
     );
   }
 }

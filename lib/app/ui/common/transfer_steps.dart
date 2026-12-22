@@ -12,10 +12,12 @@ import 'package:imei_hub/app/ui/device/file_choice.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
+import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
@@ -107,6 +109,7 @@ class PaymentHead extends ConsumerWidget {
     this.methodId,
     this.code,
     this.type = MethodType.unknown,
+    this.mark = true,
   });
 
   final Money amount;
@@ -123,6 +126,9 @@ class PaymentHead extends ConsumerWidget {
   final String? code;
   final MethodType type;
 
+  /// False where nobody refused the payment although its ring ends without a result: no cross stands on its plate.
+  final bool mark;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final soft = context.colors.stageInkSoft;
@@ -133,13 +139,21 @@ class PaymentHead extends ConsumerWidget {
         stage: stage,
         // The way of a payment that goes on is drawn when the page opens. One that is over is no news any more.
         from: stage.isOver ? null : 0,
-        mark: true,
+        mark: mark,
         fills: true,
         child: UsedMethodPicture(methodId, size: Plate.sizeIn(_PaymentStage.ring), code: code, type: type, lit: true),
       ),
       words: [
         AnimatedSwitcher(
           duration: context.motion(Motion.change),
+          // The new word fades in where it will stand; the one that leaves is no longer read out.
+          layoutBuilder: (current, previous) => Stack(
+            alignment: context.largeText ? Alignment.topCenter : AlignmentDirectional.topStart,
+            children: [
+              for (final word in previous) ExcludeSemantics(child: word),
+              ?current,
+            ],
+          ),
           child: _PaymentState(badge, key: ValueKey(badge.label)),
         ),
         FittedBox(
@@ -499,7 +513,7 @@ class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
             duration: context.motion(Motion.change),
             reverseDuration: context.motion(Motion.exit),
             layoutBuilder: (current, previous) =>
-                Stack(alignment: Alignment.topCenter, children: [...previous, ?current]),
+                Stack(alignment: Alignment.topCenter, children: [...leaving(previous), ?current]),
             child: switch (upload) {
               UploadIdle() || UploadRefused() => _Sources(
                 onPhoto: () => _take((choice) => choice.takePhoto()),
@@ -518,7 +532,7 @@ class _ReceiptBoxState extends ConsumerState<ReceiptBox> {
                 key: const ValueKey('done'),
                 name: file.name,
                 note: 'Ready to send',
-                leading: AppIcon(LucideIcons.circleCheck, color: colors.success),
+                leading: DrawnIcon(LucideIcons.circleCheck, color: colors.success),
                 tone: Tone.success,
                 onRemove: onRemove,
               ),
@@ -783,7 +797,7 @@ class StateCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (icon case final icon?)
-            IconTile(icon, tone: tone, size: 40, iconSize: 20, drawn: true)
+            IconTile(icon, tone: tone, size: 40, iconSize: 20)
           else
             SizedBox.square(
               dimension: 40,

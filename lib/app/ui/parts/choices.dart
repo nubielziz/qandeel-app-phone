@@ -424,7 +424,8 @@ final class Choice<T> {
   final String? count;
 }
 
-/// Two to four buttons in one row, of which one is chosen. The chosen pill slides from one to the other on a spring.
+/// Two to four buttons in one row, of which one is chosen. The chosen pill slides from one to the other on a spring. Where the
+/// longest word needs more room than there is, all of them become smaller together.
 class ConnectedButtons<T> extends StatelessWidget {
   const ConnectedButtons({
     required this.choices,
@@ -435,6 +436,8 @@ class ConnectedButtons<T> extends StatelessWidget {
   });
 
   static const _gap = 3.0;
+  static const _icon = 17.0;
+  static const _between = 6.0;
   static const _round = Radius.circular(24);
   static const _slight = Radius.circular(8);
 
@@ -449,6 +452,7 @@ class ConnectedButtons<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final chosen = choices.indexWhere((choice) => choice.value == value);
+    final widest = choices.map((choice) => _widthOf(context, choice)).reduce(math.max);
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -472,6 +476,7 @@ class ConnectedButtons<T> extends StatelessWidget {
                       ((place - index).abs() * 1.6).clamp(0, 1),
                     )!,
                     chosen: index == chosen,
+                    width: widest,
                   ),
                 ),
               ],
@@ -482,33 +487,58 @@ class ConnectedButtons<T> extends StatelessWidget {
     );
   }
 
-  Widget _segment(BuildContext context, Choice<T> choice, Color ink, {required bool chosen}) => Pressable(
-    onTap: () => onChanged(choice.value),
-    selected: chosen,
-    radius: BorderRadius.circular(24),
-    child: Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      alignment: Alignment.center,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (choice.icon case final icon?) ...[
-              AppIcon(icon, size: 17, stroke: 2.2, color: ink),
-              const SizedBox(width: 6),
-            ],
-            Text(choice.label, style: AppType.segment.copyWith(color: ink)),
-            if (choice.count case final count?) ...[
-              const SizedBox(width: 6),
-              Text(count, style: AppType.captionStrong.copyWith(color: ink)),
-            ],
-          ],
+  /// What [choice] takes at its full size.
+  static double _widthOf<T>(BuildContext context, Choice<T> choice) {
+    double textWidth(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
+        textScaler: MediaQuery.textScalerOf(context),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    final Choice(:label, :icon, :count) = choice;
+    return textWidth(label, AppType.segment) +
+        (icon == null ? 0 : _icon + _between) +
+        (count == null ? 0 : _between + textWidth(count, AppType.captionStrong));
+  }
+
+  Widget _segment(BuildContext context, Choice<T> choice, Color ink, {required bool chosen, required double width}) =>
+      Pressable(
+        onTap: () => onChanged(choice.value),
+        selected: chosen,
+        radius: BorderRadius.circular(24),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: width),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (choice.icon case final icon?) ...[
+                    AppIcon(icon, size: _icon, stroke: 2.2, color: ink),
+                    const SizedBox(width: _between),
+                  ],
+                  Text(choice.label, style: AppType.segment.copyWith(color: ink)),
+                  if (choice.count case final count?) ...[
+                    const SizedBox(width: _between),
+                    Text(count, style: AppType.captionStrong.copyWith(color: ink)),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
 class _PillPainter extends CustomPainter {
