@@ -12,6 +12,7 @@ import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_controller.dart';
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/payment_wait.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:meta/meta.dart';
@@ -55,7 +56,8 @@ final class WaitNotFound extends PaymentWaitState {
   const WaitNotFound();
 }
 
-/// Reads a checkout until it is paid, one read at a time and only while the app is in front.
+/// Reads a checkout until it is paid, one read at a time and only while the app is in front. A wait that ran out starts again
+/// when the app comes back and, for a signed-in customer, when the live stream speaks of orders or payments.
 final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildLife<PaymentWaitState> {
   PaymentWaitController(this.token);
 
@@ -68,7 +70,7 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
 
   @override
   PaymentWaitState build() {
-    ref.watch(checkoutBuyerProvider);
+    final buyer = ref.watch(checkoutBuyerProvider);
     // Read now: a later checkout may have replaced the record by the time this one is paid.
     unawaited(ref.read(unfinishedCheckoutProvider.notifier).recordOf(token));
     // Who is buying must be known before a payment that arrives can be kept.
@@ -80,18 +82,24 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
       _next?.cancel();
       _reading?.cancel();
     });
+    final built = ref;
     ref.listen(appActiveProvider, (_, active) {
       if (!active) {
         _next?.cancel();
-      } else if (!restoring && state is WaitingForPayment) {
-        _restart(ref);
+      } else if (!restoring) {
+        _resume(built);
       }
     });
+    if (buyer?.accountId != null) {
+      // A wait that still runs asks every few seconds anyway.
+      ref.refreshOnLive({'order', 'payment'}, () {
+        if (!isOver(built) && state is WaitTimedOut && built.read(appActiveProvider)) _resume(built);
+      });
+    }
     if (!restoring && ref.read(appActiveProvider)) {
-      final ref = this.ref;
       unawaited(
         Future.microtask(() {
-          if (ref.mounted) _restart(ref);
+          if (built.mounted) _restart(built);
         }),
       );
     }
@@ -101,6 +109,13 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildL
   void checkAgain() {
     if (state is! WaitTimedOut) return;
     state = const WaitingForPayment();
+    _restart(ref);
+  }
+
+  /// Asks again unless there is a final answer.
+  void _resume(Ref ref) {
+    if (isOver(ref) || state is PaymentReceived || state is WaitNotFound) return;
+    if (state is WaitTimedOut) state = const WaitingForPayment();
     _restart(ref);
   }
 

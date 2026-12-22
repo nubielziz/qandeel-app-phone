@@ -6,14 +6,17 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/state/build_life.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/wallet/application/top_up_controllers.dart';
+import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/return_check.dart';
 
 /// Follows one top-up after its payment page was opened, or when the person came back from it: it is read at once, then again
 /// and again while the app is in front, until it is final or two minutes passed.
 ///
-/// The payment page hides the app, so the two minutes start again when the app comes back, also after they ran out.
+/// The payment page hides the app, so the two minutes start again when the app comes back, also after they ran out, and when
+/// the live stream speaks of money: on an iPhone the page is a sheet, and the app stays in front.
 final class ReturnCheckController extends Notifier<ReturnCheck> with BuildLife<ReturnCheck> {
   ReturnCheckController(this.id);
 
@@ -39,7 +42,12 @@ final class ReturnCheckController extends Notifier<ReturnCheck> with BuildLife<R
     });
     if (scope == null || scope.isMerchant) return const TopUpNotAvailable();
     _since = ref.watch(clockProvider)();
-    ref.listen(appActiveProvider, (_, active) => active ? _resume() : _next?.cancel());
+    ref
+      ..listen(appActiveProvider, (_, active) => active ? _resume() : _next?.cancel())
+      // A check that still runs asks every few seconds anyway.
+      ..refreshOnLive(moneyEvents, () {
+        if (state is CheckTimedOut) _resume();
+      });
     _schedule(Duration.zero);
     return const AwaitingPayment();
   }
