@@ -268,6 +268,36 @@ void main() {
       expect(find.text(r'+$20.55'), findsOneWidget);
     });
 
+    testScreen('is not asked about again by a second tap that hits the button behind the question', (screen) async {
+      await open(screen, _pendingOrder());
+      screen.api.on('POST', _cancelRoute, (_) => FakeReply(204, null));
+      await screen.tap(find.text('Cancel order'));
+      screen.api.reply('GET', orderRoute, rejectedOrder({'id': 2481}));
+      await screen.tester.tap(find.text('Yes, cancel the order'));
+      await screen.pass(200);
+      // The order behind it was not read again yet, so its button is still there.
+      await screen.tester.tap(find.text('Cancel order'));
+      await screen.tester.tap(find.text('Cancel order'));
+      await screen.pass(1000);
+      expect(find.text('Cancel this order?'), findsNothing);
+      expect(find.text('Order cancelled. The amount was returned to your wallet.'), findsOneWidget);
+      await screen.pass(3000);
+      expect(find.text(r'+$20.55'), findsOneWidget);
+      expect(screen.api.sent('POST', _cancelRoute), hasLength(1));
+    });
+
+    testScreen('that the team opened again after it was cancelled here can be cancelled once more', (screen) async {
+      await open(screen, _pendingOrder());
+      screen.api.on('POST', _cancelRoute, (_) => FakeReply(204, null));
+      await screen.tap(find.text('Cancel order'));
+      // The answer of the API still has the order open: it was opened again at once.
+      await screen.tap(find.text('Yes, cancel the order'));
+      await screen.pass(1000);
+      await screen.tap(find.text('Cancel order'));
+      await screen.pass();
+      expect(find.text('Cancel this order?'), findsOneWidget);
+    });
+
     testScreen('keeps the question open with the reason when the shop refuses', (screen) async {
       await open(screen, _pendingOrder());
       screen.api.problem('POST', _cancelRoute, 409, 'ALREADY_SENT');
