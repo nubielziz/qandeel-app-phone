@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
@@ -443,6 +444,79 @@ void main() {
       await closeThenAnswer(screen);
       expect(await again, isNull);
       expect(app.api.sent('GET', _page), isEmpty);
+    });
+  });
+
+  group('a currency the shop stops offering', () {
+    final config = contractRoute('GET', '/store/v1/config').example! as Map<String, dynamic>;
+    const service = (slug: 'service-1', buyerCountry: null, region: null);
+    var now = DateTime.utc(2026);
+
+    /// The currencies the settings name, and the ones prices are given in.
+    late Set<String> named;
+    late Set<String> priced;
+
+    setUp(() async {
+      now = DateTime.utc(2026);
+      named = priced = {'USD', 'GBP'};
+      app = TestApp(clock: () => now);
+      FakeReply pricesOf(SentRequest request, FakeReply Function() answer) =>
+          priced.contains(request.query['currency']!.single)
+          ? answer()
+          : problemReply(422, ApiCodes.validationFailed, errors: [(field: 'currency', code: 'not_offered')]);
+      app.api
+        ..on(
+          'GET',
+          '/store/v1/config',
+          (_) => FakeReply(200, {
+            ...config,
+            'currencies': [
+              for (final currency in (config['currencies'] as List).cast<Map<String, dynamic>>())
+                if (named.contains(currency['code'])) currency,
+            ],
+          }),
+        )
+        ..on('GET', _list, (request) => pricesOf(request, () => pageOfCards(1, 3, total: 3)))
+        ..on('GET', _page, (request) => pricesOf(request, () => FakeReply(200, contractRoute('GET', _page).example)));
+      await app.container.read(currencyProvider.notifier).follow('GBP');
+      app
+        ..watch(catalogListProvider(CatalogQuery()))
+        ..watch(servicePageProvider(service));
+      await pumpEventQueue();
+      expect(app.api.sent('GET', _list).single.query['currency'], ['GBP']);
+      named = priced = {'USD'};
+    });
+
+    AsyncValue<ServiceDetail?> page() => app.container.read(servicePageProvider(service));
+
+    test('is gone when the person comes back to the app days later', () async {
+      app.container.read(appActiveProvider.notifier).report(active: false);
+      now = now.add(const Duration(days: 3));
+      app.container.read(appActiveProvider.notifier).report(active: true);
+      await pumpEventQueue();
+      expect(app.container.read(currencyProvider).requireValue.code, 'USD');
+      expect(idsOf(CatalogQuery()), [1, 2, 3]);
+      expect(page().requireValue, isNotNull);
+      expect(app.api.sent('GET', _list).last.query['currency'], ['USD']);
+    });
+
+    test('is found out by the first refused price of an app that stayed open', () async {
+      expect(await app.container.read(servicePageProvider(service).notifier).refresh(), isA<ApiFailure>());
+      await pumpEventQueue();
+      expect(app.container.read(currencyProvider).requireValue.code, 'USD');
+      expect(idsOf(CatalogQuery()), [1, 2, 3]);
+      expect(page().requireValue, isNotNull);
+      expect(app.api.sent('GET', '/store/v1/config'), hasLength(2));
+      expect(app.api.sent('GET', _list), hasLength(2));
+    });
+
+    test('asks for nothing in a circle while the settings still name it', () async {
+      named = {'USD', 'GBP'};
+      expect(await app.container.read(catalogListProvider(CatalogQuery()).notifier).refresh(), isA<ApiFailure>());
+      await pumpEventQueue();
+      expect(app.api.sent('GET', '/store/v1/config'), hasLength(2));
+      expect(app.api.sent('GET', _list), hasLength(2));
+      expect(idsOf(CatalogQuery()), [1, 2, 3], reason: 'the rows stay');
     });
   });
 }

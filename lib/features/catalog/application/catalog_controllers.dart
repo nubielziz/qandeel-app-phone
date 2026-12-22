@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/cache/cached_resource.dart';
 import 'package:imei_hub/core/core_providers.dart';
@@ -19,6 +21,8 @@ final catalogRepositoryProvider = Provider<CatalogRepository>(
     ref.watch(jsonStoreProvider),
     ref.watch(appLinksProvider),
     ref.watch(clockProvider),
+    // The settings then say which currencies are left, and prices show in the base one.
+    onCurrencyRefused: () => unawaited(ref.read(shopConfigProvider.notifier).refresh()),
   ),
 );
 
