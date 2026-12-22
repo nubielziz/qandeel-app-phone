@@ -57,6 +57,18 @@ void main() {
     expect(left.map((c) => c.name), ['__Host-gsm_store_link']);
   });
 
+  test('says why a stored session is over', () async {
+    for (final (status, code) in [(401, 'UNAUTHORIZED'), (403, 'ACCOUNT_SUSPENDED')]) {
+      app = TestApp();
+      await app.storeSession(AccountFamily.store);
+      app.api.problem('GET', '/store/v1/me', status, code);
+      await expectLater(controller().opened(), throwsA(isA<ApiFailure>().having((f) => f.code, 'code', code)));
+      expect(state(), isA<SignedOut>().having((s) => s.endedBy?.code, 'endedBy', code));
+      await pumpEventQueue();
+      expect(await app.container.read(sessionCookiesProvider).csrfToken(), isNull);
+    }
+  });
+
   test('a refused read of the session before keeps the cookies of the new sign-in', () async {
     await app.signIn(AccountFamily.store);
     final slow = Completer<FakeReply>();

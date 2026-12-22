@@ -35,6 +35,10 @@ abstract interface class CatalogRepository {
     RequestCancellation? cancellation,
   });
 
+  /// The slug of the listed service [id], or null when it is not on sale. The API finds a service only by its slug, so this looks
+  /// through the list.
+  Future<String?> slugOfService(int id, {RequestCancellation? cancellation});
+
   /// Page [page] (from 1) of the text search of [query].
   Future<SearchPage> search(
     CatalogQuery query, {

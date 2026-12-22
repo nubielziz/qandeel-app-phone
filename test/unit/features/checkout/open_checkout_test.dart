@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/checkout/application/checkout_problem.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
@@ -18,9 +19,9 @@ import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
 import '../../../support/contract.dart';
-
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
+import '../catalog/catalog_fixtures.dart';
 import 'checkout_fixtures.dart';
 
 const _answeredPay = {
@@ -169,9 +170,20 @@ void main() {
       expect(await app.container.read(unfinishedCheckoutStoreProvider).read(), isNull);
     });
 
-    test('a checkout this device did not open has nothing to start again from', () async {
-      final state = await _shop(checkout: {'status': 'expired'}).open() as CheckoutExpired;
-      expect(state.restart, isNull);
+    test('a checkout of another device finds its service in the catalog, once', () async {
+      final app = _shop(checkout: {'status': 'expired', 'quantity': 3})
+        ..api.on('GET', serviceList, (_) => pageOfCards(1, 3, total: 3));
+      await app.open();
+      expect((app.state as CheckoutExpired).restart, (slug: 'service-1', quantity: 3));
+      expect(app.api.sent('GET', serviceList), hasLength(1));
+    });
+
+    test('a service that is not on sale any more has nothing to start again from', () async {
+      final app = _shop(checkout: {'status': 'expired'})
+        ..api.on('GET', serviceList, (_) => pageOfCards(2, 3, total: 2));
+      expect((await app.open() as CheckoutExpired).restart, isNull);
+      final unread = _shop(checkout: {'status': 'expired'})..api.problem('GET', serviceList, 500, 'INTERNAL_ERROR');
+      expect((await unread.open() as CheckoutExpired).restart, isNull);
     });
 
     test('at the end of the price lock it is read once more and the API decides', () {
@@ -245,6 +257,20 @@ void main() {
       expect(app.gatewayPayments, isEmpty);
       expect(app.state, isA<CheckoutExpired>());
     });
+  });
+
+  test('consents the shop no longer accepts are asked for again', () async {
+    final app = _shop();
+    app.api.problem('POST', payRoute, 422, 'VALIDATION_FAILED', errors: [(field: 'consent', code: 'required')]);
+    await app.open();
+    app.accept();
+    app.api.reply('GET', session, checkoutJson());
+    await app.pay();
+    expect(app.view.problem!.message, 'Please accept the required terms before paying.');
+    expect(app.view.accepted, isEmpty);
+    await app.pay();
+    expect(app.view.unticked, _terms.toSet());
+    expect(app.gatewayPayments, hasLength(1));
   });
 
   group('paying at a gateway', () {
@@ -633,7 +659,35 @@ void main() {
       expect(app.balancePayments.single.headers['idempotency-key'], isNotEmpty);
       expect((app.state as CheckoutPaid).checkout.trackingToken, orderToken);
       expect(await app.container.read(unfinishedCheckoutStoreProvider).read(), isNull);
-      expect(app.walletReads, hasLength(2));
+    });
+
+    test('has the wallet read again, also when the screen was closed before the answer', () {
+      for (final closed in [false, true]) {
+        fakeAsync((time) {
+          final app = TestApp(clock: time.getClock(beforeExpiry).now);
+          final held = Completer<FakeReply>();
+          app.api
+            ..reply('GET', '/store/v1/me/wallet', walletJson())
+            ..reply('GET', session, checkoutJson({'balancePayable': true}))
+            ..reply('POST', consents, _consent(_granted), status: 201)
+            ..on('POST', balanceRoute, (_) => held.future);
+          signInRetail(app).ignore();
+          time.elapse(const Duration(milliseconds: 10));
+          app.watch(walletProvider);
+          final screen = app.container.listen(openCheckoutProvider(token), (_, _) {});
+          time.elapse(const Duration(milliseconds: 10));
+          app.accept();
+          app.controller.pay().ignore();
+          time.elapse(const Duration(milliseconds: 10));
+          if (closed) screen.close();
+          time.elapse(const Duration(milliseconds: 10));
+          expect(app.balancePayments, hasLength(1));
+          expect(app.walletReads, hasLength(1));
+          held.complete(FakeReply(201, _answeredBalance));
+          time.elapse(const Duration(seconds: 1));
+          expect(app.walletReads, hasLength(2), reason: 'closed: $closed');
+        });
+      }
     });
 
     test('a lost connection keeps the key, so the next tap replays the payment', () async {
@@ -667,7 +721,7 @@ void main() {
     });
 
     /// A balance payment the API is still working on, in fake time.
-    void stillWorking(void Function(FakeAsync time, TestApp app) body) {
+    void stillWorking(void Function(FakeAsync time, TestApp app) body, {void Function(TestApp app)? beforePaying}) {
       fakeAsync((time) {
         final clock = time.getClock(beforeExpiry);
         final app = TestApp(clock: clock.now);
@@ -681,6 +735,7 @@ void main() {
         app.open().ignore();
         time.elapse(const Duration(milliseconds: 10));
         app.accept();
+        beforePaying?.call(app);
         app.controller.pay().ignore();
         time.elapse(const Duration(milliseconds: 10));
         body(time, app);
@@ -721,6 +776,20 @@ void main() {
       });
     });
 
+    test('stops when the session ends in the moment it goes on', () {
+      stillWorking(
+        (time, app) {
+          time.elapse(const Duration(seconds: 10));
+          expect(app.container.read(sessionControllerProvider), isA<SignedOut>());
+          expect(app.balancePayments, hasLength(1));
+        },
+        // The timer of the second try starts later, so this one runs right before it.
+        beforePaying: (app) => Timer(const Duration(seconds: 2), () {
+          app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+        }),
+      );
+    });
+
     test('an account that leaves while the consents are sent pays nothing', () async {
       final held = Completer<FakeReply>();
       final app = await _balanceShop(consentAnswer: (_) => held.future);
@@ -741,14 +810,46 @@ void main() {
       return app;
     }
 
-    test('an ended session asks to sign in and is not ended by the checkout', () async {
+    test('a 401 asks to sign in and does not end the session by itself', () async {
       final app = await refused(401, 'UNAUTHORIZED');
       expect(app.view.problem!.wayOut, CheckoutWayOut.signIn);
       expect(app.container.read(sessionControllerProvider), isA<SignedIn>());
     });
 
-    test('a checkout of another account can only be opened again', () async {
-      expect((await refused(403, 'FORBIDDEN')).view.problem!.wayOut, CheckoutWayOut.reopen);
+    test('a 401 of a session that has ended signs out and says so', () async {
+      final app = await _balanceShop();
+      app.api
+        ..problem('POST', balanceRoute, 401, 'UNAUTHORIZED')
+        ..problem('GET', '/store/v1/me', 401, 'UNAUTHORIZED');
+      await app.pay();
+      final ended = app.container.read(sessionControllerProvider) as SignedOut;
+      expect(ended.endedBy?.code, 'UNAUTHORIZED');
+      expect(app.view.balance, isA<BalanceSignIn>());
+      expect(app.view.payment, isA<PaymentIdle>());
+    });
+
+    test('a checkout of another account can only be opened again, also from a link', () async {
+      final app = await _balanceShop();
+      app.api
+        ..problem('POST', balanceRoute, 403, 'FORBIDDEN')
+        ..on('GET', serviceList, (_) => pageOfCards(1, 3, total: 3));
+      expect(app.view.restart, isNull);
+      expect(app.api.sent('GET', serviceList), isEmpty);
+      await app.pay();
+      expect(app.view.problem!.wayOut, CheckoutWayOut.reopen);
+      expect(app.view.restart, (slug: 'service-1', quantity: 1));
+    });
+
+    test('a checkout opened without the account finds what to open again', () async {
+      final app = TestApp(clock: () => beforeExpiry);
+      app.api
+        ..reply('GET', '/store/v1/me/wallet', walletJson())
+        ..reply('GET', session, checkoutJson())
+        ..on('GET', serviceList, (_) => pageOfCards(1, 3, total: 3));
+      await signInRetail(app);
+      await app.open();
+      expect(app.view.balance, isA<BalanceReopen>());
+      expect(app.view.restart, (slug: 'service-1', quantity: 1));
     });
 
     test('a short or held balance offers its way out and reads the checkout and the wallet again', () async {

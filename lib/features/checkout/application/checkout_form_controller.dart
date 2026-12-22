@@ -6,6 +6,7 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/core/validation/order_field.dart';
 import 'package:imei_hub/core/validation/person_checks.dart';
 import 'package:imei_hub/core/validation/quantity_rule.dart';
@@ -27,7 +28,7 @@ import 'package:imei_hub/features/shop/domain/shop_config.dart';
 const _quantityCodes = {'invalid_quantity', 'too_small', 'too_big', 'invalid_type'};
 
 /// Takes what a buyer types for one service and opens a checkout with it.
-final class CheckoutFormController extends Notifier<CheckoutFormState> {
+final class CheckoutFormController extends Notifier<CheckoutFormState> with BuildLife<CheckoutFormState> {
   CheckoutFormController(this.start);
 
   final CheckoutStart start;
@@ -132,9 +133,9 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
   }
 
   Future<void> submit() async {
+    if (state is! FormReady || _sending) return;
     final ref = this.ref;
-    final service = _service;
-    if (service == null || _sending || state is! FormReady) return;
+    final service = _service!;
     _checked = true;
     _errors = _localErrors(service);
     _problem = null;
@@ -150,7 +151,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
     final inputs = orderInputs(service.fields, _inputs);
     try {
       final humanToken = await ref.read(humanCheckProvider).token();
-      if (!ref.mounted) return;
+      if (isOver(ref)) return;
       final checkout = await ref
           .read(checkoutRepositoryProvider)
           .create(
@@ -163,7 +164,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
             inputs: inputs,
             humanToken: humanToken,
           );
-      if (!ref.mounted) return;
+      if (isOver(ref)) return;
       unawaited(
         ref
             .read(unfinishedCheckoutProvider.notifier)
@@ -179,7 +180,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
       _end(FormOpened(checkout.token));
     } on Failure catch (failure) {
       // A form that was closed meanwhile has nothing left to say the refusal on.
-      if (ref.mounted && state is FormReady) await _refused(ref, failure);
+      if (!isOver(ref) && state is FormReady) await _refused(ref, failure);
     }
   }
 
@@ -193,8 +194,13 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
     }
     final reference = failureReference(failure);
     if (failure case ApiFailure(isUnauthorized: true)) {
-      _problem = const CheckoutProblem(
-        'Guest checkout is turned off. Sign in to continue.',
+      if (_accountId != null) {
+        // An ended session rebuilds this controller, which keeps what was typed.
+        await ref.read(sessionControllerProvider.notifier).reloadAccount();
+        if (isOver(ref)) return;
+      }
+      _problem = CheckoutProblem(
+        _accountId == null ? 'Guest checkout is turned off. Sign in to continue.' : failureText(failure),
         wayOut: CheckoutWayOut.signIn,
       );
     } else if (failure.code == ApiCodes.accountSuspended) {
@@ -213,7 +219,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
       );
     } else {
       await _place(ref, failure);
-      if (!ref.mounted) return;
+      if (isOver(ref)) return;
     }
     _sending = false;
     if (state is FormReady) _emit();
@@ -261,7 +267,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
     if (!errors.any((error) => error.field == 'quantity' && _quantityCodes.contains(error.code))) return;
     // Word it from the rule as it is today, which may not be the one the form was drawn with.
     await _reprice(ref, refused: true);
-    if (!ref.mounted || state is! FormReady) return;
+    if (isOver(ref) || state is! FormReady) return;
     service = _service!;
     final text = service.quantity.invalidText;
     if (service.quantity.mode is RangeQuantity || service.quantity.mode is PackQuantity) {
@@ -287,8 +293,9 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
   Future<void> _load(Ref ref) async {
     try {
       final config = await ref.read(shopConfigProvider.future);
+      if (isOver(ref)) return;
       final currency = await ref.read(currencyProvider.future);
-      if (!ref.mounted) return;
+      if (isOver(ref)) return;
       _config = config;
       _currency = currency.code;
       final access = checkoutAccess(
@@ -300,7 +307,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
       if (access is AccessGuest && _typedBy != null) _forgetTyped();
       final cancellation = _reading = RequestCancellation();
       final service = await _read(ref, cancellation);
-      if (!ref.mounted || cancellation.isCancelled) return;
+      if (isOver(ref) || cancellation.isCancelled) return;
       if (access is AccessMerchant) {
         state = FormMerchant(service.service.id);
       } else if (service.service.type == ServiceType.file) {
@@ -315,7 +322,7 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
         if (ref.read(currencyProvider).value?.code != _currency) await _reprice(ref);
       }
     } on Failure catch (failure) {
-      if (!ref.mounted || failure is CancelledFailure) return;
+      if (isOver(ref) || failure is CancelledFailure) return;
       state = failure.code == ApiCodes.notFound
           ? const FormClosed(CheckoutClosedReason.gone)
           : FormUnavailable(failure);
@@ -347,14 +354,14 @@ final class CheckoutFormController extends Notifier<CheckoutFormState> {
     _emit();
     try {
       final service = await _read(ref, cancellation);
-      if (!ref.mounted || cancellation.isCancelled) return;
+      if (isOver(ref) || cancellation.isCancelled) return;
       _pricing = false;
       if (service.service.type == ServiceType.file) return _end(const FormClosed(CheckoutClosedReason.file));
       _applyRule(service.quantity, refused: refused);
       _service = service;
       _emit();
     } on Failure catch (failure) {
-      if (!ref.mounted || cancellation.isCancelled) return;
+      if (isOver(ref) || cancellation.isCancelled) return;
       _pricing = false;
       if (failure.code == ApiCodes.notFound) {
         _end(const FormClosed(CheckoutClosedReason.gone));

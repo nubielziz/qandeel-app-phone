@@ -7,6 +7,7 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_controller.dart';
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
@@ -55,7 +56,7 @@ final class WaitNotFound extends PaymentWaitState {
 }
 
 /// Reads a checkout until it is paid, one read at a time and only while the app is in front.
-final class PaymentWaitController extends Notifier<PaymentWaitState> {
+final class PaymentWaitController extends Notifier<PaymentWaitState> with BuildLife<PaymentWaitState> {
   PaymentWaitController(this.token);
 
   final String token;
@@ -117,7 +118,7 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> {
     var pause = waitInterval;
     try {
       final checkout = await ref.read(checkoutRepositoryProvider).read(token, cancellation: cancellation);
-      if (!ref.mounted) return;
+      if (isOver(ref)) return;
       _asking = false;
       if (isPaymentDone(checkout)) {
         state = PaymentReceived(checkout);
@@ -127,7 +128,7 @@ final class PaymentWaitController extends Notifier<PaymentWaitState> {
       }
       state = const WaitingForPayment();
     } on Failure catch (failure) {
-      if (!ref.mounted) return;
+      if (isOver(ref)) return;
       _asking = false;
       if (failure case ApiFailure(status: 404 || 422)) {
         state = const WaitNotFound();

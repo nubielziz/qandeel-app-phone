@@ -31,7 +31,7 @@ final class ApiCatalogRepository implements CatalogRepository {
 
   static const _recentKey = 'preference.recentSearches';
 
-  /// What the overview reads: pages of the most a page holds, up to a bound.
+  /// How the whole list is read: pages of the most a page holds, up to a bound.
   static const _pageRows = 100;
   static const _mostRows = 1000;
 
@@ -90,6 +90,32 @@ final class ApiCatalogRepository implements CatalogRepository {
     decodeItem: (json) => object(ServiceDto.fromJson)(json).toDomain(),
     cancellation: cancellation,
   );
+
+  @override
+  Future<String?> slugOfService(int id, {RequestCancellation? cancellation}) async {
+    await for (final page in _listed(cancellation: cancellation)) {
+      for (final service in page.items) {
+        if (service.id == id) return service.slug;
+      }
+    }
+    return null;
+  }
+
+  /// Every listed service, a page at a time.
+  Stream<Page<Service>> _listed({String? currency, RequestCancellation? cancellation}) async* {
+    var read = 0;
+    for (var start = 0; start < _mostRows; start += _pageRows) {
+      final page = await _api.list(
+        '/store/v1/services',
+        query: listQuery(start: start, limit: _pageRows, filters: {'currency': currency}),
+        decodeItem: (json) => object(ServiceDto.fromJson)(json).toDomain(),
+        cancellation: cancellation,
+      );
+      yield page;
+      read += page.items.length;
+      if (page.items.isEmpty || read >= page.total) return;
+    }
+  }
 
   @override
   Future<SearchPage> search(
@@ -180,15 +206,9 @@ final class ApiCatalogRepository implements CatalogRepository {
   Future<Json> _countCatalog(String currency) async {
     final rows = <Service>[];
     var total = 0;
-    for (var start = 0; start < _mostRows; start += _pageRows) {
-      final page = await _api.list(
-        '/store/v1/services',
-        query: listQuery(start: start, limit: _pageRows, filters: {'currency': currency}),
-        decodeItem: (json) => object(ServiceDto.fromJson)(json).toDomain(),
-      );
+    await for (final page in _listed(currency: currency)) {
       rows.addAll(page.items);
       total = page.total;
-      if (page.items.isEmpty || rows.length >= total) break;
     }
     final overview = catalogOverview(rows, total: total);
     List<List<Object>> pairs(List<NameCount> counts) => [

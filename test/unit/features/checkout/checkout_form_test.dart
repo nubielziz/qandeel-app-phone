@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -301,15 +302,35 @@ void main() {
       return app;
     }
 
-    test('a 401 offers to sign in and keeps the session and what was typed', () async {
+    test('a guest is told to sign in once the shop lets no guests in any more', () async {
+      final app = await refused(401, 'UNAUTHORIZED');
+      expect(app.form.problem!.message, 'Guest checkout is turned off. Sign in to continue.');
+      expect(app.form.problem!.wayOut, CheckoutWayOut.signIn);
+    });
+
+    test('a 401 does not end a session by itself', () async {
       final app = checkoutApp()..api.problem('POST', sessions, 401, 'UNAUTHORIZED');
       await signInRetail(app);
       await app.open();
       app.controller.setInput('imei', imei);
       await app.submit();
+      expect(app.form.problem!.message, 'Please sign in to continue.');
       expect(app.form.problem!.wayOut, CheckoutWayOut.signIn);
       expect(app.form.inputs['imei'], imei);
       expect(app.container.read(sessionControllerProvider), isA<SignedIn>());
+    });
+
+    test('a session that has ended asks to sign in, and the same account finds what it typed', () async {
+      final app = checkoutApp()..api.problem('POST', sessions, 401, 'UNAUTHORIZED');
+      await signInRetail(app);
+      await app.open();
+      app.controller.setInput('imei', imei);
+      app.api.problem('GET', '/store/v1/me', 401, 'UNAUTHORIZED');
+      await app.submit();
+      expect(app.state, isA<FormSignIn>());
+      await signInRetail(app);
+      await settle();
+      expect(app.form.inputs['imei'], imei);
     });
 
     test('a suspended buyer is sent to support', () async {
@@ -514,6 +535,25 @@ void main() {
       await settle();
       expect(app.form.inputs, isEmpty);
       expect(app.form.email, '');
+    });
+
+    test('an account that leaves while the anti-bot check runs sends nothing', () async {
+      final app = checkoutApp();
+      await signInRetail(app);
+      await app.open();
+      app.controller.setInput('imei', imei);
+      final check = Completer<void>();
+      app.human.gate = check.future;
+      final sending = app.controller.submit();
+      await settle();
+      // Both in one turn: the form has not followed the session yet.
+      app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+      check.complete();
+      await sending;
+      await settle();
+      expect(app.human.asked, 1);
+      expect(app.created, isEmpty);
+      expect(app.state, isA<FormSignIn>());
     });
 
     test('an answer for the account that left is dropped', () async {

@@ -96,7 +96,8 @@ final class CheckoutAwaitingPayment extends OpenCheckoutState {
   /// The page to open again, or null when it was handed out before this state was built.
   final PaymentPage? payment;
 
-  /// What starts the same purchase again. Offer it only once the wait has timed out: earlier it invites a second payment.
+  /// What starts the same purchase again, or null when the service is not on sale. Offer it only once the wait has timed out:
+  /// earlier it invites a second payment.
   final CheckoutStart? restart;
 }
 
@@ -105,7 +106,7 @@ final class CheckoutExpired extends OpenCheckoutState {
 
   final Checkout checkout;
 
-  /// What starts the same purchase again, or null when this device does not know the service.
+  /// What starts the same purchase again, or null when the service is not on sale.
   final CheckoutStart? restart;
 }
 
@@ -137,6 +138,7 @@ final class CheckoutOpen extends OpenCheckoutState {
   final PaymentProgress payment;
   final CheckoutProblem? problem;
 
-  /// What opens a new checkout for the same purchase, or null when this device does not know the service.
+  /// What opens a new checkout for the same purchase. It is there when [balance] or [problem] says to open one, unless the
+  /// service is no longer on sale.
   final CheckoutStart? restart;
 }

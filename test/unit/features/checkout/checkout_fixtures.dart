@@ -11,6 +11,7 @@ const consents = '/store/v1/checkout-sessions/{token}/consents';
 const payRoute = '/store/v1/checkout-sessions/{token}/pay';
 const balanceRoute = '/store/v1/checkout-sessions/{token}/balance-payment';
 const serviceRoute = '/store/v1/services/{slug}';
+const serviceList = '/store/v1/services';
 const slug = 'icloud-clean-lost-check';
 const imei = '490154203237518';
 const orderToken = 'q8Zr2LwT5mKx9PvA';

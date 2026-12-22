@@ -51,7 +51,7 @@ final class SessionController extends Notifier<SessionState> {
     final account = await _load();
     if (account != null) return account;
     throw switch (state) {
-      SessionUnreachable(:final failure) => failure,
+      SessionUnreachable(:final failure) || SignedOut(endedBy: final failure?) => failure,
       _ => const ApiFailure(status: 401, code: ApiCodes.unauthorized),
     };
   }

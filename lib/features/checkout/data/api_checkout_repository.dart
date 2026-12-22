@@ -10,8 +10,6 @@ import 'package:imei_hub/features/checkout/domain/checkout_repository.dart';
 final class ApiCheckoutRepository implements CheckoutRepository {
   const ApiCheckoutRepository(this._api);
 
-  static const _path = '/store/v1/checkout-sessions';
-
   final ApiClient _api;
 
   @override
@@ -27,7 +25,7 @@ final class ApiCheckoutRepository implements CheckoutRepository {
   }) async {
     final checkout = await _api.write(
       WriteMethod.post,
-      _path,
+      '/store/v1/checkout-sessions',
       decode: object(CheckoutDto.fromJson),
       body: {
         'serviceId': serviceId,
@@ -46,7 +44,7 @@ final class ApiCheckoutRepository implements CheckoutRepository {
   @override
   Future<Checkout> read(String token, {RequestCancellation? cancellation}) async {
     final checkout = await _api.get(
-      '$_path/${segment(token)}',
+      '/store/v1/checkout-sessions/${segment(token)}',
       decode: object(CheckoutDto.fromJson),
       cancellation: cancellation,
       endsSession: false,
@@ -58,7 +56,7 @@ final class ApiCheckoutRepository implements CheckoutRepository {
   Future<CheckoutConsent> grantConsents(String token, List<ConsentPurpose> purposes) async {
     final answer = await _api.write(
       WriteMethod.post,
-      '$_path/${segment(token)}/consents',
+      '/store/v1/checkout-sessions/${segment(token)}/consents',
       decode: object(ConsentAnswerDto.fromJson),
       body: {
         'consents': [
@@ -79,7 +77,7 @@ final class ApiCheckoutRepository implements CheckoutRepository {
   }) async {
     final payment = await _api.write(
       WriteMethod.post,
-      '$_path/${segment(token)}/pay',
+      '/store/v1/checkout-sessions/${segment(token)}/pay',
       decode: object(GatewayPaymentDto.fromJson),
       body: {'gateway': gateway, 'returnUrl': returnUrl.toString()},
       options: WriteOptions(idempotencyKey: idempotencyKey, endsSession: false),
@@ -91,7 +89,7 @@ final class ApiCheckoutRepository implements CheckoutRepository {
   Future<String> payFromBalance(String token, {required String idempotencyKey}) async {
     final payment = await _api.write(
       WriteMethod.post,
-      '$_path/${segment(token)}/balance-payment',
+      '/store/v1/checkout-sessions/${segment(token)}/balance-payment',
       decode: object(BalancePaymentDto.fromJson),
       options: WriteOptions(idempotencyKey: idempotencyKey, endsSession: false),
     );

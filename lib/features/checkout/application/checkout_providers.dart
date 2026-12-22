@@ -7,9 +7,10 @@ import 'package:imei_hub/features/checkout/data/secure_unfinished_checkout_store
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/checkout_repository.dart';
 import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
-import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
 final checkoutRepositoryProvider = Provider<CheckoutRepository>(
   (ref) => ApiCheckoutRepository(ref.watch(apiClientProvider)),
@@ -123,11 +124,11 @@ final unfinishedCheckoutProvider = NotifierProvider<UnfinishedCheckoutController
   UnfinishedCheckoutController.new,
 );
 
-/// What follows a payment: the wallet is read again, the record goes and the order of a guest keeps its token. Who opened the
-/// checkout decides that, not who is signed in when it is paid: an account's order never stays on the device.
+/// What follows a payment: orders and the wallet are read again, the record goes and the order of a guest keeps its token. Who
+/// opened the checkout decides that, not who is signed in when it is paid: an account's order never stays on the device.
 void settlePayment(Ref ref, Checkout checkout, String trackingToken) {
-  ref.invalidate(walletProvider);
-  final signedOut = ref.read(sessionControllerProvider) is SignedOut;
+  ref.read(liveBusProvider).add(ordersChanged);
+  final signedOut = ref.read(signedOutProvider);
   final orders = ref.read(guestOrdersProvider);
   final unfinished = ref.read(unfinishedCheckoutProvider.notifier);
   unawaited(

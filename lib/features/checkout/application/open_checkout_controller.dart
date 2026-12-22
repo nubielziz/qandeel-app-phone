@@ -6,12 +6,16 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/idempotency/idempotency_keys.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/state/build_life.dart';
+import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_state.dart';
 import 'package:imei_hub/features/checkout/application/checkout_problem.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
 import 'package:imei_hub/features/checkout/domain/balance_option.dart';
 import 'package:imei_hub/features/checkout/domain/checkout.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
@@ -28,13 +32,16 @@ const _outdatedBy = {
 };
 
 /// One open checkout: what it asks for, how it can be paid and the payment itself.
-final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
+final class OpenCheckoutController extends Notifier<OpenCheckoutState> with BuildLife<OpenCheckoutState> {
   OpenCheckoutController(this.token);
 
   final String token;
 
   Checkout? _checkout;
-  CheckoutStart? _restart;
+
+  /// The service "start again" leads to: from this device's record, or looked up when it is needed.
+  String? _slug;
+  bool _slugAsked = false;
   Wallet? _wallet;
 
   /// True until the first read of the wallet has ended.
@@ -47,14 +54,12 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
   Set<ConsentPurpose> _ticked = {};
   Set<ConsentPurpose> _unticked = {};
   bool _marketing = false;
-
-  /// The consents already recorded, so that they are sent once.
-  String? _recorded;
   PaymentProgress _payment = const PaymentIdle();
   CheckoutProblem? _problem;
   RequestCancellation? _reading;
   Timer? _expiry;
   bool _expiryRead = false;
+  bool _expired = false;
   late IdempotencyKeys _gatewayKeys;
   late IdempotencyKeys _balanceKeys;
 
@@ -62,19 +67,20 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
   OpenCheckoutState build() {
     final buyer = ref.watch(checkoutBuyerProvider);
     _checkout = null;
-    _restart = null;
+    _slug = null;
+    _slugAsked = false;
     _wallet = null;
     _walletPending = false;
     _picked = null;
     _ticked = {};
     _unticked = {};
     _marketing = false;
-    _recorded = null;
     _payment = const PaymentIdle();
     _problem = null;
     _reading = null;
     _expiry = null;
     _expiryRead = false;
+    _expired = false;
     _gatewayKeys = IdempotencyKeys();
     _balanceKeys = IdempotencyKeys();
     ref.onDispose(() {
@@ -128,9 +134,9 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
 
   /// Records the consents and pays the way that is chosen. A second tap while it runs does nothing.
   Future<void> pay() async {
-    final ref = this.ref;
     final open = state;
     if (open is! CheckoutOpen || open.payment is PaymentSending) return;
+    final ref = this.ref;
     final choice = open.choice;
     if (choice == null) return;
     _unticked = {
@@ -146,7 +152,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
     _emit();
     try {
       await _recordConsents(ref, open.checkout);
-      if (!ref.mounted) return;
+      if (isOver(ref)) return;
       switch (choice) {
         case GatewayChoice(:final code):
           await _payAtGateway(ref, code);
@@ -154,16 +160,21 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
           await _payFromBalance(ref, open.checkout);
       }
     } on Failure catch (failure) {
-      if (!ref.mounted) return;
+      if (isOver(ref)) return;
+      final refusesConsents = _refusesConsents(failure);
+      // What was agreed to is not what the shop asks for now, so it is agreed to again.
+      if (refusesConsents) _ticked = {};
       _payment = before;
       _problem = _refusal(failure, choice);
       _emit();
-      if (failure.code == ApiCodes.rankNotAllowed) {
-        // A new rank rebuilds this controller into the merchant's state.
+      if (failure.code == ApiCodes.rankNotAllowed ||
+          (failure is ApiFailure && failure.isUnauthorized && ref.read(accountProvider) != null)) {
+        // Another rank or an ended session rebuilds this controller.
         await ref.read(sessionControllerProvider.notifier).reloadAccount();
-        if (!ref.mounted) return;
+        if (isOver(ref)) return;
       }
-      if ((failure is ApiFailure && _outdatedBy.contains(failure.code)) ||
+      if (refusesConsents ||
+          (failure is ApiFailure && _outdatedBy.contains(failure.code)) ||
           (choice is BalanceChoice && failure is InvalidResponseFailure)) {
         if (_wallet != null) unawaited(ref.read(walletProvider.notifier).refresh());
         await _read(ref);
@@ -185,11 +196,9 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
           !checkout.consent.granted.contains(ConsentPurpose.marketing))
         ConsentPurpose.marketing,
     ];
-    final signature = purposes.map((purpose) => purpose.wire).join(',');
-    if (purposes.isEmpty || signature == _recorded) return;
+    if (purposes.isEmpty) return;
     final consent = await ref.read(checkoutRepositoryProvider).grantConsents(token, purposes);
-    if (!ref.mounted) return;
-    _recorded = signature;
+    if (isOver(ref)) return;
     _checkout = _checkout?.copyWith(consent: consent);
   }
 
@@ -200,14 +209,14 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
       (key) =>
           ref.read(checkoutRepositoryProvider).pay(token, gateway: gateway, returnUrl: returnUrl, idempotencyKey: key),
     );
-    if (!ref.mounted) return;
+    if (isOver(ref)) return;
     final address = Uri.tryParse(page);
     // A payment page is never opened over an address that is not encrypted.
     if (address == null || address.scheme != 'https') throw const InvalidResponseFailure();
     _paying = true;
     // Noted before the app is left for the page.
     await ref.read(unfinishedCheckoutProvider.notifier).paymentStarted(token);
-    if (!ref.mounted) return;
+    if (isOver(ref)) return;
     await _open(ref, address);
   }
 
@@ -218,12 +227,13 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
     } on Exception {
       // The person can try again with the address that is kept.
     }
-    if (!ref.mounted) return;
+    if (isOver(ref)) return;
     _payment = PaymentPage(address, opened: opened);
     _emit();
   }
 
   Future<void> _payFromBalance(Ref ref, Checkout opened) async {
+    final bus = ref.read(liveBusProvider);
     var renewed = false;
     for (var sent = 1; ; sent++) {
       try {
@@ -231,22 +241,26 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
           null,
           (key) => ref.read(checkoutRepositoryProvider).payFromBalance(token, idempotencyKey: key),
         );
-        if (!ref.mounted) return;
+        // Nobody looks at the checkout any more, but the money has left the wallet.
+        if (isOver(ref)) return bus.add(ordersChanged);
         _show(ref, (_checkout ?? opened).copyWith(status: CheckoutStatus.paid, trackingToken: order));
         return;
       } on ApiFailure catch (failure) {
-        if (!ref.mounted) return;
+        if (isOver(ref)) return;
         if (failure.code == ApiCodes.idempotencyKeyReused && !renewed) {
           renewed = true;
         } else if (failure.code == ApiCodes.idempotencyInProgress && sent < balanceMaxTries) {
           await Future<void>.delayed(balanceWait(failure.retryAfter));
-          if (!ref.mounted) return;
+          if (isOver(ref)) return;
         } else {
           rethrow;
         }
       }
     }
   }
+
+  bool _refusesConsents(Failure failure) =>
+      failure is ApiFailure && failure.fields.any((error) => error.field.startsWith('consent'));
 
   CheckoutProblem _refusal(Failure failure, PaymentChoice choice) {
     final reference = failureReference(failure);
@@ -278,7 +292,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
             : 'This payment method is not available for this order. Choose another one.',
       );
     }
-    if (api != null && api.fields.any((error) => error.field.startsWith('consent'))) {
+    if (_refusesConsents(failure)) {
       return say('Please accept the required terms before paying.');
     }
     return switch (failure.code) {
@@ -306,11 +320,11 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
   }
 
   Future<void> _start(Ref ref) async {
-    // Without the record there is no "start again" and no memory of an earlier payment page.
+    // Without the record there is no memory of an earlier payment page.
     final kept = await ref.read(unfinishedCheckoutProvider.notifier).recordOf(token);
-    if (!ref.mounted) return;
+    if (isOver(ref)) return;
     if (kept != null) {
-      _restart = (slug: kept.slug, quantity: kept.quantity);
+      _slug = kept.slug;
       _paying = _paying || kept.paymentStarted;
     }
     await _read(ref);
@@ -322,10 +336,10 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
     final cancellation = _reading = RequestCancellation();
     try {
       final checkout = await ref.read(checkoutRepositoryProvider).read(token, cancellation: cancellation);
-      if (!ref.mounted || cancellation.isCancelled) return;
+      if (isOver(ref) || cancellation.isCancelled) return;
       _show(ref, checkout);
     } on Failure catch (failure) {
-      if (!ref.mounted || cancellation.isCancelled) return;
+      if (isOver(ref) || cancellation.isCancelled) return;
       if (failure case ApiFailure(status: 404 || 422)) {
         _expiry?.cancel();
         _checkout = null;
@@ -366,8 +380,29 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
     });
   }
 
-  CheckoutStart? _again(Checkout checkout) =>
-      _restart == null ? null : (slug: _restart!.slug, quantity: checkout.quantity);
+  CheckoutStart? _again(Checkout checkout) => switch (_slug) {
+    null => null,
+    final slug => (slug: slug, quantity: checkout.quantity),
+  };
+
+  /// Finds the service of "start again" in the catalog when this device has no record of it.
+  Future<void> _findService(Checkout checkout) async {
+    if (_slug != null || _slugAsked) return;
+    _slugAsked = true;
+    final ref = this.ref;
+    final cancellation = RequestCancellation();
+    ref.onDispose(cancellation.cancel);
+    try {
+      final slug = await ref
+          .read(catalogRepositoryProvider)
+          .slugOfService(checkout.service.id, cancellation: cancellation);
+      if (slug == null || isOver(ref)) return;
+      _slug = slug;
+      _emit();
+    } on Failure {
+      // The way back is then the catalog.
+    }
+  }
 
   void _emit() {
     final checkout = _checkout;
@@ -407,6 +442,7 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
       problem: _problem,
       restart: _again(checkout),
     );
+    if (balance is BalanceReopen || _problem?.wayOut == CheckoutWayOut.reopen) unawaited(_findService(checkout));
   }
 
   /// After a payment page the API's "expired" is not the end: a late confirmation still makes the order, so the record stays.
@@ -417,10 +453,12 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> {
         _ => null,
       };
       state = CheckoutAwaitingPayment(checkout, payment: page, restart: _again(checkout));
-    } else if (state is! CheckoutExpired) {
+    } else {
       state = CheckoutExpired(checkout, restart: _again(checkout));
-      unawaited(ref.read(unfinishedCheckoutProvider.notifier).forget(token));
+      if (!_expired) unawaited(ref.read(unfinishedCheckoutProvider.notifier).forget(token));
+      _expired = true;
     }
+    unawaited(_findService(checkout));
   }
 }
 
