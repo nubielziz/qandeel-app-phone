@@ -8,6 +8,7 @@ import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -380,6 +381,22 @@ void main() {
       await screen.pass(3000);
       expect(find.text('Running now'), findsNothing);
       expect(find.byType(FinishedOrderRow), findsNWidgets(2));
+    });
+
+    testScreen('sees a rejected order without the gold of one that runs, in its word as in its ring', (screen) async {
+      screen.api
+        ..on('GET', _merchantList, (_) => page([merchantRow(2, 'processing')]))
+        ..on('GET', _merchantList, (_) => page([merchantRow(2, 'rejected')]));
+      await screen.enter(AccountFamily.client);
+      await screen.show(ordersTab());
+      Finder word(String status) => find.descendant(of: find.byType(RunningOrderRow), matching: find.text(status));
+      Color? colorOf(String status) => screen.tester.widget<Text>(word(status)).style?.color;
+      expect(colorOf('Processing'), AppColors.gold);
+      screen.container.read(liveBusProvider).add(ordersChanged);
+      for (var i = 0; i < 100 && word('Rejected').evaluate().isEmpty; i++) {
+        await screen.pass(50);
+      }
+      expect(colorOf('Rejected'), isNot(AppColors.gold));
     });
 
     testScreen('sees an order that ended on its own page finished at once, with no second ring or touch', (

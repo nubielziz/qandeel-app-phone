@@ -120,7 +120,10 @@ class RunningOrderRow extends StatelessWidget {
                             liveRegion: !order.status.isOpen,
                             child: Text(
                               orderStatusText(order.status),
-                              style: AppType.captionStrong.copyWith(color: AppColors.gold),
+                              // Its ring loses the gold as well.
+                              style: AppType.captionStrong.copyWith(
+                                color: order.status == OrderStatus.rejected ? soft : AppColors.gold,
+                              ),
                             ),
                           ),
                           if (order.number case final number?)
