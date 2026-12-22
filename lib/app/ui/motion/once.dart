@@ -30,7 +30,8 @@ class _OnceState extends State<_Once> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(old);
     if (widget.signal == null || widget.signal == old.signal) return;
     widget.onNews?.call();
-    if (!context.stillMotion) _motion.forward(from: 0);
+    // One that comes in the middle lets the motion finish, instead of jumping back to its start.
+    if (!context.stillMotion && !_motion.isAnimating) _motion.forward(from: 0);
   }
 
   @override

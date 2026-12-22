@@ -29,16 +29,25 @@ class Loop extends StatefulWidget {
 
 class _LoopState extends State<Loop> with SingleTickerProviderStateMixin {
   late final AnimationController _loop = AnimationController(vsync: this, duration: widget.period, value: widget.rest);
-  ScrollableState? _list;
+
+  /// The lists around the part, the nearest first: a row that scrolls sideways may itself be scrolled out of sight.
+  List<ScrollableState> _lists = const [];
   bool _seen = true;
   bool _runs = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final before = _list;
-    _list = Scrollable.maybeOf(context);
-    if (before == null && _list != null) _lookAfterFrame();
+    final looks = _lists.isNotEmpty;
+    _lists = [
+      for (
+        var list = Scrollable.maybeOf(context);
+        list != null;
+        list = list.context.findAncestorStateOfType<ScrollableState>()
+      )
+        list,
+    ];
+    if (!looks && _lists.isNotEmpty) _lookAfterFrame();
     _update();
   }
 
@@ -52,26 +61,29 @@ class _LoopState extends State<Loop> with SingleTickerProviderStateMixin {
   /// Looks after every frame that is drawn anyway: a part also comes into sight when something above it closes, not only by
   /// scrolling. This asks for no frame of its own.
   void _lookAfterFrame() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!mounted || _list == null) return;
+    if (!mounted || _lists.isEmpty) return;
     _look();
     _lookAfterFrame();
   });
 
-  /// Whether any of the part is inside the list it scrolls in.
   void _look() {
-    final box = context.findRenderObject();
-    final view = _list?.notificationContext?.findRenderObject();
-    if (box is! RenderBox || view is! RenderBox || !box.attached || !box.hasSize || !view.hasSize) return;
-    final place = box.localToGlobal(Offset.zero, ancestor: view) & box.size;
-    final seen = place.overlaps(Offset.zero & view.size);
+    final seen = _lists.every(_isIn);
     if (seen == _seen) return;
     _seen = seen;
     _update();
   }
 
+  /// Whether any of the part is inside the window of [list].
+  bool _isIn(ScrollableState list) {
+    final box = context.findRenderObject();
+    final view = list.mounted ? list.notificationContext?.findRenderObject() : null;
+    if (box is! RenderBox || view is! RenderBox || !box.hasSize || !view.hasSize) return true;
+    return (box.localToGlobal(Offset.zero, ancestor: view) & box.size).overlaps(Offset.zero & view.size);
+  }
+
   void _update() {
     final run = widget.running && _seen && !context.stillMotion;
-    if (context.stillMotion) _loop.value = widget.rest;
+    if (context.stillMotion || (!widget.running && !_seen)) _loop.value = widget.rest;
     if (run == _runs) return;
     _runs = run;
     if (run) {

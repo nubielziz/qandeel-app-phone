@@ -125,8 +125,9 @@ class _ArrivalsState extends State<Arrivals> {
   }
 
   void _note() {
-    if (widget.count <= _known) return;
-    _pages.add((_known, SchedulerBinding.instance.currentFrameTimeStamp));
+    // Read again from its first page, the list forgets the later ones: they are new when they come back.
+    _pages.removeWhere((page) => page.$1 >= widget.count);
+    if (widget.count > _known) _pages.add((_known, SchedulerBinding.instance.currentFrameTimeStamp));
     _known = widget.count;
   }
 

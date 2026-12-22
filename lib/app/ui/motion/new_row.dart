@@ -5,7 +5,8 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 class NewRow extends StatefulWidget {
   const NewRow({required this.isNew, required this.child, super.key});
 
-  /// Read once, when the row is first built.
+  /// Read once, when the row is first built. A list that throws its rows away while they are out of sight says it only until the
+  /// row was shown, or it would slide in again.
   final bool isNew;
   final Widget child;
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/rolling_text.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
@@ -206,6 +207,100 @@ void main() {
       await tester.pump();
       expect(inside.viewInsets, EdgeInsets.zero);
     });
+  });
+
+  testWidgets('a page that comes back after a refresh fades in again', (tester) async {
+    usePhone(tester);
+    Widget list(int count) => themed(
+      Arrivals(
+        count: count,
+        child: Column(
+          children: [for (var i = 0; i < count; i++) Arrival(index: i, child: Text('row $i'))],
+        ),
+      ),
+    );
+    double seen(String text) => tester
+        .widget<FadeTransition>(find.ancestor(of: find.text(text), matching: find.byType(FadeTransition)).first)
+        .opacity
+        .value;
+    await tester.pumpWidget(list(3));
+    await tester.pass(600);
+    await tester.pumpWidget(list(6));
+    await tester.pass(600);
+    await tester.pumpWidget(list(3));
+    await tester.pass(600);
+    await tester.pumpWidget(list(6));
+    expect(seen('row 4'), 0);
+    await tester.pass(600);
+    expect(seen('row 4'), 1);
+  });
+
+  testWidgets('a loop goes on when it comes into sight without a scroll', (tester) async {
+    usePhone(tester);
+    Widget page({required double above}) => themed(
+      SingleChildScrollView(
+        child: Column(
+          children: [
+            SizedBox(height: above),
+            const OrbitSpinner(size: 40),
+            const SizedBox(height: 3000),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(above: 1500));
+    await tester.pass(50);
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pumpWidget(page(above: 20));
+    await tester.pass(50);
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a loop in a row that scrolls sideways rests when the row is out of sight', (tester) async {
+    usePhone(tester);
+    final page = ScrollController();
+    addTearDown(page.dispose);
+    await tester.pumpWidget(
+      themed(
+        ListView(
+          controller: page,
+          children: [
+            SizedBox(
+              height: 60,
+              child: ListView(scrollDirection: Axis.horizontal, children: const [OrbitSpinner(size: 40)]),
+            ),
+            const SizedBox(height: 3000),
+          ],
+        ),
+      ),
+    );
+    await tester.pass(50);
+    expect(tester.hasRunningAnimations, isTrue);
+    page.jumpTo(150);
+    await tester.pass(50);
+    expect(tester.hasRunningAnimations, isFalse);
+    page.jumpTo(0);
+    await tester.pass(50);
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a second problem in the middle of a shake does not make the field jump', (tester) async {
+    usePhone(tester);
+    Widget field(int signal) => themed(
+      Center(
+        child: Shake(signal: signal, child: const Text('Password')),
+      ),
+    );
+    double place() => tester.getTopLeft(find.text('Password')).dx;
+    await tester.pumpWidget(field(0));
+    await tester.pumpWidget(field(1));
+    await tester.pump(const Duration(milliseconds: 50));
+    final before = place();
+    await tester.pumpWidget(field(2));
+    expect(place(), before);
+    await tester.pass(400);
   });
 
   testWidgets('a balance in the largest text stays whole on the smallest phone', (tester) async {

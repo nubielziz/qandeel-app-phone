@@ -204,12 +204,13 @@ void main() {
     await tester.pumpWidget(page('New'));
     var before = tester.seen(find.text('New'));
     expect(before, 0);
-    while (tester.any(find.text('Old'))) {
-      expect(tester.seen(find.text('Old')), 1);
+    for (var i = 0; i < 20; i++) {
+      if (tester.any(find.text('Old'))) expect(tester.seen(find.text('Old')), 1);
       await tester.play(20);
       expect(tester.seen(find.text('New')), greaterThanOrEqualTo(before));
       before = tester.seen(find.text('New'));
     }
+    expect(find.text('Old'), findsNothing);
     expect(before, 1);
   });
 
@@ -296,32 +297,12 @@ void main() {
       await tester.play(200);
       expect(loop.value, greaterThan(0.5));
       scroll.jumpTo(1000);
-      await tester.pump();
-      await expectStill(tester);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('goes on when it comes into sight without a scroll', (tester) async {
-      usePhone(tester);
-      Widget page({required double above}) => themed(
-        SingleChildScrollView(
-          child: Column(
-            children: [
-              SizedBox(height: above),
-              part(),
-              const SizedBox(height: 3000),
-            ],
-          ),
-        ),
-      );
-      await tester.pumpWidget(page(above: 1500));
-      await tester.pump();
-      await expectStill(tester);
-
-      await tester.pumpWidget(page(above: 20));
+      await tester.play(40);
       final before = loop.value;
-      await tester.play(200);
-      expect(loop.value, greaterThan(before));
+      await expectStill(tester);
+      scroll.jumpTo(0);
+      await tester.play(60);
+      expect(loop.value, inExclusiveRange(before, before + 0.07));
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -495,6 +476,17 @@ void main() {
       }
       expect(scales.reduce((a, b) => a < b ? a : b), closeTo(Motion.pressed, 0.001));
       expect((scales.last, tester.hasRunningAnimations), (1, false));
+    });
+
+    testWidgets('acts without moving when animations are off', (tester) async {
+      usePhone(tester, stillMotion: true);
+      var taps = 0;
+      await tester.pumpWidget(button(() => taps++));
+      final finger = await tester.startGesture(tester.getCenter(find.byType(Pressable)));
+      await tester.play(200);
+      expect(scale(tester), 1);
+      await finger.up();
+      expect(taps, 1);
     });
 
     testWidgets('lets go when the button is switched off under the finger', (tester) async {
