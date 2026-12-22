@@ -39,33 +39,13 @@ const _imei = '490154203237518';
 
 enum _Who { visitor, customer, merchant }
 
-/// As `LocalBackend.newAccount`, but the password is set from an address of its own: that one sends from this machine, which
-/// every test run shares and the API limits.
-Future<TestAccount> _newAccount({bool isMerchant = false}) async {
-  final backend = LocalBackend.instance;
-  final email = LocalBackend.freshEmail(isMerchant ? 'merchant' : 'retail');
-  final id = await backend.staff('createAccount', [
-    {'email': email, 'rank': isMerchant ? 'merchant' : 'retail'},
-  ]);
-  final link = await backend.mailedLink(email, path: '/set-password');
-  const password = 'Integration-Test-4821';
-  final http = Dio(BaseOptions(headers: {'Origin': backend.environment.shopOrigin}))
-    ..httpClientAdapter = PhoneNetwork();
-  final answer = await http.postUri<void>(
-    backend.environment.apiBaseUrl.resolve('/client/auth/password/reset'),
-    data: {'token': Uri.parse(link).queryParameters['token'], 'password': password},
-  );
-  expect(answer.statusCode, 204);
-  return (id: id! as int, email: email, password: password, isMerchant: isMerchant);
-}
-
 /// A phone of that kind of person, with its session settled.
 Future<RealApp> _phone(_Who who) async {
   final app = RealApp();
   if (who == _Who.visitor) {
     await app.waitFor(sessionControllerProvider, (state) => state is SignedOut);
   } else {
-    await app.signIn(await _newAccount(isMerchant: who == _Who.merchant));
+    await app.signIn(await LocalBackend.instance.newAccount(isMerchant: who == _Who.merchant));
   }
   return app;
 }
@@ -617,7 +597,7 @@ void main() {
 
     for (final who in _Who.values) {
       test('a ${who.name} chooses a currency, and every price is read again in it', () async {
-        final account = who == _Who.visitor ? null : await _newAccount(isMerchant: who == _Who.merchant);
+        final account = who == _Who.visitor ? null : await backend.newAccount(isMerchant: who == _Who.merchant);
         final app = RealApp();
         if (account == null) {
           await app.waitFor(sessionControllerProvider, (state) => state is SignedOut);

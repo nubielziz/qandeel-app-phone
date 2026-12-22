@@ -1,9 +1,6 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
@@ -37,7 +34,7 @@ void main() {
 
   group('against the local backend', skip: LocalBackend.skip, () {
     test('a customer adds funds by bank transfer, staff approve one and reject another', () async {
-      final account = await _newAccount(backend);
+      final account = await backend.newAccount();
       final app = RealApp();
       await app.signIn(account);
       app.watch(notificationFeedProvider);
@@ -175,7 +172,7 @@ void main() {
     }, timeout: _long);
 
     test('a merchant adds funds with invoices and the approval arrives by itself', () async {
-      final account = await _newAccount(backend, isMerchant: true);
+      final account = await backend.newAccount(isMerchant: true);
       final app = RealApp();
       await app.signIn(account);
       final feed = app.watch(notificationFeedProvider);
@@ -284,7 +281,7 @@ void main() {
     }, timeout: _long);
 
     test('a merchant tries to pay through the crypto provider, which this machine cannot reach', () async {
-      final account = await _newAccount(backend, isMerchant: true);
+      final account = await backend.newAccount(isMerchant: true);
       final app = RealApp();
       await app.signIn(account);
       final methods = await app.loaded(paymentMethodsProvider);
@@ -314,7 +311,7 @@ void main() {
 
     for (final isMerchant in [false, true]) {
       test('${isMerchant ? 'a merchant' : 'a customer'} pages through the whole statement', () async {
-        final account = await _newAccount(backend, isMerchant: isMerchant);
+        final account = await backend.newAccount(isMerchant: isMerchant);
         final amounts = [for (var i = 1; i <= 30; i++) '$i.00${'$i'.padLeft(2, '0')}'];
         for (var start = 0; start < amounts.length; start += 6) {
           await Future.wait([
@@ -402,35 +399,9 @@ void main() {
   });
 }
 
-extension on RealApp {
-  /// The controller of [provider], kept alive as an open screen keeps it.
-  N hold<N>(ProviderListenable<Object?> provider, ProviderListenable<N> notifier) {
-    watch(provider);
-    return container.read(notifier);
-  }
-}
-
 const _long = Timeout(Duration(seconds: 90));
 
 Money _usd(String amount) => Money.parse(amount, accountCurrency);
-
-/// `LocalBackend.newAccount` from an address of its own: the API counts the password links it takes per address, and every
-/// test file of a run would share this machine's one.
-Future<TestAccount> _newAccount(LocalBackend backend, {bool isMerchant = false}) async {
-  const password = 'Integration-Test-4821';
-  final email = LocalBackend.freshEmail(isMerchant ? 'merchant' : 'retail');
-  final id = await backend.staff('createAccount', [
-    {'email': email, 'rank': isMerchant ? 'merchant' : 'retail'},
-  ]);
-  final link = await backend.mailedLink(email, path: '/set-password');
-  final address = [10, for (var i = 0; i < 3; i++) 1 + Random().nextInt(253)].join('.');
-  final headers = {'Origin': backend.environment.shopOrigin, 'x-forwarded-for': address};
-  await Dio(BaseOptions(headers: headers)).postUri<void>(
-    backend.environment.apiBaseUrl.resolve('/client/auth/password/reset'),
-    data: {'token': Uri.parse(link).queryParameters['token'], 'password': password},
-  );
-  return (id: id! as int, email: email, password: password, isMerchant: isMerchant);
-}
 
 const _pngHead = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
 

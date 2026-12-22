@@ -1,25 +1,17 @@
 import 'dart:async';
-import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:imei_hub/core/antibot/human_check.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
-import 'package:imei_hub/core/idempotency/idempotency_keys.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/live/live_connection.dart';
 import 'package:imei_hub/core/live/live_events.dart';
 import 'package:imei_hub/core/money/money.dart';
-import 'package:imei_hub/core/network/api_client.dart';
-import 'package:imei_hub/core/network/dio_api_client.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
-import 'package:imei_hub/core/storage/json_store.dart';
-import 'package:imei_hub/core/storage/secure_store.dart';
 import 'package:imei_hub/features/account/application/security_controllers.dart';
 import 'package:imei_hub/features/auth/application/auth_controllers.dart';
 import 'package:imei_hub/features/auth/domain/sign_in.dart';
@@ -51,71 +43,14 @@ import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/wallet.dart';
 import 'package:imei_hub/features/wallet/domain/wallet_rules.dart';
 
-import '../support/test_app.dart' show FakeLauncher;
 import 'support/local_backend.dart';
+import 'support/purchase.dart';
 import 'support/real_app.dart';
 
 const _newPassword = 'A-Longer-Passphrase-77';
 
 void main() {
   late final backend = LocalBackend.instance;
-
-  /// `LocalBackend.newAccount`, with an address of its own: the API counts password links per address, and every test on this
-  /// machine would share one.
-  Future<TestAccount> newAccount({bool isMerchant = false}) async {
-    final email = LocalBackend.freshEmail(isMerchant ? 'merchant' : 'retail');
-    final rank = isMerchant ? 'merchant' : 'retail';
-    final id = await backend.staff('createAccount', [
-      {'email': email, 'rank': rank},
-    ]);
-    final link = await backend.mailedLink(email, path: '/set-password');
-    const password = 'Integration-Test-5937';
-    final dio = Dio(BaseOptions(headers: {'Origin': backend.environment.shopOrigin}))
-      ..httpClientAdapter = PhoneNetwork();
-    await dio.postUri<void>(
-      backend.environment.apiBaseUrl.resolve('/client/auth/password/reset'),
-      data: {'token': Uri.parse(link).queryParameters['token'], 'password': password},
-    );
-    return (id: id! as int, email: email, password: password, isMerchant: isMerchant);
-  }
-
-  /// Adds money to the wallet of [account], of whichever kind its rank has.
-  Future<void> credit(TestAccount account, String amount) async {
-    if (!account.isMerchant) await backend.staff('ensureStoreWallet', []);
-    await backend.staff('creditAccount', [account.id, amount]);
-  }
-
-  /// A retail order, paid from the balance through the public checkout routes: the app has no controller for those yet.
-  Future<void> buyFromBalance(RealApp app, TestAccount account) async {
-    final service = (await backend.staff('storeService', ['blacklist-status-gsma']))! as Map<String, dynamic>;
-    final api = app.container.read(apiClientProvider);
-    final token = await api.write(
-      WriteMethod.post,
-      '/store/v1/checkout-sessions',
-      decode: (json) => (json! as Map<String, dynamic>)['token'] as String,
-      body: {
-        'serviceId': service['id'],
-        'email': account.email,
-        'country': 'US',
-        'inputs': {'imei': '490154203237518'},
-      },
-      options: const WriteOptions(humanToken: LocalBackend.humanToken, endsSession: false),
-    );
-    await api.run(
-      WriteMethod.post,
-      '/store/v1/checkout-sessions/$token/consents',
-      body: {
-        'consents': [
-          for (final purpose in ['terms', 'privacy', 'withdrawal_waiver']) {'purpose': purpose, 'granted': true},
-        ],
-      },
-    );
-    await api.run(
-      WriteMethod.post,
-      '/store/v1/checkout-sessions/$token/balance-payment',
-      options: WriteOptions(idempotencyKey: IdempotencyKeys().keyFor(token)),
-    );
-  }
 
   /// A merchant's order through the order form, for a service delivered from stock.
   Future<void> orderFromStock(RealApp app) async {
@@ -133,7 +68,7 @@ void main() {
 
   /// Gives [account] money, a notification, an order and a ticket, and returns the screens that show them.
   Future<_Screens> fill(RealApp app, TestAccount account, {String amount = '137.2500'}) async {
-    await credit(account, amount);
+    await backend.credit(account, amount);
     final screens = _Screens(app, account.isMerchant);
     final connection = app.container.read(accountStreamProvider)!;
     await _open(connection);
@@ -154,7 +89,7 @@ void main() {
     if (account.isMerchant) {
       await orderFromStock(app);
     } else {
-      await buyFromBalance(app, account);
+      await buyFromBalance(app);
     }
 
     app.watch(newTicketProvider);
@@ -172,6 +107,15 @@ void main() {
     return screens;
   }
 
+  /// The stored cookies are removed just after the state says that the session is over, with nothing to watch for it.
+  Future<void> expectNoCookies(RealApp app) async {
+    final cookies = app.container.read(sessionCookiesProvider);
+    for (var i = 0; i < 100 && await cookies.csrfToken() != null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect((await cookies.family(), await cookies.csrfToken()), (null, null));
+  }
+
   /// The stored session is gone, nothing private is left on any screen and the live stream of the account is closed.
   Future<void> expectNothingLeft(RealApp app, _Screens screens, LiveConnection old) async {
     expect(app.container.read(accountProvider), isNull);
@@ -184,12 +128,7 @@ void main() {
     expect(app.container.read(homeBalanceProvider), isA<HomeSignedOut>());
     expect(app.container.read(accountStreamProvider), isNull);
     expect(old.status, LiveStatus.idle);
-    // The stored cookies are removed just after the state says so, with nothing to watch for it.
-    final cookies = app.container.read(sessionCookiesProvider);
-    for (var i = 0; i < 100 && await cookies.csrfToken() != null; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    expect((await cookies.family(), await cookies.csrfToken()), (null, null));
+    await expectNoCookies(app);
   }
 
   ApiFailure reasonOf(RealApp app) => (app.session as SignedOut).endedBy! as ApiFailure;
@@ -199,7 +138,7 @@ void main() {
       final who = isMerchant ? 'a merchant' : 'a customer';
 
       test('$who changes the password on one phone, and the other one is signed out and forgets everything', () async {
-        final account = await newAccount(isMerchant: isMerchant);
+        final account = await backend.newAccount(isMerchant: isMerchant);
         final here = RealApp();
         final there = RealApp();
         await here.signIn(account);
@@ -231,7 +170,7 @@ void main() {
       });
 
       test('$who is suspended by the team, cannot sign in, and signs in again once active', () async {
-        final account = await newAccount(isMerchant: isMerchant);
+        final account = await backend.newAccount(isMerchant: isMerchant);
         final app = RealApp();
         await app.signIn(account);
         final screens = await fill(app, account);
@@ -257,10 +196,10 @@ void main() {
     }
 
     test('the team turns a customer into a merchant and back while the wallet and the live stream are open', () async {
-      final account = await newAccount();
+      final account = await backend.newAccount();
       final app = RealApp();
       await app.signIn(account);
-      await credit(account, '41.5000');
+      await backend.credit(account, '41.5000');
       final service = (await backend.staff('serviceIdByCode', ['SRV-Z3X-10']))! as int;
       app
         ..watch(walletProvider)
@@ -309,7 +248,7 @@ void main() {
     test(
       'a merchant with a temporary password sets a new one before the account opens, also after a restart',
       () async {
-        final account = await newAccount(isMerchant: true);
+        final account = await backend.newAccount(isMerchant: true);
         final app = RealApp();
         await app.signIn(account);
         app.watch(walletProvider);
@@ -318,18 +257,18 @@ void main() {
         await app.container.read(walletProvider.notifier).refresh();
         expect(reasonOf(app).code, ApiCodes.unauthorized);
 
-        final phone = _Phone();
-        await phone.signIn(account.email, temporary);
+        final phone = RealApp();
+        await phone.submitPassword(account.email, temporary);
         expect((phone.session as SignInPending).step, SignInStep.newPassword);
         expect(phone.container.read(accountStreamProvider), isNull);
 
         // The app is closed in the middle of the step: it must not open the account without the new password.
         phone.container.dispose();
-        final restarted = _Phone(phone.store);
+        final restarted = RealApp(secureStore: phone.secureStore);
         final state = await restarted.settled();
         expect(state, isA<SignedOut>());
 
-        await restarted.signIn(account.email, temporary);
+        await restarted.submitPassword(account.email, temporary);
         expect((restarted.session as SignInPending).step, SignInStep.newPassword);
         restarted.watch(walletProvider);
         expect((restarted.container.read(walletProvider).error! as ApiFailure).code, ApiCodes.unauthorized);
@@ -348,13 +287,13 @@ void main() {
 
     test('closes the app and opens it again, and the account is there until the session is over', () async {
       for (final isMerchant in [false, true]) {
-        final account = await newAccount(isMerchant: isMerchant);
-        final first = _Phone();
-        await first.signIn(account.email, account.password);
+        final account = await backend.newAccount(isMerchant: isMerchant);
+        final first = RealApp();
+        await first.submitPassword(account.email, account.password);
         expect(first.session, isA<SignedIn>());
         first.container.dispose();
 
-        final second = _Phone(first.store);
+        final second = RealApp(secureStore: first.secureStore);
         expect(await second.settled(), isA<SignedIn>());
         expect(second.container.read(accountProvider)!.id, account.id);
         await _open(second.container.read(accountStreamProvider)!);
@@ -367,25 +306,25 @@ void main() {
         await second.container.read(sessionControllerProvider.notifier).signOut();
         second.container.dispose();
 
-        final third = _Phone(first.store);
+        final third = RealApp(secureStore: first.secureStore);
         expect(await third.settled(), isA<SignedOut>().having((state) => state.endedBy, 'endedBy', isNull));
 
         // The session ends while the app is closed.
-        await third.signIn(account.email, account.password);
+        await third.submitPassword(account.email, account.password);
         third.container.dispose();
         await backend.staff('setAccountStatus', [account.id, 'suspended']);
-        final fourth = _Phone(first.store);
+        final fourth = RealApp(secureStore: first.secureStore);
         expect(await fourth.settled(), isA<SignedOut>());
-        expect(await fourth.container.read(sessionCookiesProvider).family(), isNull);
+        await expectNoCookies(fourth);
       }
     });
 
     test('the live stream rests while the app is away, ends with a sign-out and follows the next account', () async {
-      final first = await newAccount();
-      final next = await newAccount(isMerchant: true);
-      final phone = _Phone();
+      final first = await backend.newAccount();
+      final next = await backend.newAccount(isMerchant: true);
+      final phone = RealApp();
       int streams(String path) => phone.network.paths.where((asked) => asked.endsWith(path)).length;
-      await phone.signIn(first.email, first.password);
+      await phone.submitPassword(first.email, first.password);
       final all = notificationListProvider(NotificationView.all);
       phone
         ..watch(notificationFeedProvider)
@@ -417,7 +356,7 @@ void main() {
         ..report(active: false)
         ..report(active: true);
 
-      await phone.signIn(next.email, next.password);
+      await phone.submitPassword(next.email, next.password);
       final second = phone.container.read(accountStreamProvider)!;
       expect(second, isNot(same(stream)));
       await _open(second);
@@ -431,9 +370,9 @@ void main() {
     });
 
     test('a person who signs out is not told that the session ended, whatever else is answered meanwhile', () async {
-      final account = await newAccount();
-      final phone = _Phone();
-      await phone.signIn(account.email, account.password);
+      final account = await backend.newAccount();
+      final phone = RealApp();
+      await phone.submitPassword(account.email, account.password);
       phone.watch(walletProvider);
       await phone.waitFor(walletProvider, (wallet) => wallet.hasValue);
       final reasons = <Failure?>[];
@@ -442,7 +381,7 @@ void main() {
       });
       // The API has ended the session and its answer is still on the way when the wallet is read again, as a live event or
       // a return to the app would do.
-      phone.network.beforeSignOutAnswer = () => phone.container.read(walletProvider.notifier).refresh();
+      phone.network.beforeNextAnswer('/auth/logout', () => phone.container.read(walletProvider.notifier).refresh());
 
       await phone.container.read(sessionControllerProvider.notifier).signOut();
 
@@ -453,9 +392,9 @@ void main() {
       final (before, after) = merchantFirst ? ('a merchant', 'a customer') : ('a customer', 'a merchant');
 
       test('$before signs out and $after signs in on the same phone and never sees anything of the first', () async {
-        final first = await newAccount(isMerchant: merchantFirst);
-        final second = await newAccount(isMerchant: !merchantFirst);
-        await credit(second, '12.0000');
+        final first = await backend.newAccount(isMerchant: merchantFirst);
+        final second = await backend.newAccount(isMerchant: !merchantFirst);
+        await backend.credit(second, '12.0000');
         final app = RealApp();
         await app.signIn(first);
         final screens = await fill(app, first);
@@ -560,92 +499,4 @@ final class _Screens {
         _ => const <_Fact>{},
       },
   };
-}
-
-/// A phone whose stored secrets outlive the app, and which notes what it asks the API for: `RealApp` offers neither.
-final class _Phone {
-  _Phone([MemorySecureStore? store]) : store = store ?? MemorySecureStore() {
-    final environment = LocalBackend.instance.environment;
-    container = ProviderContainer.test(
-      retry: (_, _) => null,
-      overrides: [
-        environmentProvider.overrideWithValue(environment),
-        secureStoreProvider.overrideWithValue(this.store),
-        jsonStoreProvider.overrideWithValue(MemoryJsonStore()),
-        humanCheckProvider.overrideWithValue(const _DevelopmentCheck()),
-        externalLauncherProvider.overrideWithValue(FakeLauncher()),
-        apiClientProvider.overrideWith(
-          (ref) => DioApiClient(
-            baseUrl: environment.apiBaseUrl,
-            shopOrigin: environment.shopOrigin,
-            cookies: ref.watch(sessionCookiesProvider),
-            signals: ref.watch(sessionSignalsProvider),
-            adapter: network,
-          ),
-        ),
-      ],
-    );
-  }
-
-  final MemorySecureStore store;
-  final _NotingNetwork network = _NotingNetwork();
-  late final ProviderContainer container;
-
-  SessionState get session => container.read(sessionControllerProvider);
-
-  void watch(ProviderListenable<Object?> provider) => container.listen(provider, (_, _) {}).read();
-
-  Future<T> waitFor<T>(ProviderListenable<T> provider, bool Function(T value) test) {
-    final found = Completer<T>();
-    container.listen(provider, (_, value) {
-      if (!found.isCompleted && test(value)) found.complete(value);
-    }, fireImmediately: true);
-    return found.future.timeout(
-      const Duration(seconds: 20),
-      onTimeout: () => throw TimeoutException('$provider still has ${container.read(provider)}'),
-    );
-  }
-
-  /// The session once the app has looked for a stored one.
-  Future<SessionState> settled() => waitFor(sessionControllerProvider, (state) => state is! SessionRestoring);
-
-  Future<void> signIn(String email, String password) async {
-    await waitFor(sessionControllerProvider, (state) => state is SignedOut);
-    watch(passwordSignInProvider);
-    await container.read(passwordSignInProvider.notifier).submit(email, password);
-  }
-}
-
-final class _NotingNetwork implements HttpClientAdapter {
-  final PhoneNetwork _phone = PhoneNetwork();
-  final List<String> paths = [];
-
-  /// Runs once, after the API has answered a sign-out and before the app hears of it.
-  Future<Object?> Function()? beforeSignOutAnswer;
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
-    paths.add(options.uri.path);
-    final answer = await _phone.fetch(options, requestStream, cancelFuture);
-    if (options.uri.path.endsWith('/auth/logout')) {
-      final meanwhile = beforeSignOutAnswer;
-      beforeSignOutAnswer = null;
-      await meanwhile?.call();
-    }
-    return answer;
-  }
-
-  @override
-  void close({bool force = false}) => _phone.close(force: force);
-}
-
-final class _DevelopmentCheck implements HumanCheck {
-  const _DevelopmentCheck();
-
-  @override
-  Future<String> token() async => LocalBackend.humanToken;
 }

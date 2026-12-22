@@ -26,13 +26,18 @@ final class LocalBackend {
 
   /// Never anything but this machine: these tests write.
   static final LocalBackend instance = () {
-    final json = jsonDecode(File('config/development.json').readAsStringSync()) as Map<String, dynamic>;
-    final environment = AppEnvironment.fromValues(json.cast<String, String>());
+    final environment = environmentWith();
     if (!const {'localhost', '127.0.0.1'}.contains(environment.apiBaseUrl.host)) {
       throw StateError('The integration tests run only against this machine, not ${environment.apiBaseUrl}');
     }
     return LocalBackend._(_folder!, environment);
   }();
+
+  /// The settings of the development build, with some of them changed.
+  static AppEnvironment environmentWith([Map<String, String> changed = const {}]) {
+    final json = jsonDecode(File('config/development.json').readAsStringSync()) as Map<String, dynamic>;
+    return AppEnvironment.fromValues({...json.cast<String, String>(), ...changed});
+  }
 
   final String _helpers;
   final AppEnvironment environment;
@@ -51,6 +56,9 @@ final class LocalBackend {
     final tail = [for (var i = 0; i < 10; i++) random.nextInt(36).toRadixString(36)].join();
     return '$prefix-$tail@example.test';
   }
+
+  /// A network address of its own: the API counts its limits per address, and all tests share this machine's one.
+  static String freshAddress() => [10, for (var i = 0; i < 3; i++) 1 + Random().nextInt(253)].join('.');
 
   /// Calls one function of the shop's staff helpers and gives what it answers.
   Future<Object?> staff(String function, List<Object?> arguments) async {
@@ -71,7 +79,8 @@ final class LocalBackend {
       {'email': email, 'rank': isMerchant ? 'merchant' : 'retail'},
     ]);
     final link = await mailedLink(email, path: '/set-password');
-    final answer = await Dio(BaseOptions(headers: {'Origin': environment.shopOrigin})).postUri<void>(
+    final headers = {'Origin': environment.shopOrigin, 'x-forwarded-for': freshAddress()};
+    final answer = await Dio(BaseOptions(headers: headers)).postUri<void>(
       environment.apiBaseUrl.resolve('/client/auth/password/reset'),
       data: {'token': Uri.parse(link).queryParameters['token'], 'password': _newPassword},
     );
@@ -79,8 +88,14 @@ final class LocalBackend {
     return (id: id! as int, email: email, password: _newPassword, isMerchant: isMerchant);
   }
 
-  /// Waits for a mail to [email] with a link to this [path] of the shop. Each link is given once.
-  Future<String> mailedLink(String email, {required String path}) async {
+  /// Adds [amount] dollars to the wallet of [account], whichever kind its rank has.
+  Future<void> credit(TestAccount account, String amount) async {
+    if (!account.isMerchant) await staff('ensureStoreWallet', []);
+    await staff('creditAccount', [account.id, amount]);
+  }
+
+  /// Waits for a mail to [email] with a link to a page of the shop, whose whole path matches [path]. Each link is given once.
+  Future<String> mailedLink(String email, {required Pattern path}) async {
     final shopLink = RegExp('${RegExp.escape(environment.shopOrigin)}/[^\\s"\'<>)\\]]+');
     for (var i = 0; i < 100; i++) {
       final found = await _mail.get<Map<String, dynamic>>(
@@ -92,7 +107,8 @@ final class LocalBackend {
         final text = '${mail.data!['Text']}\n${mail.data!['HTML']}'.replaceAll('&amp;', '&');
         for (final match in shopLink.allMatches(text)) {
           final link = match[0]!;
-          if (Uri.parse(link).path == path && _usedLinks.add(link)) return link;
+          final linked = Uri.parse(link).path;
+          if (path.matchAsPrefix(linked)?.end == linked.length && _usedLinks.add(link)) return link;
         }
       }
       await Future<void>.delayed(const Duration(milliseconds: 250));

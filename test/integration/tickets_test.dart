@@ -1,17 +1,12 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
-import 'package:imei_hub/core/network/api_client.dart';
 import 'package:imei_hub/core/validation/field_issue.dart';
-import 'package:imei_hub/core/validation/order_field.dart';
-import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/orders/application/order_form_controller.dart';
 import 'package:imei_hub/features/orders/application/order_form_state.dart';
 import 'package:imei_hub/features/support/application/conversation_controller.dart';
@@ -25,9 +20,9 @@ import 'package:imei_hub/features/support/domain/ticket_chat.dart';
 import 'package:imei_hub/features/support/domain/ticket_forms.dart';
 
 import 'support/local_backend.dart';
+import 'support/purchase.dart';
 import 'support/real_app.dart';
 
-const _imei = '490154203237518';
 const _fiveMiB = 5 * 1024 * 1024;
 
 /// A file that starts like a PDF; [text] makes two of them differ.
@@ -35,24 +30,6 @@ UploadFile _pdf(String name, {String text = '', int? size}) {
   final start = utf8.encode('%PDF-1.4\n%$text\n%%EOF\n');
   final bytes = Uint8List(size ?? start.length)..setAll(0, start);
   return UploadFile(name: name, mimeType: 'application/pdf', bytes: bytes);
-}
-
-/// `LocalBackend.newAccount` from an address of its own: its password step counts against the one address of this machine,
-/// which every test run at the same time shares, and is soon refused.
-Future<TestAccount> _newAccount({bool isMerchant = false}) async {
-  final backend = LocalBackend.instance;
-  final email = LocalBackend.freshEmail(isMerchant ? 'merchant' : 'retail');
-  final id = await backend.staff('createAccount', [
-    {'email': email, 'rank': isMerchant ? 'merchant' : 'retail'},
-  ]);
-  final link = await backend.mailedLink(email, path: '/set-password');
-  const password = 'Integration-Test-4821';
-  final address = [10, for (var i = 0; i < 3; i++) 1 + Random().nextInt(253)].join('.');
-  await Dio(BaseOptions(headers: {'Origin': backend.environment.shopOrigin, 'x-forwarded-for': address})).postUri<void>(
-    backend.environment.apiBaseUrl.resolve('/client/auth/password/reset'),
-    data: {'token': Uri.parse(link).queryParameters['token'], 'password': password},
-  );
-  return (id: id! as int, email: email, password: password, isMerchant: isMerchant);
 }
 
 /// Waits until the open conversation passes [test].
@@ -103,73 +80,12 @@ Future<AppDestination> _openTicket(RealApp app, AccountTicketForm form) async {
   return sent!.page!;
 }
 
-/// An order of the signed-in customer, paid from its balance. The app has no checkout yet, so its API client sends the
-/// calls of the website.
-Future<({int id, String token})> _retailOrder(RealApp app, TestAccount account) async {
-  await LocalBackend.instance.staff('creditAccount', [account.id, '100']);
-  final detail = (await app.loaded(
-    servicePageProvider((slug: 'blacklist-status-gsma', buyerCountry: null, region: null)),
-  ))!;
-  final api = app.container.read(apiClientProvider);
-  final checkout = await api.write(
-    WriteMethod.post,
-    '/store/v1/checkout-sessions',
-    decode: (json) => (json! as Map<String, dynamic>)['token'] as String,
-    body: {
-      'serviceId': detail.service.id,
-      'email': account.email,
-      'country': 'DE',
-      'inputs': {
-        for (final field in detail.fields)
-          if (field.type == OrderFieldType.imei) field.key: _imei,
-      },
-    },
-    options: const WriteOptions(humanToken: LocalBackend.humanToken, endsSession: false),
-  );
-  await api.run(
-    WriteMethod.post,
-    '/store/v1/checkout-sessions/$checkout/consents',
-    body: {
-      'consents': [
-        for (final purpose in ['terms', 'privacy', 'withdrawal_waiver']) {'purpose': purpose, 'granted': true},
-      ],
-    },
-    options: const WriteOptions(endsSession: false),
-  );
-  return api.write(
-    WriteMethod.post,
-    '/store/v1/checkout-sessions/$checkout/balance-payment',
-    decode: (json) {
-      final order = (json! as Map<String, dynamic>)['order'] as Map<String, dynamic>;
-      return (id: order['id'] as int, token: order['trackingToken'] as String);
-    },
-    options: WriteOptions(idempotencyKey: 'tickets-test-${account.id}', endsSession: false),
-  );
-}
-
-/// The ticket link in the mail to [email]. Its token is not known before, so `mailedLink` cannot name its path.
-Future<String> _mailedTicketLink(String email) async {
-  final mail = Dio(BaseOptions(baseUrl: 'http://localhost:8025'));
-  final origin = RegExp.escape(LocalBackend.instance.environment.shopOrigin);
-  final link = RegExp('$origin(?:/en)?/support/tickets/[A-Za-z0-9_-]+');
-  for (var i = 0; i < 100; i++) {
-    final found = await mail.get<Map<String, dynamic>>('/api/v1/search', queryParameters: {'query': 'to:"$email"'});
-    for (final message in (found.data!['messages'] as List<dynamic>).cast<Map<String, dynamic>>()) {
-      final full = await mail.get<Map<String, dynamic>>('/api/v1/message/${message['ID']}');
-      final match = link.firstMatch('${full.data!['Text']}\n${full.data!['HTML']}');
-      if (match != null) return match[0]!;
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-  }
-  throw StateError('No mail with a ticket link to $email');
-}
-
 void main() {
   late final backend = LocalBackend.instance;
 
   group('against the local backend', skip: LocalBackend.skip, () {
     test('a merchant opens a ticket about an order with a file and talks in it', () async {
-      final account = await _newAccount(isMerchant: true);
+      final account = await backend.newAccount(isMerchant: true);
       final app = RealApp();
       await app.signIn(account);
 
@@ -250,10 +166,11 @@ void main() {
     });
 
     test('a customer opens a ticket about an order, and a visitor another with the link of that order', () async {
-      final account = await _newAccount();
+      final account = await backend.newAccount();
       final app = RealApp();
       await app.signIn(account);
-      final order = await _retailOrder(app, account);
+      await backend.credit(account, '100');
+      final order = await buyFromBalance(app);
 
       final attached = _pdf('receipt.pdf', text: 'mine');
       app
@@ -295,7 +212,7 @@ void main() {
             GuestTicketForm(
               subject: 'Question without signing in',
               message: 'I only have the link of my order.',
-              order: '${backend.environment.shopOrigin}/en/account/orders/${order.token}',
+              order: '${backend.environment.shopOrigin}/en/account/orders/${order.trackingToken}',
             ),
           );
       expect(visitor.container.read(guestTicketProvider).failure, isNull);
@@ -344,7 +261,7 @@ void main() {
       expect((sent!.page, sent.email), (null, email));
       expect(await app.container.read(guestTicketsProvider).all(), isEmpty);
 
-      final link = await _mailedTicketLink(email);
+      final link = await backend.mailedLink(email, path: RegExp('(?:/en)?/support/tickets/[A-Za-z0-9_-]+'));
       final other = RealApp();
       final destination = other.container.read(appLinksProvider).fromPath(link)! as GuestTicketDestination;
       final access = TicketByToken(destination.token);
@@ -367,7 +284,7 @@ void main() {
 
     for (final isMerchant in [false, true]) {
       test('${isMerchant ? 'a merchant' : 'a customer'} talks on two devices and both stay up to date', () async {
-        final account = await _newAccount(isMerchant: isMerchant);
+        final account = await backend.newAccount(isMerchant: isMerchant);
         final phone = RealApp();
         final tablet = RealApp();
         for (final app in [phone, tablet]) {
@@ -420,7 +337,7 @@ void main() {
     }
 
     test('a customer loses an answer and picks files that cannot be sent', () async {
-      final account = await _newAccount();
+      final account = await backend.newAccount();
       final app = RealApp();
       await app.signIn(account);
       final page = await _openTicket(app, const AccountTicketForm(subject: 'Bad line', message: 'First.'));
