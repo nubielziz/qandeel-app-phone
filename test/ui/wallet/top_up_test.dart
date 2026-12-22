@@ -1,0 +1,298 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/core/files/file_types.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
+import 'package:imei_hub/core/links/app_destination.dart';
+import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/wallet/presentation/top_up_page.dart';
+
+import '../../support/contract.dart';
+import '../../support/fake_api.dart';
+import '../support/live.dart';
+import '../support/pump.dart';
+
+const _path = '/store/v1/me/wallet/top-ups/{id}';
+const _receiptPath = '/store/v1/me/wallet/top-ups/{id}/receipt';
+const _cancelPath = '/store/v1/me/wallet/top-ups/{id}/cancel';
+const _filesPath = '/store/v1/files';
+const _instructions = 'Send the amount by CliQ to GSMSHOP and write INV-2026-0042 in the note.';
+
+/// The contract's top-up of 50 dollars by CliQ, changed by [changes].
+Map<String, Object?> _topUp([Map<String, Object?> changes = const {}]) => {
+  ...(contractRoute('GET', _path).example! as Map).cast<String, Object?>(),
+  'createdAt': '2026-11-08T09:30:00.000Z',
+  ...changes,
+};
+
+/// The same without what only a top-up that still waits has.
+Map<String, Object?> _closed(String status, [Map<String, Object?> changes = const {}]) =>
+    _topUp({'status': status, ...changes})..remove('instructions');
+
+/// The same amount through the page of a payment provider.
+Map<String, Object?> _online([Map<String, Object?> changes = const {}]) => _closed('awaiting_payment', {
+  'method': {'id': 9, 'code': 'card', 'name': 'Card', 'kind': 'automatic', 'methodType': 'card'},
+  'paymentUrl': 'https://pay.example/checkout/42',
+  ...changes,
+});
+
+Future<void> _signIn(LiveScreen screen, Map<String, Object?> topUp) async {
+  screen.api
+    ..example('GET', '/store/v1/config')
+    ..example('GET', '/store/v1/me/wallet/top-up-methods')
+    ..reply('GET', _path, topUp);
+  await screen.signIn(AccountFamily.store);
+}
+
+Future<void> _open(LiveScreen screen, Map<String, Object?> topUp) async {
+  await _signIn(screen, topUp);
+  await screen.show(const TopUpPage(42));
+}
+
+Future<void> _addReceipt(LiveScreen screen) async {
+  screen.files.files = [UploadFile(name: 'cliq-receipt.pdf', mimeType: 'application/pdf', bytes: Uint8List(1000))];
+  screen.api.example('POST', _filesPath);
+  await screen.tap(find.text('Choose file'));
+  await screen.settle();
+}
+
+/// Lets the time of a timer go by between two frames. A request that starts inside a frame would fail in the test's own checks.
+Future<void> _wait(LiveScreen screen, Duration time) async {
+  await screen.tester.binding.delayed(time);
+  await screen.pass();
+}
+
+void main() {
+  setUpAll(loadAppFont);
+
+  screenPictures(
+    'money_pay_top_up',
+    prepare: (screen) => _signIn(screen, _topUp({'fee': '1.0000', 'netAmount': '49.0000'})),
+    page: () => const TopUpPage(42),
+    height: 1000,
+  );
+
+  screenPictures(
+    'money_pay_top_up_review',
+    prepare: (screen) => _signIn(screen, _closed('in_review', {'receiptUploaded': true, 'reference': 'TRX5521'})),
+    page: () => const TopUpPage(42),
+  );
+
+  screenPictures(
+    'money_pay_top_up_rejected',
+    prepare: (screen) => _signIn(
+      screen,
+      _closed('rejected', {'rejectionReason': 'The receipt shows another amount. Send the one of this transfer.'}),
+    ),
+    page: () => const TopUpPage(42),
+  );
+
+  screenPictures(
+    'money_pay_top_up_credited',
+    prepare: (screen) => _signIn(screen, _closed('credited', {'creditedAt': '2026-11-09T12:00:00.000Z'})),
+    page: () => const TopUpPage(42),
+  );
+
+  screenPictures(
+    'money_pay_top_up_cancel',
+    prepare: (screen) => _signIn(screen, _topUp()),
+    page: () => const TopUpPage(42),
+    after: (screen) => screen.tap(find.text('Cancel top-up')),
+  );
+
+  testScreen('sends the receipt once and shows the answer', (screen) async {
+    await _open(screen, _topUp());
+    expect(find.text(_instructions), findsOneWidget);
+    expect(find.text('PDF, JPEG or PNG, up to 5 MB.'), findsOneWidget);
+    await _addReceipt(screen);
+    await screen.type(find.byType(EditableText), ' TRX 5521 ');
+    final answer = Completer<FakeReply>();
+    screen.api.on('POST', _receiptPath, (_) => answer.future);
+    await screen.tap(find.text('Send receipt'));
+    await screen.tester.tap(find.widgetWithText(AppButton, 'Send receipt'), warnIfMissed: false);
+    expect(screen.tester.widget<AppButton>(find.widgetWithText(AppButton, 'Cancel top-up')).onTap, isNull);
+    answer.complete(FakeReply(200, _closed('in_review', {'receiptUploaded': true, 'reference': 'TRX5521'})));
+    await screen.settle();
+    final sent = screen.api.sent('POST', _receiptPath).single;
+    expect(sent.path, '/store/v1/me/wallet/top-ups/42/receipt');
+    expect(sent.body, {'fileId': 9010, 'reference': 'TRX 5521'});
+    expect(find.text('Receipt sent'), findsOneWidget);
+    expect(find.text('We are checking your receipt'), findsOneWidget);
+    expect(find.text('In review'), findsOneWidget);
+    expect(find.text('Cancel top-up'), findsNothing);
+  });
+
+  testScreen('a file that the shop refuses is told at the file', (screen) async {
+    await _open(screen, _topUp());
+    await _addReceipt(screen);
+    screen.api.problem('POST', _receiptPath, 422, 'VALIDATION_FAILED', errors: [(field: 'fileId', code: 'invalid')]);
+    await screen.tap(find.text('Send receipt'));
+    await screen.settle();
+    expect(find.text('We could not use that receipt. Upload it again.'), findsOneWidget);
+    await screen.tap(find.bySemanticsLabel('Remove file'));
+    await screen.settle();
+    expect(find.text('We could not use that receipt. Upload it again.'), findsNothing);
+    expect(find.text('Choose file'), findsOneWidget);
+  });
+
+  testScreen('a refused reference gets the focus', (screen) async {
+    await _open(screen, _topUp());
+    await _addReceipt(screen);
+    screen.api.problem('POST', _receiptPath, 422, 'VALIDATION_FAILED', errors: [(field: 'reference', code: 'taken')]);
+    await screen.type(find.byType(EditableText), 'TRX5521');
+    await screen.tap(find.text('Send receipt'));
+    expect(screen.tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
+    expect(find.text('This reference was already used. Check the reference on your receipt.'), findsOneWidget);
+  });
+
+  testScreen('cancels after a question', (screen) async {
+    await _open(screen, _topUp());
+    await screen.tap(find.text('Cancel top-up'));
+    await screen.settle();
+    await screen.tap(find.text('Keep it'));
+    await screen.settle();
+    expect(find.text('Cancel this top-up?'), findsNothing);
+    expect(screen.api.sent('POST', _cancelPath), isEmpty);
+
+    await screen.tap(find.text('Cancel top-up'));
+    await screen.settle();
+    screen.api
+      ..on('POST', _cancelPath, (_) => FakeReply.unreachable())
+      ..reply('POST', _cancelPath, _closed('cancelled'));
+    await screen.tap(find.text('Yes, cancel it'));
+    await screen.settle();
+    // The question stays with what went wrong, for another try.
+    expect(find.text('Cancel this top-up?'), findsOneWidget);
+    await screen.tap(find.text('Yes, cancel it'));
+    await screen.settle();
+    expect(find.text('Cancel this top-up?'), findsNothing);
+    expect(find.text('Top-up cancelled'), findsOneWidget);
+    expect(find.text('This top-up was cancelled'), findsOneWidget);
+    await screen.tap(find.text('Start a new top-up'));
+    expect(screen.routes.replaced, [const AppDestination.addFunds()]);
+  });
+
+  testScreen('a top-up that moved on cannot be cancelled, and shows what it is now', (screen) async {
+    await _open(screen, _topUp());
+    await screen.tap(find.text('Cancel top-up'));
+    await screen.settle();
+    screen.api
+      ..problem('POST', _cancelPath, 409, 'INVALID_TRANSITION')
+      ..reply('GET', _path, _closed('credited', {'creditedAt': '2026-11-09T12:00:00.000Z'}));
+    await screen.tap(find.text('Yes, cancel it'));
+    await screen.settle();
+    expect(find.text('Cancel this top-up?'), findsNothing);
+    expect(find.text('This top-up can no longer be changed.'), findsOneWidget);
+    expect(find.text(r'$50.00 was added to your balance on Nov 9, 2026.'), findsOneWidget);
+    await screen.tap(find.text('Go to your wallet'));
+    expect(screen.routes.replaced, [const AppDestination.wallet()]);
+  });
+
+  testScreen('opens the payment page and follows the payment until it is credited', (screen) async {
+    await _open(screen, _online());
+    expect(find.text('Finish your payment'), findsOneWidget);
+    expect(find.text('Cancel top-up'), findsNothing);
+    final reads = screen.api.sent('GET', _path).length;
+    await _wait(screen, const Duration(seconds: 20));
+    expect(screen.api.sent('GET', _path), hasLength(reads));
+
+    await screen.tap(find.text('Continue to payment'));
+    expect(screen.app.launcher.tabs, [Uri.parse('https://pay.example/checkout/42')]);
+    final activity = screen.container.read(appActiveProvider.notifier)..report(active: false);
+    await _wait(screen, const Duration(seconds: 1));
+    screen.api
+      ..reply('GET', _path, _online())
+      ..reply('GET', _path, _online({'status': 'in_review'})..remove('paymentUrl'));
+    activity.report(active: true);
+    await _wait(screen, Duration.zero);
+    expect(find.text('Confirming your payment'), findsOneWidget);
+    await _wait(screen, const Duration(seconds: 5));
+    await _wait(screen, Duration.zero);
+    await screen.settle();
+    expect(find.text('Payment received'), findsOneWidget);
+
+    screen.api.reply('GET', _path, _online({'status': 'credited'})..remove('paymentUrl'));
+    await _wait(screen, const Duration(seconds: 15));
+    await _wait(screen, Duration.zero);
+    await screen.settle();
+    expect(find.text('Added to your balance'), findsNWidgets(2));
+    expect(find.text('Credited'), findsOneWidget);
+  });
+
+  var now = testNow;
+  testScreen('stops asking after two minutes, and starts again when asked to', clock: () => now, (screen) async {
+    now = testNow;
+    await _open(screen, _online());
+    await screen.tap(find.text('Check again'));
+    await _wait(screen, Duration.zero);
+    expect(find.text('Confirming your payment'), findsOneWidget);
+    now = testNow.add(const Duration(minutes: 2));
+    await _wait(screen, const Duration(seconds: 5));
+    await _wait(screen, Duration.zero);
+    await screen.settle();
+    expect(find.text('Still waiting for confirmation'), findsOneWidget);
+    await screen.tap(find.text('Check again'));
+    await _wait(screen, Duration.zero);
+    expect(find.text('Confirming your payment'), findsOneWidget);
+  });
+
+  testScreen('a payment page that is gone leads to a new top-up', (screen) async {
+    await _open(screen, _online()..remove('paymentUrl'));
+    expect(find.text('The payment page is not available any more'), findsOneWidget);
+    await screen.tap(find.text('Start a new top-up'));
+    expect(screen.routes.replaced, [const AppDestination.addFunds()]);
+  });
+
+  testScreen('a rejected one leads to the support, a status of a later version is told as it is', (screen) async {
+    await _open(screen, _closed('rejected', {'rejectionReason': 'Another amount.'}));
+    expect(find.text('Another amount.'), findsOneWidget);
+    screen.api.reply('GET', _path, _closed('refunded'));
+    await screen.tap(find.text('Contact support'));
+    expect(screen.routes.visited, [const AppDestination.newTicket()]);
+    await screen.tester.fling(find.byType(SingleChildScrollView).first, const Offset(0, 400), 1000);
+    await screen.settle();
+    expect(find.text('Unknown'), findsOneWidget);
+    expect(find.text('Start a new top-up'), findsNothing);
+  });
+
+  testScreen('offline there is a way to try again, and what is there stays', (screen) async {
+    await screen.signIn(AccountFamily.store);
+    screen.api
+      ..example('GET', '/store/v1/config')
+      ..example('GET', '/store/v1/me/wallet/top-up-methods')
+      ..on('GET', _path, (_) => FakeReply.unreachable());
+    await screen.show(const TopUpPage(42));
+    expect(find.text('You are offline'), findsOneWidget);
+    screen.api.reply('GET', _path, _topUp());
+    await screen.tap(find.text('Try again'));
+    await screen.settle();
+    expect(find.text(_instructions), findsOneWidget);
+    screen.api.on('GET', _path, (_) => FakeReply.unreachable());
+    await screen.tester.fling(find.byType(SingleChildScrollView).first, const Offset(0, 400), 1000);
+    await screen.settle();
+    expect(find.text(_instructions), findsOneWidget);
+    expect(find.textContaining('connection'), findsOneWidget);
+  });
+
+  testScreen('a top-up that is not there leads to the wallet', (screen) async {
+    await screen.signIn(AccountFamily.store);
+    screen.api.problem('GET', _path, 404, 'NOT_FOUND');
+    await screen.show(const TopUpPage(42));
+    expect(find.text('We could not find this top-up'), findsOneWidget);
+    await screen.tap(find.text('Go to your wallet'));
+    expect(screen.routes.replaced, [const AppDestination.wallet()]);
+  });
+
+  testScreen('a sign-out takes the top-up off the screen', (screen) async {
+    await _open(screen, _topUp());
+    screen.api.on('POST', '/store/v1/auth/logout', (_) => FakeReply(204, null));
+    unawaited(screen.container.read(sessionControllerProvider.notifier).signOut());
+    await screen.settle();
+    expect(find.text(_instructions), findsNothing);
+    expect(find.text(r'$50.00'), findsNothing);
+  });
+}
