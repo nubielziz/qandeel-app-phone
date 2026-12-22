@@ -8,6 +8,8 @@ import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
+import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_form_page.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_page.dart';
 import 'package:imei_hub/features/checkout/presentation/checkout_status.dart';
@@ -54,6 +56,11 @@ void main() {
       page: () => const CheckoutPage(token),
     );
     screenPictures(
+      'buy_customer_checkout_returned',
+      prepare: (screen) => _customer(screen, griffinCheckout, wallet: _small),
+      page: () => const CheckoutPage(token, returned: true),
+    );
+    screenPictures(
       'buy_customer_checkout_refused',
       prepare: (screen) async {
         await _customer(screen, agreed(griffinCheckout), wallet: _small);
@@ -85,6 +92,7 @@ void main() {
       await screen.show(const CheckoutPage(token));
       await screen.tap(_pay);
       expect(find.text('Tick this box to continue.'), findsNWidgets(3));
+      expect(find.text('Tick the boxes in red to continue.'), findsOneWidget);
       expect(_focused(screen, 'I have read and accept'), isTrue);
       expect(screen.api.sent('POST', consents), isEmpty);
       expect(screen.api.sent('POST', balanceRoute), isEmpty);
@@ -92,6 +100,9 @@ void main() {
       expect(find.text('Tick this box to continue.'), findsNWidgets(2));
       await screen.tap(_pay);
       expect(_focused(screen, 'I have read the'), isTrue);
+      await _tick(screen, 'I have read the');
+      await _tick(screen, 'I accept the');
+      expect(find.text('Tick the boxes in red to continue.'), findsNothing);
     });
 
     testScreen('are recorded with the wish for news before the payment', (screen) async {
@@ -172,6 +183,14 @@ void main() {
       expect(find.text('Confirming your payment'), findsOneWidget);
     });
 
+    testScreen('of a checkout that is gone ends the wait', (screen) async {
+      await opened(screen);
+      screen.api.problem('GET', session, 404, 'NOT_FOUND');
+      await screen.pass(4000);
+      expect(find.text('We could not find this checkout'), findsOneWidget);
+      expect(find.text('Confirming your payment'), findsNothing);
+    });
+
     testScreen('leads to the order once it is paid, also from the ways to pay', (screen) async {
       await opened(screen);
       await screen.tap(find.text('Back to payment'));
@@ -182,6 +201,25 @@ void main() {
       expect(order.service, 'Griffin-Unlocker Create New Account 12 Months');
       expect(from, isNotNull);
     });
+  });
+
+  testScreen('a payment page of an earlier run is still waited for', (screen) async {
+    await _customer(screen, griffinCheckout);
+    final account = screen.container.read(checkoutBuyerProvider)!.accountId;
+    await screen.tester.runAsync(
+      () => screen.container
+          .read(unfinishedCheckoutProvider.notifier)
+          .keep(UnfinishedCheckout(token: token, slug: slug, quantity: 1, ownerId: account, paymentStarted: true)),
+    );
+    await screen.show(const CheckoutPage(token));
+    expect(find.textContaining('You already opened a payment page'), findsOneWidget);
+    await screen.tap(find.text('See the payment'));
+    expect(find.text('Confirming your payment'), findsOneWidget);
+    await screen.tap(find.text('Back to payment'));
+    expect(find.text('Review and pay'), findsOneWidget);
+    screen.api.reply('GET', session, {...griffinCheckout, 'status': 'paid', 'trackingToken': orderToken});
+    await screen.pass(4000);
+    expect(screen.routes.placedOrders.single.order.token, orderToken);
   });
 
   group('the store balance', () {

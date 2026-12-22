@@ -9,7 +9,6 @@ import 'package:imei_hub/app/ui/common/person_fields.dart';
 import 'package:imei_hub/app/ui/common/security_check.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
-import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
@@ -102,12 +101,8 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
 
   void _toOrderForm(int serviceId) => toOrderForm(context, serviceId, imei: widget.imei, quantity: widget.quantity);
 
-  void _toCheckout(String token) {
-    final art = (_filled?.service.service ?? widget.known)?.art;
-    unawaited(
-      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => CheckoutPage(token, art: art))),
-    );
-  }
+  void _toCheckout(String token) =>
+      replaceWith(context, CheckoutPage(token, art: (_filled?.service.service ?? widget.known)?.art));
 
   Future<void> _submit() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -115,7 +110,6 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
     await _form.submit();
     if (!mounted) return;
     if (ref.read(checkoutFormProvider(_start)) case FormReady(:final errors, :final service) when errors.isNotEmpty) {
-      Haptics.refusal();
       final drawn = [
         'quantity',
         for (final field in service.fields) 'inputs.${field.key}',
@@ -138,8 +132,6 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
           ? null
           : CheckoutBar(
               problem: form?.problem,
-              // A form that is refused is sent again; only an open checkout has to be started anew.
-              onReopen: () => ref.invalidate(checkoutFormProvider(_start)),
               button: AppButton(
                 'Continue to payment',
                 busy: form != null && (form.sending || state is FormOpened),
@@ -221,7 +213,7 @@ class _Steps extends StatelessWidget {
       label: 'Step 1 of 2',
       image: true,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppPage.side, 4, AppPage.side, 0),
+        padding: const EdgeInsets.fromLTRB(AppPage.side, 4, AppPage.side, 4),
         child: Row(
           spacing: 6,
           children: [
@@ -239,7 +231,7 @@ class _Steps extends StatelessWidget {
   }
 }
 
-const _contentPadding = EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 20);
+const _contentPadding = EdgeInsets.fromLTRB(AppPage.side, 10, AppPage.side, 20);
 
 class _ServiceCard extends StatelessWidget {
   const _ServiceCard(this.service);
@@ -566,7 +558,7 @@ class _PriceCard extends ConsumerWidget {
                 ValueRow('Price per unit', moneyText(ref, service.price.net)),
               ],
               if (taxed) ...[
-                if (count == 1) ValueRow('Price', moneyText(ref, form.estimatedNet)),
+                ValueRow(count > 1 ? 'Subtotal' : 'Price', moneyText(ref, form.estimatedNet)),
                 ValueRow('Tax (${formatPercent(service.price.taxRate)})', moneyText(ref, form.estimatedTax)),
               ],
               ValueRow(count > 1 || taxed ? 'Estimated total' : 'Your price', moneyText(ref, form.estimatedTotal)),
@@ -596,13 +588,14 @@ class _FormBones extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        if (known case final known?) _ServiceCard(known) else const ServiceHeadBones(),
-        const Breathing(
+        if (known case final known?) _ServiceCard(known),
+        Breathing(
           label: 'Loading the order form',
           child: Column(
             spacing: 12,
             children: [
-              Surface(
+              if (known == null) const Surface(padding: EdgeInsets.all(14), child: ServiceHeadBones()),
+              const Surface(
                 padding: EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -615,7 +608,7 @@ class _FormBones extends StatelessWidget {
                   ],
                 ),
               ),
-              ValueRowBones(count: 2),
+              const ValueRowBones(count: 2),
             ],
           ),
         ),

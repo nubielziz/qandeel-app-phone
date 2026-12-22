@@ -143,9 +143,15 @@ void main() {
       await screen.pass(4000);
       expect(find.text(failureText(const NetworkFailure())), findsOneWidget);
       expect(find.text('Confirming your payment'), findsOneWidget);
+      expect(find.text('Back to payment'), findsNothing);
+      // Once the phone is online again the checkout is there too, not only its payment.
+      screen.api.reply('GET', session, griffinCheckout);
+      await screen.pass(20000);
+      expect(find.textContaining(r'$43.30'), findsOneWidget);
+      expect(find.text('Back to payment'), findsOneWidget);
     });
 
-    testScreen('leads back to the ways to pay after a cancelled payment', (screen) async {
+    testScreen('leads back to the ways to pay, and a payment that arrives late still counts', (screen) async {
       await _back(screen, griffinCheckout);
       await screen.show(const PaymentWaitPage(token));
       await screen.tap(find.text('Back to payment'));
@@ -153,6 +159,10 @@ void main() {
       expect(find.byType(PaymentWaitPage), findsNothing);
       expect(find.text('Review and pay'), findsOneWidget);
       expect(find.text(r'Pay $43.30'), findsOneWidget);
+      expect(find.textContaining('You already opened a payment page'), findsOneWidget);
+      screen.api.reply('GET', session, {...griffinCheckout, 'status': 'paid', 'trackingToken': orderToken});
+      await screen.pass(4000);
+      expect(screen.routes.placedOrders.single.order.token, orderToken);
     });
 
     testScreen('leads to the support', (screen) async {
