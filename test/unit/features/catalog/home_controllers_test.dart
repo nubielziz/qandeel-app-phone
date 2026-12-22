@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/application/home_controllers.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 
@@ -28,6 +29,36 @@ void main() {
     app.watch(homeBannersProvider);
     await pumpEventQueue();
     expect(app.container.read(homeBannersProvider).requireValue, isNotEmpty);
+  });
+
+  test('reads what is missing as soon as the settings of the shop can be read', () async {
+    app = TestApp();
+    const banners = '/store/v1/home-banners';
+    const categories = '/store/v1/categories';
+    for (final route in ['/store/v1/config', banners, categories]) {
+      app.api.problem('GET', route, 500, 'INTERNAL_ERROR');
+    }
+    app
+      ..watch(shopConfigProvider)
+      ..watch(homeBannersProvider)
+      ..watch(catalogCategoriesProvider);
+    await pumpEventQueue();
+    expect(app.container.read(homeBannersProvider), isA<AsyncError<Object?>>());
+
+    app.api
+      ..example('GET', '/store/v1/config')
+      ..example('GET', banners)
+      ..example('GET', categories);
+    await app.container.read(shopConfigProvider.notifier).refresh();
+    await pumpEventQueue();
+    expect(app.container.read(homeBannersProvider).requireValue, isNotEmpty);
+    expect(app.container.read(catalogCategoriesProvider).requireValue, isNotEmpty);
+
+    // What is there is not read once more.
+    final reads = app.api.sent('GET', banners).length;
+    await app.container.read(shopConfigProvider.notifier).refresh();
+    await pumpEventQueue();
+    expect(app.api.sent('GET', banners), hasLength(reads));
   });
 
   group('the sections', () {

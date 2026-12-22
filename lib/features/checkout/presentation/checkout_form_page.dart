@@ -175,6 +175,10 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
   /// Why there is no form, or null.
   Widget? _message(CheckoutFormState state) => switch (state) {
     FormLoading() || FormReady() || FormOpened() => null,
+    FormUnavailable(:final failure) when isRefusedAddress(widget.slug, failure) => _byOurTeam(
+      LucideIcons.fileText,
+      'It cannot be ordered in the app. Our team will help you with it.',
+    ),
     FormUnavailable(:final failure) => FailureMessage(failure, onRetry: _form.retry),
     FormSignIn() => StageMessage(
       icon: LucideIcons.lockKeyhole,
@@ -202,19 +206,24 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
         ),
       ],
     ),
-    FormClosed(reason: CheckoutClosedReason.file) => StageMessage(
-      icon: LucideIcons.fileArchive,
-      title: 'This service cannot be bought online yet',
-      text: 'File services are handled by our team. Contact support to order it.',
-      actions: [
-        AppButton(
-          'Contact support',
-          kind: ButtonKind.stage,
-          onTap: () => Go.of(context).to(const AppDestination.support()),
-        ),
-      ],
+    FormClosed(reason: CheckoutClosedReason.file) => _byOurTeam(
+      LucideIcons.fileArchive,
+      'File services are handled by our team. Contact support to order it.',
     ),
   };
+
+  Widget _byOurTeam(LucideIcon icon, String text) => StageMessage(
+    icon: icon,
+    title: 'This service cannot be bought online yet',
+    text: text,
+    actions: [
+      AppButton(
+        'Contact support',
+        kind: ButtonKind.stage,
+        onTap: () => Go.of(context).to(const AppDestination.support()),
+      ),
+    ],
+  );
 }
 
 const _contentPadding = EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 20);

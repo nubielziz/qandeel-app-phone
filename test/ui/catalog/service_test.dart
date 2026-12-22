@@ -36,6 +36,8 @@ The code opens the phone for **every** carrier. See [the rules](/en/pages/terms)
 
 - Galaxy S and Note
 - Galaxy A, M and F
+  - from 2019 on
+  - older ones after a question to help@shop.example
 - Watches with a SIM card
 
 The unlock stays after an update and after a reset. It is official: the carrier itself takes the phone off its list, so nothing on the phone is changed and its warranty stays as it was.
@@ -117,6 +119,14 @@ void main() {
     page: () => ServicePage(slug: 'gsx-full', known: knownService()),
   );
   screenPictures(
+    'service_unreadable',
+    prepare: (screen) async {
+      screen.api.problem('GET', serviceRoute, 400, 'BAD_REQUEST');
+      await _customer(screen, sampleService());
+    },
+    page: () => ServicePage(slug: 'a-service-' * 11, known: knownService()),
+  );
+  screenPictures(
     'service_loading',
     prepare: (screen) async {
       screen.api.on('GET', '/store/v1/config', (_) => Completer<FakeReply>().future);
@@ -190,6 +200,13 @@ void main() {
       expect(find.text('Handled by our team'), findsOneWidget);
       await screen.tap(find.text('Order now'));
       expect(screen.routes.orders, hasLength(1));
+    });
+
+    testScreen('names the file a merchant has to send along', (screen) async {
+      await _merchant(screen, detail: sampleService({'type': 'file'}));
+      await screen.show(const ServicePage(slug: 'gsx-full'));
+      expect(find.text('Input file'), findsOneWidget);
+      expect(find.text('Up to 25 MB'), findsOneWidget);
     });
 
     testScreen('asks a visitor to sign in where the checkout needs an account', (screen) async {
@@ -328,9 +345,48 @@ void main() {
     expect(find.textContaining('Apple All iPhone'), findsOneWidget);
     expect(find.text('You are offline'), findsOneWidget);
     expect(find.text('Order now'), findsOneWidget);
+    // The button is seen without scrolling.
+    expect(find.text('Try again').hitTestable(), findsOneWidget);
     await screen.tap(find.text('Try again'));
     expect(find.text('You are offline'), findsNothing);
     expect(find.text('What you need'), findsOneWidget);
+  });
+
+  group('an address the API refuses for its length', () {
+    final slug = 'a-service-' * 11;
+
+    void refuse(LiveScreen screen) => screen.api.problem('GET', serviceRoute, 400, 'BAD_REQUEST');
+
+    testScreen('leaves a customer the way to the team', (screen) async {
+      refuse(screen);
+      await _customer(screen, sampleService());
+      await screen.show(ServicePage(slug: slug, known: knownService()));
+      expect(find.textContaining('Apple All iPhone'), findsOneWidget);
+      expect(find.text(r'$0.62'), findsOneWidget);
+      expect(find.text('No description to show'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+      expect(find.text('Order now'), findsNothing);
+      await screen.tap(find.text('Contact support'));
+      expect(screen.routes.visited, [const AppDestination.support()]);
+    });
+
+    testScreen('leaves a merchant the order form, which does without it', (screen) async {
+      refuse(screen);
+      await _merchant(screen);
+      await screen.show(ServicePage(slug: slug, known: knownService()));
+      expect(find.text('No description to show'), findsOneWidget);
+      await screen.tap(find.text('Order now'));
+      expect(screen.routes.orders, hasLength(1));
+    });
+
+    testScreen('says so where nothing is known of the service', (screen) async {
+      refuse(screen);
+      await _customer(screen, sampleService());
+      await screen.show(ServicePage(slug: slug));
+      expect(find.text('This service cannot be shown in the app yet'), findsOneWidget);
+      await screen.tap(find.text('Contact support'));
+      expect(screen.routes.visited, [const AppDestination.support()]);
+    });
   });
 
   testScreen('turns the signs of the status bar with what is behind them', (screen) async {
@@ -429,7 +485,24 @@ void main() {
     });
   });
 
+  testScreen('writes to an address in the text of staff, and says when no app can', (screen) async {
+    await _merchant(screen, detail: sampleService({'descriptionMd': 'Ask help@shop.example about it.'}));
+    await screen.show(const ServicePage(slug: 'gsx-full'));
+    final text = find.textContaining('help@shop.example', findRichText: true).first;
+    await screen.tester.ensureVisible(text);
+    await screen.tester.tapOnText(find.textRange.ofSubstring('help@shop.example'));
+    await screen.pass();
+    expect(screen.app.launcher.outside, [Uri.parse('mailto:help@shop.example')]);
+    screen.app.launcher.succeeds = false;
+    await screen.tester.tapOnText(find.textRange.ofSubstring('help@shop.example'));
+    await screen.pass();
+    expect(find.text('No app on this phone opens this.'), findsOneWidget);
+  });
+
   group('the text of staff', () {
+    StaffWords words(String text, {String? address, bool isStrong = false, bool isStruck = false}) =>
+        (text: text, isStrong: isStrong, isStruck: isStruck, address: address);
+
     List<(String, String?)> read(String markdown) => [
       for (final block in blocksOf(markdown)) (wordsOf(block.text).map((words) => words.text).join(), block.mark),
     ];
@@ -444,6 +517,32 @@ void main() {
       ]);
       expect(blocksOf('# Title').single.isHeading, isTrue);
       expect(wordsOf('a **b** c').map((words) => words.isStrong), [false, true, false]);
+    });
+
+    test('keeps the points of an inner list, and the lines of a point, where they belong', () {
+      List<(String, String?, int)> blocks(String markdown) => [
+        for (final block in blocksOf(markdown)) (block.text, block.mark, block.level),
+      ];
+      expect(blocks('1. first\n   - inner\n\t- tabbed\n2. second\n   goes on\n\n   more of it\n3. third\n\nafter'), [
+        ('first', '1.', 0),
+        ('inner', '•', 1),
+        ('tabbed', '•', 1),
+        ('second\ngoes on', '2.', 0),
+        ('more of it', null, 1),
+        ('third', '3.', 0),
+        ('after', null, 0),
+      ]);
+      // A space more or less is no other list.
+      expect(blocks('- one\n - two\n  \n- three'), [('one', '•', 0), ('two', '•', 0), ('three', '•', 0)]);
+    });
+
+    test('strikes out what staff struck out', () {
+      expect(wordsOf('It takes ~~two~~ one day'), [
+        words('It takes '),
+        words('two', isStruck: true),
+        words(' one day'),
+      ]);
+      expect(wordsOf('**~~old~~ new**'), [words('old', isStrong: true, isStruck: true), words(' new', isStrong: true)]);
     });
 
     test('keeps dial codes and names as they are', () {
@@ -463,14 +562,25 @@ void main() {
 
     test('finds links, and shows only the name of a picture', () {
       expect(wordsOf('See [here](https://a.example/x "t") or https://b.example/y. ![chart](/c.png)'), [
-        (text: 'See ', isStrong: false, address: null),
-        (text: 'here', isStrong: false, address: 'https://a.example/x'),
-        (text: ' or ', isStrong: false, address: null),
-        (text: 'https://b.example/y', isStrong: false, address: 'https://b.example/y'),
-        (text: '. ', isStrong: false, address: null),
-        (text: 'chart', isStrong: false, address: null),
+        words('See '),
+        words('here', address: 'https://a.example/x'),
+        words(' or '),
+        words('https://b.example/y', address: 'https://b.example/y'),
+        words('. '),
+        words('chart'),
       ]);
-      expect(wordsOf('[**Download**](/x)'), [(text: 'Download', isStrong: false, address: '/x')]);
+      expect(wordsOf('[**Download**](/x)'), [words('Download', address: '/x')]);
+    });
+
+    test('finds e-mail addresses', () {
+      expect(wordsOf('Write to help@shop.example, or [us](mailto:team@shop.example).'), [
+        words('Write to '),
+        words('help@shop.example', address: 'mailto:help@shop.example'),
+        words(', or '),
+        words('us', address: 'mailto:team@shop.example'),
+        words('.'),
+      ]);
+      expect(wordsOf('4 @ 5 and me@home'), [words('4 @ 5 and me@home')]);
     });
   });
 }

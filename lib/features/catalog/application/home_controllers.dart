@@ -12,9 +12,12 @@ import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:imei_hub/features/shop/domain/shop_config.dart';
 
 /// The banners of the home page's slider.
-final class HomeBannersController extends CachedNotifier<List<HomePicture>> {
+final class HomeBannersController extends CachedNotifier<List<HomePicture>> with FollowsSettings {
   @override
-  CachedResource<List<HomePicture>> resource() => ref.watch(catalogRepositoryProvider).banners();
+  CachedResource<List<HomePicture>> resource() {
+    followSettings();
+    return ref.watch(catalogRepositoryProvider).banners();
+  }
 }
 
 final homeBannersProvider = AsyncNotifierProvider.autoDispose<HomeBannersController, List<HomePicture>>(

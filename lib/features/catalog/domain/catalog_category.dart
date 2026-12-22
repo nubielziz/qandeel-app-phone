@@ -3,11 +3,13 @@ import 'package:imei_hub/features/shop/domain/service_type.dart';
 
 part 'catalog_category.freezed.dart';
 
-/// A category of the public catalog, in the order the staff gave it.
+/// A category of the public catalog, in the order the staff gave it, or of a merchant's price list.
 @freezed
 abstract class CatalogCategory with _$CatalogCategory {
   const factory CatalogCategory({
     required int id,
+
+    /// Empty for a category of a merchant's price list, which can be one the shop does not show.
     required String slug,
     required String name,
     required ServiceType type,

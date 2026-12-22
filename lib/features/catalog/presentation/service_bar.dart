@@ -26,6 +26,13 @@ enum _Closed {
   /// This merchant account may not buy it.
   account('This service is not available for your account.', 'Contact support', AppDestination.support()),
 
+  /// Its order form cannot be read ([isRefusedAddress]).
+  address(
+    'This service cannot be ordered in the app yet. Our team will help you with it.',
+    'Contact support',
+    AppDestination.support(),
+  ),
+
   /// The checkout sells no file services.
   file(
     'This service cannot be bought online yet. File services are handled by our team.',
@@ -43,12 +50,15 @@ enum _Closed {
 
 /// The bar with the price and "Order now". Where the service cannot be ordered it says why, and the button leads to what helps.
 class ServiceBar extends ConsumerWidget {
-  const ServiceBar(this.service, {required this.perUnit, super.key, this.imei, this.quantity});
+  const ServiceBar(this.service, {required this.perUnit, super.key, this.readable = true, this.imei, this.quantity});
 
   final Service service;
 
   /// Whether an order can hold more than one, so that the price is only that of one unit.
   final bool perUnit;
+
+  /// Whether the page of the service can be read, which the checkout starts with. A merchant's order form does without it.
+  final bool readable;
   final String? imei;
   final int? quantity;
 
@@ -61,6 +71,7 @@ class ServiceBar extends ConsumerWidget {
     return switch (checkoutAccess(ref.watch(sessionControllerProvider), guestCheckout: guests)) {
       AccessMerchant() || AccessUndecided() => null,
       _ when service.type == ServiceType.file => _Closed.file,
+      _ when !readable => _Closed.address,
       AccessNeedsSignIn() => _Closed.signIn,
       AccessGuest() || AccessAccount() => null,
     };

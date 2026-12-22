@@ -146,7 +146,12 @@ class ServiceCard extends StatelessWidget {
                         AppIcon(LucideIcons.clock, size: 13, color: colors.inkFaint),
                         const SizedBox(width: 5),
                         Expanded(
-                          child: Text(time, style: AppType.caption.copyWith(color: colors.inkFaint)),
+                          child: Text(
+                            time,
+                            maxLines: context.largeText ? null : 1,
+                            overflow: context.largeText ? null : TextOverflow.ellipsis,
+                            style: AppType.caption.copyWith(color: colors.inkFaint),
+                          ),
                         ),
                       ] else
                         const Text('', style: AppType.caption),

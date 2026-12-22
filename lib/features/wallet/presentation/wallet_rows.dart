@@ -1,14 +1,9 @@
 import 'package:flutter/widgets.dart';
-import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
-import 'package:imei_hub/app/ui/parts/badges.dart';
-import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/heading.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/error/failure.dart';
-import 'package:imei_hub/core/error/failure_text.dart';
 
 /// The title above a part of the wallet, with what can be done with that part.
 class WalletSectionTitle extends StatelessWidget {
@@ -183,72 +178,4 @@ class MoneyRow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Nothing to list yet, or why a part of the wallet could not be read. The rest of the page stays.
-class WalletPartMessage extends StatelessWidget {
-  const WalletPartMessage({required this.icon, required this.title, required this.text, super.key})
-    : reference = null,
-      onRetry = null;
-
-  /// The part could not be read; [onRetry] reads it again.
-  factory WalletPartMessage.failure(Object error, {required String title, required VoidCallback onRetry}) {
-    final failure = error is Failure ? error : const InvalidResponseFailure();
-    return WalletPartMessage._(
-      icon: failure is NetworkFailure ? LucideIcons.wifiOff : LucideIcons.triangleAlert,
-      title: title,
-      text: failureText(failure),
-      reference: failureReference(failure),
-      onRetry: onRetry,
-    );
-  }
-
-  const WalletPartMessage._({
-    required this.icon,
-    required this.title,
-    required this.text,
-    required this.reference,
-    required this.onRetry,
-  });
-
-  final LucideIcon icon;
-  final String title;
-  final String text;
-
-  /// The small print for the support, when the shop gave one.
-  final String? reference;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(AppPage.side, 2, AppPage.side, 0),
-    child: Surface(
-      padding: EdgeInsets.fromLTRB(20, 22, 20, onRetry == null ? 22 : 8),
-      child: SizedBox(
-        width: double.infinity,
-        child: Column(
-          children: [
-            IconTile(icon, size: 44, iconSize: 21),
-            const SizedBox(height: 12),
-            Text(title, textAlign: TextAlign.center, style: AppType.bodyStrong),
-            const SizedBox(height: 2),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: AppType.small.copyWith(color: context.colors.inkSoft),
-            ),
-            if (reference case final reference?) ...[
-              const SizedBox(height: 4),
-              Text(
-                reference,
-                textAlign: TextAlign.center,
-                style: AppType.caption.copyWith(color: context.colors.inkFaint),
-              ),
-            ],
-            if (onRetry case final onRetry?) LinkButton('Try again', onTap: onRetry),
-          ],
-        ),
-      ),
-    ),
-  );
 }

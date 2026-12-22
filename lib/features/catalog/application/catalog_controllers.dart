@@ -99,9 +99,19 @@ final catalogSearchInfoProvider = Provider.autoDispose.family<SearchInfo?, Catal
 });
 
 /// The categories of the public catalog.
-final class CatalogCategoriesController extends CachedNotifier<List<CatalogCategory>> {
+final class CatalogCategoriesController extends CachedNotifier<List<CatalogCategory>> with FollowsSettings {
   @override
-  CachedResource<List<CatalogCategory>> resource() => ref.watch(catalogRepositoryProvider).categories();
+  CachedResource<List<CatalogCategory>> resource() {
+    followSettings();
+    return ref.watch(catalogRepositoryProvider).categories();
+  }
+}
+
+/// What could not be read is read again as soon as the shop's settings can be.
+mixin FollowsSettings<T> on CachedNotifier<T> {
+  void followSettings() => ref.listen(shopConfigProvider, (before, now) {
+    if ((before?.hasError ?? false) && now.hasValue && !state.hasValue) unawaited(refresh());
+  });
 }
 
 final catalogCategoriesProvider = AsyncNotifierProvider.autoDispose<CatalogCategoriesController, List<CatalogCategory>>(

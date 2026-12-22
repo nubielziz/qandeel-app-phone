@@ -65,6 +65,10 @@ abstract interface class CatalogRepository {
     RequestCancellation? cancellation,
   });
 
+  /// The categories of the services the signed-in merchant may order, in the order of the price list, each with how many it holds
+  /// there. The API has no list of them, so this reads all rows; it takes their prices as shown to the merchant.
+  Future<List<CatalogCategory>> merchantCategories({RequestCancellation? cancellation});
+
   /// The merchant's price list as a CSV file, narrowed to the type and category of [query].
   Future<DownloadedFile> exportPrices(MerchantPriceQuery query);
 

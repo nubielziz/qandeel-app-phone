@@ -126,7 +126,7 @@ ServicesDestination? viewAllOf({required String? source, required String? catego
   if (categorySlug != null && categorySlug.trim().isNotEmpty) return ServicesDestination(categories: [categorySlug]);
   return switch (source) {
     'popular' || 'newest' => ServicesDestination(sort: source),
-    'featured' => const ServicesDestination(),
+    'featured' => const ServicesDestination(sort: 'group'),
     _ => null,
   };
 }

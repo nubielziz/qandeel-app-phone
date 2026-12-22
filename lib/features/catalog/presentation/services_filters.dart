@@ -86,7 +86,10 @@ List<ActiveFilter> activeFilters(CatalogQuery query, {required CatalogQuery plai
         without: query.changed(price: (min: null, max: null)),
       ),
     if (query.sort != plain.sort)
-      (label: 'Sorted by: ${nameOfSort(query.sort)}', without: query.changed(sort: plain.sort)),
+      (
+        label: query.sort == ServiceSort.group ? 'Sorted by category' : 'Sorted by: ${nameOfSort(query.sort)}',
+        without: query.changed(sort: plain.sort),
+      ),
   ];
 }
 

@@ -86,6 +86,9 @@ class _PriceListState extends ConsumerState<_PriceList> {
   CatalogCategory? _category;
   PriceListSort _sort = PriceListSort.category;
 
+  /// Holds the categories from the first look at them until the list is pulled: they take a read of all its rows.
+  ProviderSubscription<Object>? _categories;
+
   MerchantPriceQuery get _query =>
       MerchantPriceQuery(search: _search, type: _type, categoryId: _category?.id, sort: _sort);
 
@@ -154,9 +157,11 @@ class _PriceListState extends ConsumerState<_PriceList> {
 
   Future<void> _chooseCategory() async {
     FocusManager.instance.primaryFocus?.unfocus();
+    _categories ??= ref.listenManual(merchantCategoriesProvider, (_, _) {});
     final choice = await showCategoriesSheet(
       context,
       CatalogQuery(categories: [if (_category case final category?) (id: category.id, name: category.name)]),
+      priceList: true,
     );
     if (choice == null || !mounted) return;
     setState(() {
@@ -164,6 +169,12 @@ class _PriceListState extends ConsumerState<_PriceList> {
       // A category of another type would leave nothing to show.
       if (_type != null && _category != null) _type = _category!.type;
     });
+  }
+
+  Future<void> _refresh(MerchantPriceListController list) {
+    _categories?.close();
+    _categories = null;
+    return refreshOrTell(context, list.refresh);
   }
 
   Future<void> _export() => downloadAndSave(
@@ -185,7 +196,7 @@ class _PriceListState extends ConsumerState<_PriceList> {
       ),
       bottom: Consumer(builder: (context, ref, _) => _bottom(context, ref)),
       child: PullToRefresh(
-        onRefresh: () => refreshOrTell(context, controller.refresh),
+        onRefresh: () => _refresh(controller),
         child: LoadsMore(
           onMore: controller.loadMore,
           child: CustomScrollView(
