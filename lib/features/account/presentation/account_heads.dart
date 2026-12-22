@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/restore_button.dart';
-import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -16,6 +15,7 @@ import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
+import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/format/numbers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
@@ -75,7 +75,7 @@ class AccountHead extends StatelessWidget {
                       runSpacing: 6,
                       children: [
                         _Mark(merchant ? 'Merchant' : 'Retail'),
-                        _Mark('Since ${monthAndYear(account.createdAt)}'),
+                        _Mark('Since ${formatMonth(account.createdAt)}'),
                       ],
                     ),
                   ],

@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/app/ui/common/times.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -158,7 +157,7 @@ class _Month extends StatelessWidget {
             ),
             Expanded(
               child: Heading(
-                Text(monthAndYear(month), textAlign: TextAlign.center, style: AppType.bodyStrong),
+                Text(formatMonth(month), textAlign: TextAlign.center, style: AppType.bodyStrong),
                 live: true,
               ),
             ),

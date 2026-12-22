@@ -207,6 +207,20 @@ void main() {
       semantics.dispose();
     });
 
+    testScreen("shows a merchant's new price after a pull", (screen) async {
+      var price = '0.4200';
+      openShop(screen);
+      screen.api.on('GET', merchantRoute, (_) => rows([merchantJson(11, 'GSX Check', price)]));
+      await screen.signIn(AccountFamily.client);
+      await screen.show(servicesTab());
+      expect(find.textContaining(r'$0.42'), findsOneWidget);
+
+      price = '0.3700';
+      await pull(screen);
+      expect(find.textContaining(r'$0.37'), findsOneWidget);
+      expect(find.textContaining(r'$0.42'), findsNothing);
+    });
+
     testScreen('has the price list for a merchant only', (screen) async {
       openShop(screen);
       screen.api.on('GET', merchantRoute, (_) => rows(merchantServices));

@@ -26,6 +26,7 @@ import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/application/home_controllers.dart';
+import 'package:imei_hub/features/catalog/application/own_price_controllers.dart';
 import 'package:imei_hub/features/catalog/application/search_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_query.dart';
 import 'package:imei_hub/features/catalog/domain/category_groups.dart';
@@ -121,6 +122,7 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
     final hasServices = ref.read(catalogListProvider(shown)).hasValue;
     final wasOutOfReach = _outOfReach == shown;
     unawaited(ref.read(catalogCategoriesProvider.notifier).refresh());
+    unawaited(ref.read(ownPricesProvider.notifier).refresh());
     await refreshOrTell(context, () async {
       final failure = await ref.read(catalogListProvider(shown).notifier).refresh();
       if (!mounted) return null;

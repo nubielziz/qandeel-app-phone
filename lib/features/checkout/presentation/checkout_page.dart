@@ -9,7 +9,6 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/checkout/application/checkout_form_state.dart';
-import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_controller.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
 import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
@@ -59,9 +58,8 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> with LeavesOnce {
     switch (next) {
       case CheckoutPaid(:final checkout):
         _toOrder(checkout);
-      case CheckoutOpen(payment: PaymentIdle()):
-        final kept = ref.read(unfinishedCheckoutProvider);
-        if (kept != null && kept.token == widget.token && kept.paymentStarted) _started = true;
+      case CheckoutOpen(payment: PaymentIdle(), paymentStarted: true):
+        _started = true;
       case CheckoutOpen(payment: PaymentPage(), :final problem):
         _started = true;
         // What a refused try leaves behind is the page of an earlier one.
