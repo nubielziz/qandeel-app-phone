@@ -168,6 +168,34 @@ Every amount here is in US dollars. The website may add an estimate in the shop'
 
 The providers of one family answer the other with `RANK_NOT_ALLOWED` and send nothing: choose the screen by `accountProvider`.
 
+## Checkout
+
+Customers buy here; visitors too, but only when the build (`GUEST_CHECKOUT`) and the shop both allow it. A merchant never does: every step leads to its own order form. The app watches `unfinishedCheckoutProvider` from its start, so that a record never waits for another account.
+
+| Need | Take | Notes |
+|---|---|---|
+| The form of a service | `checkoutFormProvider((slug: …, quantity: …))` | `quantity` null = the service's own; states below |
+| The checkout that is open | `openCheckoutProvider(token)` | also for `AppDestination.checkoutSession` and `checkoutResume`; states below |
+| The wait for the payment | `paymentWaitProvider(token)` | also for `checkoutReturn`. It asks every 3 s while the app is in front, for two minutes: `WaitingForPayment(note)`, `PaymentReceived(checkout)` = open the order by its `trackingToken`, `WaitTimedOut(reference)` with `checkAgain()`, `WaitNotFound` |
+| Time left of the price | `countdownProvider(checkout.expiresAt)` | seconds; `clockText` writes them |
+| "Continue your checkout" | `unfinishedCheckoutProvider` | null = none; else open its `token` |
+
+**The form** is `FormSignIn`, `FormMerchant(serviceId)` (open `orderFormProvider(serviceId)`), `FormClosed(gone)`, `FormClosed(file)` (lead to support: the team handles these), `FormUnavailable(failure)` with `retry()`, `FormReady`, or `FormOpened(token)`: go on with the token. `FormReady` has
+- the boxes: the email (`emailLocked` for an account), the country when `asksCountry` (from `offeredCountriesProvider`), a region when `regions` is not empty, `service.fields`, the quantity when `asksQuantity`. Set them with `setEmail`, `setCountry`, `setRegion`, `setInput(key, text)`, `setQuantity`; `submit()` opens the checkout.
+  Sentences stand in `errors` under `email`, `country`, `region`, `quantity` and `inputs.<key>`;
+- `estimatedNet`, `estimatedTax`, `estimatedTotal`: estimates, with tax once `isTaxKnown`. `pricing` = a new price is on its way. `quantityChanged` = say that the service sells other quantities now;
+- `problem`: a message for the whole form, with a `reference` for support and a `wayOut` (`signIn`, `support`, `reopen`, `addFunds`).
+
+**The open checkout**:
+- `CheckoutLoading`, `CheckoutLoadFailed(failure)` with `retry()`, `CheckoutNotFound`, `CheckoutForMerchant(checkout)` (open `orderFormProvider(checkout.service.id)`).
+- `CheckoutOpen`: the amounts are `checkout.display`; the balance pays `checkout.usd`. One box for each of `checkout.consent.requiredPurposes`, ticked by `accepted`, set with `accept(purpose, …)`; `unticked` are the forgotten ones; `marketing` is optional. The ways to pay are `balance` (with its `note(checkout.currency)`)
+  and `checkout.paymentMethods`; `choice` null = there is none. `choose(…)`, then `pay()`.
+- `payment`: `PaymentSending` = busy. `PaymentPage(opened: …)` = the payment page is open in a browser tab: show the wait, and offer the page again with `openPaymentPage()`, which never starts a second payment.
+- `problem` as in the form. `reopen` opens the form with `restart`.
+- `CheckoutPaid`: without a `trackingToken` the order is being made, so show the wait.
+- `CheckoutAwaitingPayment`: the price lock ended after a payment page was handed out. Show the wait, and offer `restart` only after `WaitTimedOut`: earlier it invites a second payment.
+- `CheckoutExpired`: offer `restart`; null = the service is not on sale, lead to the catalog.
+
 ## Orders
 
 **Merchants** order from their price list. The amounts are in US dollars.
@@ -197,6 +225,27 @@ The order form is `OrderFormLoading`, `OrderFormUnavailable` (not for sale to th
 | Tax receipt | `receiptProvider(token).notifier.download()` | `NOT_FOUND` = this order has none; `UNAVAILABLE` = try again |
 
 An `OrderDestination` can hold either: `merchantOrderId(segment)` gives the id of a merchant's order, or null for a tracking token.
+
+## Support tickets
+
+| Need | Take | Notes |
+|---|---|---|
+| List | `ticketListProvider` (`PagedState`), `ticketStatusFilterProvider.notifier.show({…})` | an empty set = all. A row opens `conversationProvider(row.access)`; `activityAt` is its time, `hasUnread` its dot |
+| Tickets of a visitor on this device | `guestTicketListProvider` | empty while someone is signed in |
+| The dot on "Support" | `unreadTicketsProvider` | the shell watches it always and calls `onNavigation()` of its notifier when the person goes to another page |
+| New ticket without an account | `guestTicketProvider.notifier.send(GuestTicketForm(…))` | `order` takes a pasted order link or the token itself; the email may be empty then |
+| New ticket of an account | `newTicketProvider.notifier.send(AccountTicketForm(…))`, `newTicketFilesProvider` | give `orderChoices` the ids of the orders on offer: an order chosen in advance counts only when it is one of them |
+| Open or save a file | `ticketFileProvider((access: …, file: …)).notifier.download()` | |
+
+`SentTicket.page` is where the new ticket is read. It is null for a visitor who named no order: show the number, and that the link was sent to `email`, or to the address of the order when that is empty.
+
+**A conversation** is `conversationProvider(access)`, with `TicketByToken(token)` for a link (visitors and customers) and `TicketById(id)` for a merchant's ticket:
+- `ConversationReady(chat)`: `chat.ticket` (number, subject, category), `chat.conversation` (messages, status, `receipt` = what stands under the person's last message), `chat.link` (say something only for `live` and `lost`), `chat.order`, `chat.newTicket` (where "Open a new ticket" of a closed one goes).
+- `ConversationFailed(failure)`: `refresh()` tries again. 401 on a merchant's ticket = ask for the sign-in, the ticket opens by itself after it.
+- `ConversationEnded`: the link has ended, or there is no such ticket. `ConversationClosed`: somebody signed in or out while a link was open; offer to open it again.
+- `chat.reply` is the bottom of the page: a box with `draft` (`write(text)`), or once it is `closed` a notice, which says `discarded` (what was being written is gone) or shows `unsentText` to copy.
+- `pick(files)`, `removeFile(key)` and `chat.attachments`: `chips` with their status, `note` when files were left out. `send()` is true when the message arrived; `chat.sendFailure` says why not, and the text stays.
+- Messages count as seen only when they were on screen: call `seeEnd(onScreen: …, lastMessageId: chat.conversation.messages.last.id)` when the end of the list comes into view or leaves it, and again after a new last message is drawn.
 
 ## Seeing a screen without a phone
 

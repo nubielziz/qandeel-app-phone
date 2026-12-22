@@ -1,0 +1,142 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/features/checkout/data/api_checkout_repository.dart';
+import 'package:imei_hub/features/checkout/data/secure_unfinished_checkout_store.dart';
+import 'package:imei_hub/features/checkout/domain/checkout.dart';
+import 'package:imei_hub/features/checkout/domain/checkout_repository.dart';
+import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/orders/application/orders_scope.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/domain/session_state.dart';
+
+final checkoutRepositoryProvider = Provider<CheckoutRepository>(
+  (ref) => ApiCheckoutRepository(ref.watch(apiClientProvider)),
+);
+
+final unfinishedCheckoutStoreProvider = Provider<UnfinishedCheckoutStore>(
+  (ref) => SecureUnfinishedCheckoutStore(ref.watch(secureStoreProvider)),
+);
+
+/// Who is buying: an account's id (null for a guest) and whether it orders at its own prices. Null while the session is not
+/// known. It changes with the account and its rank, not with the profile.
+final checkoutBuyerProvider = Provider<({int? accountId, bool merchant})?>(
+  (ref) => switch (ref.watch(sessionControllerProvider)) {
+    SessionRestoring() || SessionUnreachable() => null,
+    SignedIn(:final account) => (accountId: account.id, merchant: account.family.isMerchant),
+    SignedOut() || SignInPending() => (accountId: null, merchant: false),
+  },
+);
+
+/// The checkout this device left unfinished, offered only to its owner. Watch it from the start of the app, so that another
+/// account or a sign-out drops the record at once.
+final class UnfinishedCheckoutController extends Notifier<UnfinishedCheckout?> {
+  /// Grows with every change, so that a slow first read never brings back an older record.
+  int _changes = 0;
+
+  /// The checkouts seen as opened here by a guest, for this run of the app: a later checkout replaces the record, and the
+  /// order of the earlier one must still be kept when it is paid.
+  final Set<String> _guestTokens = {};
+
+  @override
+  UnfinishedCheckout? build() {
+    final accountId = ref.watch(checkoutBuyerProvider.select((buyer) => buyer == null ? null : (id: buyer.accountId)));
+    // An account that signs in takes the device over.
+    if (accountId?.id != null) _guestTokens.clear();
+    if (accountId != null) unawaited(_offer(ref, accountId.id));
+    return null;
+  }
+
+  Future<void> keep(UnfinishedCheckout checkout) async {
+    _changes++;
+    state = checkout;
+    _noteGuest(checkout);
+    await _ignoringStore(() => ref.read(unfinishedCheckoutStoreProvider).keep(checkout));
+  }
+
+  /// The record of [token], or null when this device keeps none for it.
+  Future<UnfinishedCheckout?> recordOf(String token) async {
+    UnfinishedCheckout? record;
+    await _ignoringStore(() async {
+      final kept = await ref.read(unfinishedCheckoutStoreProvider).read();
+      if (kept == null || kept.token != token || !ref.mounted) return;
+      _noteGuest(kept);
+      record = kept;
+    });
+    return record;
+  }
+
+  /// Drops the record of [token], whose checkout is paid, expired or gone.
+  Future<void> forget(String token) async {
+    _changes++;
+    if (state?.token == token) state = null;
+    await _ignoringStore(() async {
+      final dropped = await ref.read(unfinishedCheckoutStoreProvider).forget(token);
+      if (dropped != null && ref.mounted) _noteGuest(dropped);
+    });
+  }
+
+  /// Whether a guest opened the checkout of [token] here. It answers yes once, so that its order is kept once.
+  bool takeGuestCheckout(String token) => _guestTokens.remove(token);
+
+  /// Notes that a payment page was handed out for [token].
+  Future<void> paymentStarted(String token) async {
+    await _ignoringStore(() => ref.read(unfinishedCheckoutStoreProvider).markPaymentStarted(token));
+    if (state case final kept? when kept.token == token) {
+      _changes++;
+      state = kept.withPaymentStarted();
+    }
+  }
+
+  void _noteGuest(UnfinishedCheckout checkout) {
+    if (checkout.ownerId == null && ref.read(checkoutBuyerProvider)?.accountId == null) {
+      _guestTokens.add(checkout.token);
+    }
+  }
+
+  Future<void> _offer(Ref ref, int? accountId) => _ignoringStore(() async {
+    final changes = _changes;
+    final store = ref.read(unfinishedCheckoutStoreProvider);
+    final kept = await store.read();
+    if (kept == null || !ref.mounted) return;
+    _noteGuest(kept);
+    if (changes != _changes) return;
+    if (kept.ownerId == accountId) {
+      state = kept;
+    } else {
+      await store.forget(kept.token);
+    }
+  });
+
+  /// A secure store that fails costs only the offer to resume.
+  Future<void> _ignoringStore(Future<void> Function() change) async {
+    try {
+      await change();
+    } on Exception {
+      // Nothing else depends on the record.
+    }
+  }
+}
+
+final unfinishedCheckoutProvider = NotifierProvider<UnfinishedCheckoutController, UnfinishedCheckout?>(
+  UnfinishedCheckoutController.new,
+);
+
+/// What follows a payment: orders and the wallet are read again, the record goes and the order of a guest keeps its token. Who
+/// opened the checkout decides that, not who is signed in when it is paid: an account's order never stays on the device.
+void settlePayment(Ref ref, Checkout checkout, String trackingToken) {
+  ref.read(liveBusProvider).add(ordersChanged);
+  final signedOut = ref.read(signedOutProvider);
+  final orders = ref.read(guestOrdersProvider);
+  final unfinished = ref.read(unfinishedCheckoutProvider.notifier);
+  unawaited(
+    unfinished.forget(checkout.token).then((_) {
+      // A checkout the balance can pay was opened signed in.
+      if (unfinished.takeGuestCheckout(checkout.token) && signedOut && !checkout.balancePayable) {
+        orders.remember(trackingToken, label: checkout.service.name).ignore();
+      }
+    }),
+  );
+}

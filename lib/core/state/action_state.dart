@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:meta/meta.dart';
 
 /// How one action (save, send, cancel) stands. A button reads it: disabled while [ActionRunning], a sentence on
@@ -38,7 +39,7 @@ final class ActionFailed<T> extends ActionState<T> {
 
 /// A controller of one action. Subclasses add a method that calls [perform]; a second call while one runs does nothing, so a
 /// double tap never sends twice.
-abstract class ActionNotifier<T> extends Notifier<ActionState<T>> {
+abstract class ActionNotifier<T> extends Notifier<ActionState<T>> with BuildLife<ActionState<T>> {
   @override
   ActionState<T> build() => const ActionIdle();
 
@@ -47,22 +48,16 @@ abstract class ActionNotifier<T> extends Notifier<ActionState<T>> {
   @protected
   Future<T?> perform(Future<T> Function() action) async {
     if (state.isRunning) return null;
-    // Dead as soon as `build` runs again (another account), unlike `this.ref`: the answer then belongs to nobody on screen.
+    // Of this `build`: after another one the answer belongs to nobody on screen.
     final ref = this.ref;
-    bool isOver() {
-      // Runs a `build` that waits for the next frame. Without a screen there is no state left to read.
-      if (ref.mounted) state;
-      return !ref.mounted;
-    }
-
     state = const ActionRunning();
     try {
       final value = await action();
-      if (isOver()) return null;
+      if (isOver(ref)) return null;
       state = ActionDone(value);
       return value;
     } on Failure catch (failure) {
-      if (!isOver()) state = failure is CancelledFailure ? const ActionIdle() : ActionFailed(failure);
+      if (!isOver(ref)) state = failure is CancelledFailure ? const ActionIdle() : ActionFailed(failure);
       return null;
     }
   }

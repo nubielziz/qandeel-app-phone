@@ -11,14 +11,6 @@ import 'package:imei_hub/features/session/domain/session_repository.dart';
 final class ApiSessionRepository implements SessionRepository {
   const ApiSessionRepository(this._api, this._cookies);
 
-  static const _signedOutCodes = {
-    ApiCodes.unauthorized,
-    ApiCodes.accountSuspended,
-    ApiCodes.ipNotAllowed,
-    // A cookie of the other family, left over from an older sign-in.
-    ApiCodes.rankNotAllowed,
-  };
-
   final ApiClient _api;
   final SessionCookies _cookies;
 
@@ -31,11 +23,11 @@ final class ApiSessionRepository implements SessionRepository {
       final dto = await _api.get(
         family == AccountFamily.client ? '/client/auth/me' : '/store/v1/me',
         decode: object(AccountProfileDto.fromJson),
-        endsSession: false,
       );
       return dto.toDomain();
     } on ApiFailure catch (failure) {
-      if (!failure.isUnauthorized && !_signedOutCodes.contains(failure.code)) rethrow;
+      // Only a cookie of the other family, left over from an older sign-in, is nobody's session.
+      if (failure.code != ApiCodes.rankNotAllowed) rethrow;
       // An answer to an old read must not take the cookies of a sign-in that happened meanwhile.
       if (session == await _cookies.csrfToken()) await forget();
       return null;

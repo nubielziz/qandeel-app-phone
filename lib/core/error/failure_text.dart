@@ -47,6 +47,7 @@ const _codeSentences = {
   'INVALID_RESPONSE': 'The server sent an unexpected answer. Try again in a moment.',
   'CANCELLED': 'The request was cancelled.',
   'TICKET_RESOLVED': 'This ticket is closed. Open a new ticket if you still need help.',
+  'TICKET_LIMIT': 'You have sent several tickets in the last hour. Please wait before sending another.',
   'EXPORT_TOO_LARGE': 'There are too many orders for one file. Narrow the filters and try again.',
   'PASSWORD_NOT_SET': 'You have no password yet. Create one with the link we email you.',
   'TWOFA_UNAVAILABLE': 'Two-step verification needs a confirmed email address and a password.',
@@ -145,6 +146,9 @@ const _fieldSentences = {
   'country_unsupported': 'We do not sell to this country yet.',
   'code_shape': 'Enter the 6 digits.',
   'amount_shape': 'Enter an amount like 50 or 12.50, with at most 4 decimals.',
+  'order_link': 'We could not find an order for this link. Check it or leave it empty.',
+  'attachment_limit': 'You can attach up to 5 files to one message.',
+  'uploads_running': 'Wait for the files to finish uploading.',
   'wrong_code': 'That code is not correct. Try the newest code.',
 };
 

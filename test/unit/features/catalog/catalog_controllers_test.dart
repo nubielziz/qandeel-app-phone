@@ -50,6 +50,18 @@ void main() {
     return app.api.sent('GET', _list).last.query;
   }
 
+  test('the slug of a service is looked for page by page, until it is found or the list ends', () async {
+    app.api.on('GET', _list, (request) {
+      final start = int.parse(request.query['_start']!.single);
+      return pageOfCards(start + 1, start == 200 ? 210 : start + 100, total: 210);
+    });
+    final catalog = app.container.read(catalogRepositoryProvider);
+    expect(await catalog.slugOfService(150), 'service-150');
+    expect(app.api.sent('GET', _list), hasLength(2));
+    expect(await catalog.slugOfService(999), isNull);
+    expect(app.api.sent('GET', _list), hasLength(5));
+  });
+
   group('the plain list', () {
     setUp(() => app.api.on('GET', _list, (_) => pageOfCards(1, 0, total: 0)));
 

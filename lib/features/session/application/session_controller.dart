@@ -51,7 +51,7 @@ final class SessionController extends Notifier<SessionState> {
     final account = await _load();
     if (account != null) return account;
     throw switch (state) {
-      SessionUnreachable(:final failure) => failure,
+      SessionUnreachable(:final failure) || SignedOut(endedBy: final failure?) => failure,
       _ => const ApiFailure(status: 401, code: ApiCodes.unauthorized),
     };
   }
@@ -137,6 +137,9 @@ final accountProvider = Provider<AccountProfile?>(
 
 /// Whose private data may be on screen, or null. It changes only when the account or its family does.
 final accountScopeOrNullProvider = Provider<AccountScope?>((ref) => ref.watch(accountProvider)?.scope);
+
+/// Whether nobody is signed in for sure: false while the stored session is being looked for and in the middle of a sign-in.
+final signedOutProvider = Provider<bool>((ref) => ref.watch(sessionControllerProvider) is SignedOut);
 
 extension AccountScopeRef on Ref {
   /// The scope of a private controller: call it first in `build`, so the controller starts again when the account or its family
