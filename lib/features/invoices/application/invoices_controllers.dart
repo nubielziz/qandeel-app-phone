@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/idempotency/idempotency_keys.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -108,17 +109,29 @@ final invoiceCountsProvider = NotifierProvider.autoDispose<InvoiceCountsControll
   InvoiceCountsController.new,
 );
 
-/// One invoice with its payments.
+/// One invoice with its payments. While a receipt of it is checked, it reads itself again: the API sends no live event for a
+/// receipt that is rejected, which voids a top-up. The lists and the wallet hear when it is no longer open.
 final class InvoiceController extends RefreshableNotifier<InvoiceDetail> {
   InvoiceController(this.id);
+
+  static const _period = Duration(seconds: 30);
 
   final int id;
 
   @override
   Read<InvoiceDetail> source() {
-    ref.watchFamily(AccountFamily.client);
+    final ref = this.ref..watchFamily(AccountFamily.client);
     final repository = ref.watch(invoicesRepositoryProvider);
     ref.refreshOnLive(moneyEvents, () => unawaited(refresh()));
+    final period = Timer.periodic(_period, (_) {
+      if (ref.read(appActiveProvider) && (state.value?.isAwaitingReview ?? false)) unawaited(refresh());
+    });
+    ref.onDispose(period.cancel);
+    listenSelf((before, now) {
+      final status = now.value?.invoice.status;
+      final wasOpen = before?.value?.invoice.status == InvoiceStatus.open;
+      if (wasOpen && status != null && status != InvoiceStatus.open) ref.read(_invoiceViewsProvider).refresh();
+    });
     return (cancellation) => repository.invoice(id, cancellation: cancellation);
   }
 }
@@ -232,8 +245,9 @@ final class InvoiceReceiptController extends AccountActionNotifier<InvoicePaymen
   /// empty), and [methodId] the manual method used, only for an invoice that names none.
   Future<InvoicePayment?> send(InvoiceDetail invoice, {required int? fileId, String reference = '', int? methodId}) =>
       perform(() async {
+        final ref = this.ref;
         ref.requireFamily(AccountFamily.client);
-        final note = reference.trim();
+        final note = latinDigits(reference.trim());
         final needsMethod = invoice.receiptNeedsMethod;
         checkReceipt(
           fileId: fileId,
@@ -248,8 +262,20 @@ final class InvoiceReceiptController extends AccountActionNotifier<InvoicePaymen
           views.refresh(id);
           return payment;
         } on Failure catch (failure) {
-          // The receipt may have arrived all the same, or the invoice moved on: what is on screen is old.
-          if (failure.isOutcomeUnknown || failure.code == ApiCodes.conflict) views.refresh(id);
+          // Nobody knows whether the receipt arrived: the invoice itself says so.
+          if (failure.isOutcomeUnknown && ref.read(invoiceProvider(id).exists)) {
+            final reading = ref.read(invoiceProvider(id).notifier).refresh();
+            views.refresh();
+            final unread = await reading;
+            if (isOver(ref)) throw const CancelledFailure();
+            final known = {for (final payment in invoice.payments) payment.id};
+            final payments = unread == null ? ref.read(invoiceProvider(id)).value?.payments : null;
+            final arrived = payments?.where((payment) => !known.contains(payment.id)).firstOrNull;
+            if (arrived != null) return arrived;
+          } else if (failure.isOutcomeUnknown || failure.code == ApiCodes.conflict) {
+            // The invoice may have moved on: what is on screen is old.
+            views.refresh(id);
+          }
           rethrow;
         }
       });

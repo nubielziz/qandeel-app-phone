@@ -221,6 +221,17 @@ Map<String, Object?> merchantOrder(int id, String service, {String status = 'pro
   'completedAt': null,
 };
 
+/// The orders the list gives for the statuses it is asked for, with how many there are. A status that only a newer API knows runs.
+ReplyWith _ordersOf(List<Map<String, Object?>> orders) => (request) {
+  const known = {'pending', 'processing', 'completed', 'rejected'};
+  final asked = request.query['status'];
+  final found = [
+    for (final order in orders)
+      if (asked == null || asked.contains(order['status']) || !known.contains(order['status'])) order,
+  ];
+  return FakeReply(200, found, {'x-total-count': '${found.length}'});
+};
+
 const _merchantWallet = {
   'balance': '1193.8500',
   'reserved': '0.0000',
@@ -250,6 +261,7 @@ Future<void> signInMerchant(LiveScreen screen, {List<Map<String, Object?>>? orde
             'latestOrders': latest,
           }),
     )
+    ..on('GET', '/client/orders', fails ?? _ordersOf(latest))
     ..reply('GET', '/client/notifications/unread-count', {'unread': 3})
     ..on('GET', '/client/services', (request) {
       final example =
@@ -293,14 +305,7 @@ Future<void> signInCustomer(
       ];
   screen.api
     ..reply('GET', '/store/v1/me/wallet', {..._exampleOf('/store/v1/me/wallet'), ...wallet})
-    ..on('GET', '/store/v1/me/orders', (request) {
-      final asked = request.query['status'];
-      final found = [
-        for (final order in latest)
-          if (asked == null || asked.contains(order['status'])) order,
-      ];
-      return FakeReply(200, found, {'x-total-count': '${found.length}'});
-    })
+    ..on('GET', '/store/v1/me/orders', _ordersOf(latest))
     ..reply('GET', '/store/v1/me/notifications/unread-count', {'unread': 0});
   await screen.signIn(AccountFamily.store);
 }
@@ -316,9 +321,10 @@ Future<void> leaveAccountUnread(LiveScreen screen) async {
   });
 }
 
-/// A checkout that was left before it was paid. [owner] is the account that opened it.
-Future<void> leaveCheckout(LiveScreen screen, {int? owner}) => screen.tester.runAsync(
-  () => screen.container
+/// A checkout that was left before it was paid, which the shop still knows as open. [owner] is the account that opened it.
+Future<void> leaveCheckout(LiveScreen screen, {int? owner}) => screen.tester.runAsync(() {
+  screen.api.example('GET', '/store/v1/checkout-sessions/{token}');
+  return screen.container
       .read(unfinishedCheckoutProvider.notifier)
       .keep(
         UnfinishedCheckout(
@@ -328,8 +334,8 @@ Future<void> leaveCheckout(LiveScreen screen, {int? owner}) => screen.tester.run
           ownerId: owner,
           paymentStarted: false,
         ),
-      ),
-);
+      );
+});
 
 Future<void> forgetCheckout(LiveScreen screen) =>
     screen.tester.runAsync(() => screen.container.read(unfinishedCheckoutProvider.notifier).forget(checkoutToken));

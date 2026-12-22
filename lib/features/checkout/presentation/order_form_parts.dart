@@ -10,6 +10,7 @@ import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/catalog/domain/service.dart';
@@ -32,7 +33,12 @@ Refusal orderRefusal(BuildContext context, WidgetRef ref, OrderFormOpen form) {
       LinkButton(label, onTap: () => Go.of(context).to(destination));
   final (sentence, reference, action) = switch (form) {
     OrderFormOpen(:final reloadFailure?) => (
-      [?changed, failureText(reloadFailure)].join(' '),
+      [
+        ?changed,
+        reloadFailure is ApiFailure && reloadFailure.status == 404
+            ? 'This service is temporarily unavailable.'
+            : failureText(reloadFailure),
+      ].join(' '),
       failureReference(reloadFailure),
       null,
     ),
@@ -53,6 +59,19 @@ Refusal orderRefusal(BuildContext context, WidgetRef ref, OrderFormOpen form) {
         'Your balance is too low. Add funds to your wallet, then place the order again.',
         null,
         lead('Add funds', const AppDestination.addFunds()),
+      ),
+      OrderUnsure(:final failure) => (
+        'We could not confirm your order, so it may have gone through. Pay again to find out: it is never placed twice.',
+        failureReference(failure),
+        lead('View your orders', const AppDestination.orders()),
+      ),
+      EarlierOrderPlaced(:final orderId) => (
+        'Your last order for this service went through after all, so nothing was ordered now. '
+            'Pay again if you want one more.',
+        null,
+        orderId == null
+            ? lead('View your orders', const AppDestination.orders())
+            : lead('View order #$orderId', AppDestination.order('$orderId')),
       ),
       // Each message goes with the next change of its box.
       BoxesRefused() => (form.refusedBoxes.isEmpty ? null : 'Check the highlighted fields.', null, null),

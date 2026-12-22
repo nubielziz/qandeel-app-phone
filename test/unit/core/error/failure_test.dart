@@ -26,6 +26,21 @@ void main() {
     }
   });
 
+  test('leaves no doubt where the answer says itself that nothing was done, or that it still runs', () {
+    for (final (failure, leavesDoubt) in const <(Failure, bool)>[
+      (NetworkFailure(), true),
+      (InvalidResponseFailure(status: 201), true),
+      (ApiFailure(status: 500, code: 'INTERNAL_ERROR'), true),
+      (ApiFailure(status: 503, code: ApiCodes.maintenance), false),
+      (ApiFailure(status: 502, code: ApiCodes.gatewayError), false),
+      (ApiFailure(status: 409, code: ApiCodes.idempotencyInProgress), false),
+      (ApiFailure(status: 409, code: ApiCodes.conflict), false),
+      (CancelledFailure(), false),
+    ]) {
+      expect(failure.leavesDoubt, leavesDoubt, reason: '$failure');
+    }
+  });
+
   test('says whether the API decided what became of a write', () {
     for (final (status, code, isVerdict) in const [
       (409, ApiCodes.priceChanged, true),

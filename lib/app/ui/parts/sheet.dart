@@ -1,9 +1,9 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/calm.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/take_back.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
@@ -41,43 +41,24 @@ class _SheetRoute<T> extends PopupRoute<T> {
   double _speed = 0;
   bool _still = false;
 
-  bool _takesTaps = false;
-  Timer? _calm;
-
-  @override
-  TickerFuture didPush() {
-    // Counted from the first picture of it, however long a slow phone needs for that.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!isActive) return;
-      _calm = Timer(Motion.calm, () {
-        _takesTaps = true;
-        changedInternalState();
-      });
-    });
-    return super.didPush();
-  }
-
-  @override
-  void dispose() {
-    _calm?.cancel();
-    super.dispose();
-  }
-
   @override
   Color get barrierColor => AppColors.scrim;
 
   @override
-  bool get barrierDismissible => _takesTaps;
+  bool get barrierDismissible => true;
 
   @override
   String get barrierLabel => 'Close';
+
+  @override
+  Widget buildModalBarrier() => Calm(child: super.buildModalBarrier());
 
   @override
   Duration get transitionDuration => _still ? Motion.exit : Motion.enter;
 
   @override
   void install() {
-    _still = MediaQuery.disableAnimationsOf(navigator!.context);
+    _still = navigator!.context.stillMotion;
     super.install();
   }
 
@@ -137,15 +118,12 @@ class _SheetRoute<T> extends PopupRoute<T> {
     alignment: Alignment.bottomCenter,
     child: Padding(
       padding: EdgeInsets.only(top: MediaQuery.viewPaddingOf(context).top + (list ? 12 : 24)),
-      child: AbsorbPointer(
-        absorbing: !_takesTaps,
-        child: _still
-            ? FadeTransition(opacity: animation, child: child)
-            : SlideTransition(
-                position: animation.drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
-                child: child,
-              ),
-      ),
+      child: _still
+          ? FadeTransition(opacity: animation, child: child)
+          : SlideTransition(
+              position: animation.drive(Tween(begin: const Offset(0, 1), end: Offset.zero)),
+              child: child,
+            ),
     ),
   );
 }
@@ -281,7 +259,7 @@ class _SheetState extends State<_Sheet> {
           explicitChildNodes: true,
           label: widget.label,
           // The rows of a list may lie under a notice, the buttons of a question not.
-          child: list ? body : NoticeFloor(child: body),
+          child: Calm(child: list ? body : NoticeFloor(child: body)),
         ),
       ),
     );

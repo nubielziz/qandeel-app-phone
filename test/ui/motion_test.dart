@@ -722,6 +722,7 @@ void main() {
         await open(tester, stillMotion: stillMotion);
         await (stillMotion ? tester.play(160) : tester.rest());
         expect((tester.seen(find.text('Sheet')), tester.hasRunningAnimations), (1, false));
+        if (stillMotion) await tester.play(Motion.calm.inMilliseconds);
         await tester.tap(find.text('Sheet'));
         await tester.rest();
         expect(find.text('Sheet'), findsNothing);

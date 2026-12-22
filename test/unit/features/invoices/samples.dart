@@ -24,8 +24,8 @@ Map<String, Object?> detailJson({
   return {
     'invoice': invoiceJson({'status': status, if (!gateway) 'gateway': null}),
     'payments': [
-      for (final state in payments)
-        {...(example['payments'] as List<dynamic>).first as Map<String, dynamic>, 'status': state},
+      for (final (index, state) in payments.indexed)
+        {...(example['payments'] as List<dynamic>).first as Map<String, dynamic>, 'id': 8801 + index, 'status': state},
     ],
     'instructions': example['instructions'],
     'paymentUrl': ?paymentUrl,

@@ -262,12 +262,57 @@ void main() {
       expect(app.api.sent('POST', receiptRoute), hasLength(1));
     });
 
-    test('whose answer is lost reads the invoice again', () async {
-      await open();
-      app.api.on('POST', receiptRoute, (_) => FakeReply.unreachable());
-      expect(await sendReceipt(), isNull);
+    test('writes the digits of an Arabic keyboard as the API reads them', () async {
+      accept();
+      await sendReceipt(reference: '\u0661\u0662\u0663-\u06f4');
+      expect(app.api.sent('POST', receiptRoute).single.body, {'fileId': 5, 'reference': '123-4'});
+    });
+
+    test('whose answer is lost reads the invoice again, and fails when it shows no new payment', () async {
+      app.api.reply('GET', invoiceRoute, detailJson(payments: ['rejected']));
+      app.watch(invoiceProvider(312));
       await pumpEventQueue();
+      app.api.on('POST', receiptRoute, (_) => FakeReply.unreachable());
+      final shown = app.container.read(invoiceProvider(312)).requireValue;
+      expect(await sendReceipt(invoice: shown), isNull);
+      expect(app.container.read(invoiceReceiptProvider(312)).failure, isA<NetworkFailure>());
       expect(app.api.sent('GET', invoiceRoute), hasLength(2));
+    });
+
+    test('whose answer is lost has arrived when the invoice shows its payment', () async {
+      app.api.reply('GET', invoiceRoute, detailJson(payments: ['rejected']));
+      app.watch(invoiceProvider(312));
+      await pumpEventQueue();
+      app.api
+        ..on('POST', receiptRoute, (_) => FakeReply.unreachable())
+        ..reply('GET', invoiceRoute, detailJson(payments: ['rejected', 'pending']));
+      final shown = app.container.read(invoiceProvider(312)).requireValue;
+      expect((await sendReceipt(invoice: shown))?.id, 8802);
+      expect(app.container.read(invoiceReceiptProvider(312)).failure, isNull);
+      expect(app.container.read(invoiceProvider(312)).requireValue.isAwaitingReview, isTrue);
+    });
+
+    test('whose answer is lost stays a failure while the invoice cannot be read either', () async {
+      await open();
+      app.api
+        ..on('POST', receiptRoute, (_) => FakeReply.unreachable())
+        ..problem('GET', invoiceRoute, 500, 'INTERNAL_ERROR');
+      expect(await sendReceipt(), isNull);
+      expect(app.container.read(invoiceReceiptProvider(312)).failure, isA<NetworkFailure>());
+    });
+
+    test('whose answer is lost says nothing to whoever signs in meanwhile', () async {
+      await open();
+      final read = Completer<FakeReply>();
+      app.api
+        ..on('POST', receiptRoute, (_) => FakeReply.unreachable())
+        ..on('GET', invoiceRoute, (_) => read.future);
+      final sending = sendReceipt();
+      await pumpEventQueue();
+      await signOut(app);
+      read.complete(FakeReply(200, detailJson(payments: ['pending'])));
+      expect(await sending, isNull);
+      expect(app.container.read(invoiceReceiptProvider(312)).failure, isNull);
     });
 
     test('on a conflict the invoice is read again', () async {

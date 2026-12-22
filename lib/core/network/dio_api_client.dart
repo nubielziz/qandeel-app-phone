@@ -248,16 +248,20 @@ final class DioApiClient implements ApiClient {
     Object? body,
     void Function(int sent, int total)? onProgress,
     Duration? timeout,
-  }) => _exchange(
-    method.name.toUpperCase(),
-    path,
-    body: body,
-    cancellation: options.cancellation,
-    endsSession: options.endsSession,
-    onProgress: onProgress,
-    timeout: timeout,
-    headers: {'X-Turnstile-Token': ?options.humanToken, 'Idempotency-Key': ?options.idempotencyKey},
-  );
+  }) async {
+    final response = await _exchange(
+      method.name.toUpperCase(),
+      path,
+      body: body,
+      cancellation: options.cancellation,
+      endsSession: options.endsSession,
+      onProgress: onProgress,
+      timeout: timeout,
+      headers: {'X-Turnstile-Token': ?options.humanToken, 'Idempotency-Key': ?options.idempotencyKey},
+    );
+    if (response.headers.value('idempotency-replayed') == 'true') options.onReplay?.call();
+    return response;
+  }
 
   Future<Response<Object?>> _exchange(
     String method,

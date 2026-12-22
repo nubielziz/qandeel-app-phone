@@ -348,6 +348,19 @@ void main() {
       expect(read(ApiCodes.insufficientFunds), isA<InsufficientFunds>());
       expect(read(ApiCodes.serviceDisabled), isA<OrderFailed>());
       expect(read(ApiCodes.serviceDisabled).failure.code, ApiCodes.serviceDisabled);
+      expect(
+        read(ApiCodes.walletFrozen),
+        isA<OrderFailed>().having((r) => r.message, 'message', startsWith('Your wallet')),
+      );
+      expect(read(ApiCodes.idempotencyKeyReused), isA<EarlierOrderPlaced>());
+      expect(read(ApiCodes.idempotencyInProgress), isA<OrderFailed>());
+    });
+
+    test('says when the order may have been placed', () {
+      OrderRefusal read(Failure failure) => readRefusal(failure, draft).refusal;
+      expect(read(const NetworkFailure()), isA<OrderUnsure>());
+      expect(read(const ApiFailure(status: 500, code: 'INTERNAL_ERROR')), isA<OrderUnsure>());
+      expect(read(const ApiFailure(status: 503, code: ApiCodes.maintenance)), isA<OrderFailed>());
     });
 
     test('waits what the API asks, from 1 to 10 seconds', () {

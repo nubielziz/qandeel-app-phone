@@ -8,6 +8,7 @@ import 'package:imei_hub/features/auth/application/auth_controllers.dart';
 import 'package:imei_hub/features/auth/domain/link_exchange.dart';
 import 'package:imei_hub/features/auth/domain/person_details.dart';
 import 'package:imei_hub/features/auth/presentation/finish_sign_up_page.dart';
+import 'package:imei_hub/features/auth/presentation/link_request_page.dart';
 import 'package:imei_hub/features/auth/presentation/set_password_page.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_form.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_link_page.dart';
@@ -331,7 +332,10 @@ void main() {
       await screen.tap(signIn);
       expect(find.text('This sign-in link has expired'), findsOneWidget);
       await screen.tap(_button('Request a new link'));
-      expect(screen.routes.replaced, [const AppDestination.signIn()]);
+      await screen.settle();
+      expect(find.byType(LinkRequestPage), findsOneWidget);
+      expect(_button('Email me the link'), findsOneWidget);
+      expect(find.byType(SignInLinkPage, skipOffstage: false), findsNothing);
     });
 
     testScreen('needs no new link while somebody is signed in', (screen) async {

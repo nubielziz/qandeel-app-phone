@@ -30,8 +30,9 @@ abstract interface class OrdersRepository {
   /// The CSV file of the orders of a filter.
   Future<DownloadedFile> export(MerchantOrderFilter filter);
 
-  /// Orders with a merchant's wallet and returns the order. [body] is the body of an order draft.
-  Future<MerchantOrder> place(Map<String, Object?> body, {required String idempotencyKey});
+  /// Orders with a merchant's wallet and returns the order. [body] is the body of an order draft. With `isReplay` the order was
+  /// placed by an earlier send with the same key, and nothing was ordered now.
+  Future<({MerchantOrder order, bool isReplay})> place(Map<String, Object?> body, {required String idempotencyKey});
 
   Future<void> cancel(int id);
 

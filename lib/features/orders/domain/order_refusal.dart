@@ -32,6 +32,19 @@ final class InsufficientFunds extends OrderRefusal {
   const InsufficientFunds(super.failure);
 }
 
+/// No answer came, so the order may have been placed. Sent again from the same form, it is never placed twice.
+final class OrderUnsure extends OrderRefusal {
+  const OrderUnsure(super.failure);
+}
+
+/// An order of this service that once got no answer was placed after all, so nothing was ordered now. [orderId] leads to it when
+/// the API names it.
+final class EarlierOrderPlaced extends OrderRefusal {
+  const EarlierOrderPlaced(super.failure, {this.orderId});
+
+  final int? orderId;
+}
+
 /// Only boxes were refused, and their messages say why.
 final class BoxesRefused extends OrderRefusal {
   const BoxesRefused(super.failure);
@@ -47,7 +60,9 @@ final class OrderFailed extends OrderRefusal {
 ({Map<String, String> boxes, OrderRefusal refusal}) readRefusal(Failure failure, OrderDraft draft) {
   final boxes = <String, String>{};
   OrderRefusal? refusal;
-  if (failure case ApiFailure(:final code, :final status, :final extensions, :final fields)) {
+  if (failure.leavesDoubt) {
+    refusal = OrderUnsure(failure);
+  } else if (failure case ApiFailure(:final code, :final status, :final extensions, :final fields)) {
     switch (code) {
       case ApiCodes.priceChanged:
         final listed = _price(extensions['listedPrice']);
@@ -58,6 +73,13 @@ final class OrderFailed extends OrderRefusal {
         refusal = DuplicateOrder(failure, orderId: id is int && id > 0 ? id : null);
       case ApiCodes.insufficientFunds:
         refusal = InsufficientFunds(failure);
+      case ApiCodes.idempotencyKeyReused:
+        refusal = EarlierOrderPlaced(failure);
+      case ApiCodes.walletFrozen:
+        refusal = OrderFailed(
+          failure,
+          'Your wallet is on hold, so it cannot be used for this right now. Contact support.',
+        );
     }
     if (refusal == null && status == 422 && fields.isNotEmpty) {
       final drawn = {

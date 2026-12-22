@@ -317,13 +317,19 @@ void main() {
         await screen.tester.tap(_button(submit));
         await screen.settle();
         expect(screen.api.sent('POST', route).single.body, {'email': _address});
-        expect(find.byType(LinkRequestPage, skipOffstage: false), findsNothing);
+        expect(find.byType(LinkRequestPage), findsNothing);
         expect(find.textContaining(sent, findRichText: true), findsOneWidget);
         expect(find.textContaining(_address, findRichText: true), findsOneWidget);
 
+        // Back to the request, with the address that may have a typing mistake.
         await screen.tap(find.text('Use a different email'));
         await screen.settle();
         expect(find.byType(LinkSentPage), findsNothing);
+        expect(find.text(title), findsOneWidget);
+        expect(_typed(screen, _emailBox), _address);
+
+        await screen.back();
+        expect(find.byType(LinkRequestPage), findsNothing);
         expect(_typed(screen, _emailBox), ' $_address ');
       });
     }
@@ -457,7 +463,8 @@ void main() {
       await screen.settle();
       expect(phone.read, 1);
       expect(screen.routes.visited, isEmpty);
-      expect(find.byType(SignInPage), findsOneWidget);
+      expect(find.byType(LinkRequestPage), findsOneWidget);
+      expect(find.byType(LinkSentPage), findsNothing);
     });
 
     testScreen('goes nowhere when the sheet is closed', (screen) async {

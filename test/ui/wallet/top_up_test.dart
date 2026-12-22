@@ -277,12 +277,10 @@ void main() {
     expect(screen.app.launcher.tabs, [Uri.parse('https://pay.example/checkout/42')]);
     final activity = screen.container.read(appActiveProvider.notifier)..report(active: false);
     await _wait(screen, const Duration(seconds: 1));
-    screen.api
-      ..reply('GET', _path, _online())
-      ..reply('GET', _path, _online({'status': 'in_review'})..remove('paymentUrl'));
     activity.report(active: true);
     await _wait(screen, Duration.zero);
     expect(find.text('Confirming your payment'), findsOneWidget);
+    screen.api.reply('GET', _path, _online({'status': 'in_review'})..remove('paymentUrl'));
     await _wait(screen, const Duration(seconds: 5));
     await _wait(screen, Duration.zero);
     await screen.settle();

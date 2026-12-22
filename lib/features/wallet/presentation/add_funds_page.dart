@@ -228,7 +228,9 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> with LeavesOnce {
               ofForm,
               reference: ofForm == null ? null : failureReference(failure!),
               padding: const EdgeInsets.only(bottom: 12),
-              action: failure?.code == ApiCodes.conflict ? _WayOut(merchant: merchant) : null,
+              action: failure != null && (failure.code == ApiCodes.conflict || failure.leavesDoubt)
+                  ? _WayOut(merchant: merchant)
+                  : null,
             ),
             AppButton(
               ready && !draft.isInRange ? draft.hint : 'Continue',
@@ -470,7 +472,7 @@ class _HoldNotice extends StatelessWidget {
   }
 }
 
-/// Leads from "too many unpaid ones" to where they can be paid.
+/// Leads from "too many unpaid ones", and from a payment nobody knows was created, to where they are.
 class _WayOut extends StatelessWidget {
   const _WayOut({required this.merchant});
 

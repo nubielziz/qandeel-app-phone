@@ -566,13 +566,54 @@ void main() {
       expect(find.text('This service is temporarily unavailable.').hitTestable(), findsOneWidget);
       screen.api.on('POST', ordersRoute, (_) => FakeReply.unreachable());
       await _pay(screen);
-      expect(find.textContaining('Could not reach the server.').hitTestable(), findsOneWidget);
+      expect(find.textContaining('it may have gone through').hitTestable(), findsOneWidget);
+      await screen.tap(find.text('View your orders'));
+      expect(screen.routes.visited, const [AppDestination.orders()]);
       final keys = [for (final sent in screen.api.sent('POST', ordersRoute)) sent.headers['idempotency-key']];
       screen.api.on('POST', ordersRoute, placedAnswer);
       await _pay(screen);
       // What may have reached the shop is sent with the same key.
       expect(screen.api.sent('POST', ordersRoute).last.headers['idempotency-key'], keys.last);
       expect(screen.routes.placedOrders, hasLength(1));
+    });
+
+    testScreen('tells of an earlier order that went through after all, instead of placing a second one', (
+      screen,
+    ) async {
+      await _showReview(screen);
+      screen.api.on('POST', ordersRoute, (_) => FakeReply.unreachable());
+      await _pay(screen);
+      // The person leaves the form and starts again.
+      await screen.show(const SizedBox());
+      await screen.show(_filled);
+      await _toReview(screen);
+      screen.api.on('POST', ordersRoute, (request) {
+        final placed = placedAnswer(request);
+        return FakeReply(placed.status, placed.body, {'idempotency-replayed': 'true'});
+      });
+      await _pay(screen);
+      expect(screen.api.sent('POST', ordersRoute).map((sent) => sent.headers['idempotency-key']).toSet(), hasLength(1));
+      expect(find.textContaining('nothing was ordered now').hitTestable(), findsOneWidget);
+      expect(screen.routes.placedOrders, isEmpty);
+      await screen.tap(find.text('View order #$placedId'));
+      expect(screen.routes.visited, const [AppDestination.order('$placedId')]);
+
+      // Whoever wants one more gets it.
+      screen.api.on('POST', ordersRoute, placedAnswer);
+      await _pay(screen);
+      expect(screen.api.sent('POST', ordersRoute).map((sent) => sent.headers['idempotency-key']).toSet(), hasLength(2));
+      expect(screen.routes.placedOrders, hasLength(1));
+    });
+
+    testScreen('keeps the form when the service is switched off just before the payment', (screen) async {
+      await _showReview(screen);
+      screen.api
+        ..problem('POST', ordersRoute, 409, 'PRICE_CHANGED', extensions: {'listedPrice': '0.4700', 'currentPrice': '1'})
+        ..problem('GET', serviceRoute, 404, 'NOT_FOUND');
+      await _pay(screen);
+      expect(find.textContaining('This service is temporarily unavailable.').hitTestable(), findsOneWidget);
+      expect(find.text('Review and pay'), findsOneWidget);
+      expect(find.text(imei), findsOneWidget);
     });
 
     testScreen('waits by itself while the first send still runs', (screen) async {

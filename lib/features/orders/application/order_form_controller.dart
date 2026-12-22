@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/idempotency/idempotency_keys.dart';
 import 'package:imei_hub/core/money/money.dart';
@@ -26,8 +27,12 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
 
   final int serviceId;
 
-  /// The keys of this account's sends: a late answer of another account's send must not forget one of them.
-  late IdempotencyKeys _keys;
+  /// What the key of an unanswered order of this service is kept under.
+  late String _kind;
+
+  /// The key of every order sent from here, whatever is entered, until the API has placed one or says that the key was used: an
+  /// order without an answer may have been placed, and with another key the next one would be placed as well.
+  ({String value, bool isEarlier})? _key;
 
   /// The last read of the service that started: only it may answer.
   late RequestCancellation _reading;
@@ -39,11 +44,12 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
   @override
   OrderFormState build() {
     final scope = ref.watch(accountScopeOrNullProvider);
-    _keys = IdempotencyKeys();
+    _key = null;
     _reading = RequestCancellation();
     _unanswered = null;
     ref.onDispose(() => _reading.cancel());
     if (scope == null || !scope.isMerchant) return const OrderFormUnavailable();
+    _kind = 'order.${scope.accountId}.$serviceId';
     ref.listen(walletProvider, (_, wallet) => _update((open) => open.copyWith(available: _spendable(wallet))));
     ref.refreshOnLive({'price'}, () {
       if (_editable != null) unawaited(_readAgain());
@@ -95,7 +101,8 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
 
   /// Reads the service again and places the order. Nothing is sent when that read fails, when what was entered no longer
   /// fits the service, or at a higher price than the one on screen. Does nothing while it is being sent or after it was
-  /// placed.
+  /// placed. When the last order of this service got no answer and was placed, also from an earlier form, it says so and places
+  /// no second one.
   Future<void> place() async {
     final open = _editable;
     if (open == null) return;
@@ -112,7 +119,8 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     );
 
     final ref = this.ref;
-    final keys = _keys;
+    final kind = _kind;
+    final kept = ref.read(keptKeysProvider);
     final repository = ref.read(ordersRepositoryProvider);
     final bus = ref.read(liveBusProvider);
     // The API guards only the price it last listed, and any other read of the app lists a new one: the price is compared
@@ -126,18 +134,36 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
       _ => draft,
     };
     _unanswered = sent;
-    final body = sent.body;
+    var key = _key;
+    if (key == null) {
+      final earlier = await kept.read(kind);
+      if (isOver(ref)) return;
+      key = _key = (value: earlier ?? newIdempotencyKey(), isEarlier: earlier != null);
+    }
+    await kept.keep(kind, key.value);
+    if (isOver(ref)) return;
     try {
-      final order = await keys.guard(body, (key) => _send(ref, repository, body, key));
+      final (:order, :isReplay) = await _send(ref, repository, sent.body, key.value);
       bus.add(ordersChanged);
-      if (!isOver(ref)) {
-        _unanswered = null;
+      unawaited(kept.forget(kind, key.value));
+      if (isOver(ref)) return;
+      _key = null;
+      _unanswered = null;
+      if (isReplay && key.isEarlier) {
+        const failure = ApiFailure(status: 409, code: ApiCodes.idempotencyKeyReused);
+        final refusal = EarlierOrderPlaced(failure, orderId: order.id);
+        _update((open) => open.copyWith(isSending: false, isWaiting: false, refusal: refusal));
+      } else {
         _update((open) => open.copyWith(isSending: false, isWaiting: false, placedOrderId: order.id));
       }
     } on Failure catch (failure) {
       // The order may exist all the same, whether or not the form is still there to say so.
       if (failure.isOutcomeUnknown || failure is CancelledFailure) bus.add(ordersChanged);
+      // Every other refusal places nothing and leaves the key as it was.
+      final isUsed = failure.code == ApiCodes.idempotencyKeyReused;
+      if (isUsed) unawaited(kept.forget(kind, key.value));
       if (isOver(ref) || failure is CancelledFailure) return;
+      if (isUsed) _key = null;
       if (failure is ApiFailure && failure.isVerdict) _unanswered = null;
       await _refused(failure);
     }
@@ -166,7 +192,12 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
   }
 
   /// Sends the order, and again with the same key while the first send of it still runs.
-  Future<MerchantOrder> _send(Ref ref, OrdersRepository repository, Map<String, Object?> body, String key) async {
+  Future<({MerchantOrder order, bool isReplay})> _send(
+    Ref ref,
+    OrdersRepository repository,
+    Map<String, Object?> body,
+    String key,
+  ) async {
     for (var retry = 0; ; retry++) {
       try {
         return await repository.place(body, idempotencyKey: key);
@@ -231,13 +262,12 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
       return null;
     } on Failure catch (failure) {
       if (isOver(ref) || reading.isCancelled) return null;
-      if (failure case ApiFailure(status: 404)) {
-        state = const OrderFormUnavailable();
-      } else if (state is OrderFormOpen) {
-        _update((open) => open.copyWith(isSending: false, isReloading: false, reloadFailure: failure));
-      } else {
-        state = OrderFormFailed(failure);
-      }
+      state = switch (state) {
+        // What was entered stays, also when the service was switched off: it may come back.
+        final OrderFormOpen open => open.copyWith(isSending: false, isReloading: false, reloadFailure: failure),
+        _ when failure is ApiFailure && failure.status == 404 => const OrderFormUnavailable(),
+        _ => OrderFormFailed(failure),
+      };
       return failure;
     }
   }

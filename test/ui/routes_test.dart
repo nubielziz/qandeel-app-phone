@@ -12,6 +12,8 @@ import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/account/presentation/password_page.dart';
 import 'package:imei_hub/features/account/presentation/profile_page.dart';
 import 'package:imei_hub/features/auth/presentation/finish_sign_up_page.dart';
+import 'package:imei_hub/features/auth/presentation/link_request_page.dart';
+import 'package:imei_hub/features/auth/presentation/link_sent_page.dart';
 import 'package:imei_hub/features/auth/presentation/new_password_page.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_link_page.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_page.dart';
@@ -201,18 +203,29 @@ void main() {
     expect(app.tab, AppTab.home);
   });
 
-  wholeAppTest('a spent link leads to a sign-in that closes when it is done', (app) async {
-    await app.open();
+  wholeAppTest('a spent link leads to a new one, which takes the place of every page on that way', (app) async {
+    await app.browse();
+    await app.go(const AppDestination.settings());
     await app.go(const AppDestination.signInLink('link-token'));
-    app.api.problem('POST', '/store/v1/auth/verify', 410, 'TOKEN_INVALID');
+    app.api
+      ..problem('POST', '/store/v1/auth/verify', 410, 'TOKEN_INVALID')
+      ..reply('POST', '/store/v1/auth/magic-link', null);
     await app.tap(find.text('Sign in to IMEI-HUB'));
     await app.tap(find.text('Request a new link'));
-    expect(find.byType(SignInPage), findsOneWidget);
+    expect(find.byType(LinkRequestPage), findsOneWidget);
+    expect(find.byType(SignInLinkPage, skipOffstage: false), findsNothing);
+    await app.tester.enterText(find.byType(EditableText), 'daniel@example.com');
+    await app.tap(find.text('Email me the link'));
+    expect(find.byType(LinkSentPage), findsOneWidget);
 
-    app.session.pending(SignInStep.code);
-    await app.pass();
-    await app.signIn(AccountFamily.store);
-    expect(find.byType(SignInPage, skipOffstage: false), findsNothing);
+    await app.go(const AppDestination.signInLink('new-token'));
+    _opensByLink(app);
+    await app.tap(find.text('Sign in to IMEI-HUB'));
+    expect(find.byType(ProfilePage), findsOneWidget, reason: 'what the visitor wanted from the start');
+    for (final page in [SignInLinkPage, LinkSentPage, LinkRequestPage, SignInPage]) {
+      expect(find.byType(page, skipOffstage: false), findsNothing);
+    }
+    await app.back();
     expect(app.tab, AppTab.home);
   });
 

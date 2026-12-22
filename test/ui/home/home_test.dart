@@ -160,6 +160,7 @@ void main() {
       expect(find.byType(RunningOrderCard), findsNWidgets(2));
       expect(find.text('Pending'), findsOneWidget);
       expect(find.text('Vodafone UK iPhone Unlock'), findsNothing);
+      expect(screen.api.sent('GET', '/client/orders').single.query['status'], ['pending', 'processing']);
       expect(screen.api.requests.where((request) => request.path == '/store/v1/me/orders'), isEmpty);
     });
 
@@ -222,12 +223,12 @@ void main() {
       expect(travelled(), OrbitStage.processing.travelled);
 
       await signInMerchant(screen, orders: [merchantOrder(2482, 'Griffin-Unlocker', status: 'pending')]);
-      await screen.tester.runAsync(screen.container.read(orderDashboardProvider.notifier).refresh);
+      await screen.tester.runAsync(screen.container.read(merchantOrdersInProgressProvider.notifier).refresh);
       await screen.tester.pump(const Duration(milliseconds: 80));
       expect(travelled(), OrbitStage.pending.travelled);
 
       await signInMerchant(screen, orders: [merchantOrder(2482, 'Griffin-Unlocker')]);
-      await screen.tester.runAsync(screen.container.read(orderDashboardProvider.notifier).refresh);
+      await screen.tester.runAsync(screen.container.read(merchantOrdersInProgressProvider.notifier).refresh);
       await screen.tester.pump();
       await screen.tester.pump(const Duration(milliseconds: 200));
       expect(travelled(), inExclusiveRange(OrbitStage.pending.travelled, OrbitStage.processing.travelled));
@@ -559,7 +560,7 @@ void main() {
         '/store/v1/categories',
         '/store/v1/home-sections',
         '/client/wallet',
-        '/client/dashboard',
+        '/client/orders',
       ];
       int readsOf(String route) => screen.api.sent('GET', route).length;
       final before = {for (final route in routes) route: readsOf(route)};

@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
-import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/validation/field_issue.dart';
@@ -343,22 +342,13 @@ void main() {
       app.watch(conversationProvider(access));
       await _chatWhen(app, access);
 
+      // The API takes no key for a message, but the ticket itself tells that it arrived: it is not written a second time.
       app.network.loseNextAnswer('POST', '/messages');
-      expect(await _send(app, access, 'Did this arrive?'), isFalse);
-      final lost = _chat(app, access);
-      expect(lost.sendFailure, isA<NetworkFailure>());
-      expect((lost.sending, lost.reply.draft), (false, 'Did this arrive?'));
-      expect(lost.conversation.messages.map((message) => message.body), ['First.', 'Did this arrive?']);
-      expect(await _onServer(app, access), lost.conversation.messages);
-
-      // The API takes no key for a message: that the person sees it is all that protects, a second press writes it again.
-      expect(await app.container.read(conversationProvider(access).notifier).send(), isTrue);
-      expect((await _onServer(app, access)).map((message) => message.body), [
-        'First.',
-        'Did this arrive?',
-        'Did this arrive?',
-      ]);
-      expect(_chat(app, access).conversation.messages, hasLength(3));
+      expect(await _send(app, access, 'Did this arrive?'), isTrue);
+      final settled = _chat(app, access);
+      expect((settled.sending, settled.sendFailure, settled.reply.draft), (false, null, ''));
+      expect(settled.conversation.messages.map((message) => message.body), ['First.', 'Did this arrive?']);
+      expect(await _onServer(app, access), settled.conversation.messages);
 
       // Judged in the app: refused at once, while the good file beside them is only now on its way.
       final conversation = app.container.read(conversationProvider(access).notifier)

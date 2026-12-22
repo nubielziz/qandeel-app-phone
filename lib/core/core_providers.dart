@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/antibot/human_check.dart';
 import 'package:imei_hub/core/environment.dart';
+import 'package:imei_hub/core/idempotency/kept_keys.dart';
 import 'package:imei_hub/core/launch/external_launcher.dart';
 import 'package:imei_hub/core/links/app_link.dart';
 import 'package:imei_hub/core/network/api_client.dart';
@@ -29,6 +30,11 @@ final guestOrdersProvider = Provider<AccessTokens>((ref) => _accessTokens(ref, '
 
 /// The tickets a guest opened on this device.
 final guestTicketsProvider = Provider<AccessTokens>((ref) => _accessTokens(ref, 'guest.tickets'));
+
+/// The keys of orders without an answer.
+final keptKeysProvider = Provider<KeptKeys>(
+  (ref) => KeptKeys(ref.watch(secureStoreProvider), ref.watch(clockProvider)),
+);
 
 AccessTokens _accessTokens(Ref ref, String key) {
   final tokens = AccessTokens(ref.watch(secureStoreProvider), key, ref.watch(clockProvider));

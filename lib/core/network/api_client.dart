@@ -11,13 +11,16 @@ enum WriteMethod { post, put, patch, delete }
 
 /// What a write may carry besides its body.
 final class WriteOptions {
-  const WriteOptions({this.humanToken, this.idempotencyKey, this.cancellation, this.endsSession = true});
+  const WriteOptions({this.humanToken, this.idempotencyKey, this.onReplay, this.cancellation, this.endsSession = true});
 
   /// The single-use Turnstile token (`X-Turnstile-Token`) of the six protected routes.
   final String? humanToken;
 
   /// `Idempotency-Key`, from `IdempotencyKeys`.
   final String? idempotencyKey;
+
+  /// Called before the answer is read when it is the stored one of an earlier request with the same key: nothing was done now.
+  final void Function()? onReplay;
   final RequestCancellation? cancellation;
 
   /// Whether a `401`, `ACCOUNT_SUSPENDED` or `IP_NOT_ALLOWED` means the session is over. False for the sign-in and checkout

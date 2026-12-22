@@ -4,7 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 
 /// Around buttons that come to where others were. In their first moment they take no tap: it may be the second one of a finger in
-/// a hurry, which was meant for what stood there before. They look as always meanwhile.
+/// a hurry, which was meant for what stood there before. A quick series of taps stays one, however long it is. They look as always
+/// meanwhile, and a drag goes on to what is around them.
 class Calm extends StatefulWidget {
   const Calm({required this.child, super.key, this.signal});
 
@@ -43,12 +44,18 @@ class _CalmState extends State<Calm> {
     _takesTaps = false;
     // Counted from the first picture of them, however long a slow phone needs for that.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _moment?.cancel();
-      _moment = Timer(Motion.calm, () => setState(() => _takesTaps = true));
+      if (mounted) _wait();
     });
   }
 
+  void _wait() {
+    _moment?.cancel();
+    _moment = Timer(Motion.calm, () => setState(() => _takesTaps = true));
+  }
+
   @override
-  Widget build(BuildContext context) => AbsorbPointer(absorbing: !_takesTaps, child: widget.child);
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _takesTaps ? null : (_) => _wait(),
+    child: AbsorbPointer(absorbing: !_takesTaps, child: widget.child),
+  );
 }

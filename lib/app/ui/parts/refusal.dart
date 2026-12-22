@@ -15,7 +15,7 @@ class Refusal extends StatefulWidget {
   /// The sentence of a failed call; null shows nothing. [unsure] is only shown when nobody knows whether the call did its work.
   Refusal.of(Failure? failure, {super.key, String? unsure, this.action, this.padding = EdgeInsets.zero})
     : sentence = failure == null ? null : failureText(failure),
-      unsure = failure != null && failure.isOutcomeUnknown ? unsure : null,
+      unsure = failure != null && failure.leavesDoubt ? unsure : null,
       reference = failure == null ? null : failureReference(failure);
 
   final String? sentence;

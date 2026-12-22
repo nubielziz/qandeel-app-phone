@@ -108,13 +108,13 @@ final class RealPhone {
         text,
   ];
 
-  /// Brings [what] into view and taps it, once it is there and does not move any more.
+  /// Brings [what] into view and taps it, once it is there and does not move any more. What follows takes a tap at the end.
   Future<void> tap(Object what) async {
     final finder = (await sees(what)).first;
     await tester.ensureVisible(finder);
     await _stands(finder);
     await tester.tap(finder);
-    await look(400);
+    await look(600);
   }
 
   /// An impatient finger: two taps on the same place, [between] apart, whatever is there by then.

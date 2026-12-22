@@ -260,7 +260,7 @@ final class TopUpReceiptController extends _TopUpActionController {
 
   /// [fileId] is the uploaded receipt; [reference] is what is printed on the transfer, and may be empty.
   Future<TopUp?> send({required int? fileId, String reference = ''}) => perform(() {
-    final note = reference.trim();
+    final note = latinDigits(reference.trim());
     checkReceipt(fileId: fileId, reference: note);
     return _act(
       [fileId, note],

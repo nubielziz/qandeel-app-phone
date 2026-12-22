@@ -244,7 +244,6 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
     ActionState<InvoicePayment> receipt,
     Map<String?, String> refusals,
   ) {
-    final credits = detail.invoice.kind == InvoiceKind.topup;
     final refused = lastPaymentOf(detail)?.status == PaymentStatus.rejected;
     return switch (stage) {
       _Stage.transfer => [
@@ -285,7 +284,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
             title: 'Your last payment was rejected',
             text: 'You can pay this invoice again.',
           ),
-        OnlinePaymentCard(_watch, outcome: credits ? 'Your wallet is credited' : 'This invoice is marked as paid'),
+        OnlinePaymentCard(_watch, outcome: 'Your wallet is credited'),
       ],
       _Stage.unpayable => [
         StateCard(
@@ -295,14 +294,12 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
           action: LinkButton('Contact support', onTap: _support),
         ),
       ],
-      _Stage.review => [
+      _Stage.review => const [
         StateCard(
           icon: LucideIcons.hourglass,
           tone: Tone.accent,
           title: 'We are checking your receipt',
-          text: credits
-              ? 'Your wallet is credited as soon as the receipt is approved.'
-              : 'This invoice is marked as paid as soon as the receipt is approved.',
+          text: 'Your wallet is credited as soon as the receipt is approved.',
         ),
       ],
       _Stage.paid => [
@@ -314,6 +311,16 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
             final paid? => 'The payment arrived on ${formatDate(paid)}.',
             null => 'There is nothing left to do.',
           },
+        ),
+      ],
+      // A rejected receipt voids a top-up.
+      _Stage.voided when refused => [
+        StateCard(
+          icon: LucideIcons.circleX,
+          tone: Tone.danger,
+          title: 'Your receipt was rejected',
+          text: 'Nothing was added to your wallet. If you sent the money, contact support.',
+          action: LinkButton('Contact support', onTap: _support),
         ),
       ],
       _Stage.voided => const [

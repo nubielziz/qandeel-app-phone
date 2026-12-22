@@ -72,13 +72,29 @@ void main() {
       expect(_one('fileId', 'required'), ('fileId', 'Upload your receipt first.'));
       expect(_one('fileId', 'taken'), (
         'fileId',
-        'This receipt was already sent for another top-up. Upload the receipt of this transfer.',
+        'This receipt was already sent for another payment. Upload the receipt of this transfer.',
       ));
       expect(_one('reference', 'taken'), (
         'reference',
         'This reference was already used. Check the reference on your receipt.',
       ));
       expect(_one('reference', 'too_long'), ('reference', 'This value is too long.'));
+      expect(_one('reference', 'invalid').$2, 'Use only English letters and numbers, as on your receipt.');
+    });
+
+    test('a new top-up without an answer may exist, also when only the words of a receipt fit less', () {
+      expect(
+        _refused(const NetworkFailure(), TopUpAction.create).single.$2,
+        startsWith('We could not confirm your top-up'),
+      );
+      expect(
+        _refused(const NetworkFailure(), TopUpAction.receipt).single.$2,
+        startsWith('Could not reach the server.'),
+      );
+      expect(
+        _refused(const ApiFailure(status: 502, code: ApiCodes.gatewayError), TopUpAction.create).single.$2,
+        startsWith('The payment provider did not respond.'),
+      );
     });
 
     test('every refused input has its refusal, the first problem of each', () {

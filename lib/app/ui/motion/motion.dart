@@ -25,7 +25,7 @@ abstract final class Motion {
 
   /// How long something that has just come takes no tap: the second one of a finger in a hurry was meant for what stood there
   /// before.
-  static const calm = Duration(milliseconds: 400);
+  static const calm = Duration(milliseconds: 500);
 
   /// The ring moves on, closes or draws itself.
   static const ring = Duration(milliseconds: 900);

@@ -498,8 +498,11 @@ void main() {
     await screen.show(const AddFundsPage());
     await quick(screen, r'$50');
     await screen.tap(find.text('Continue'));
-    expect(find.textContaining('Could not reach the server'), findsOneWidget);
+    expect(find.textContaining('We could not confirm your invoice, so it may have been created.'), findsOneWidget);
     expect(amount(r'$50'), findsOneWidget);
+    // The list tells whether it was created.
+    await screen.tap(find.text('Open your invoices'));
+    expect(screen.routes.visited, const [AppDestination.invoices()]);
 
     await screen.tap(find.text('Continue'));
 

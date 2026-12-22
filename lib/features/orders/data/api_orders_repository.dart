@@ -75,18 +75,25 @@ final class ApiOrdersRepository implements OrdersRepository {
   }
 
   @override
-  Future<MerchantOrder> place(Map<String, Object?> body, {required String idempotencyKey}) => _api.write(
-    WriteMethod.post,
-    '/client/orders',
-    body: body,
-    options: WriteOptions(idempotencyKey: idempotencyKey),
-    decode: (json) {
-      final orders = (json! as Json)['orders'] as List<dynamic>;
-      // One request places one order: an answer without it says nothing of what happened.
-      if (orders.isEmpty) throw const FormatException('No order in the answer');
-      return object(MerchantOrderDto.fromJson)(orders.first).toDomain();
-    },
-  );
+  Future<({MerchantOrder order, bool isReplay})> place(
+    Map<String, Object?> body, {
+    required String idempotencyKey,
+  }) async {
+    var isReplay = false;
+    final order = await _api.write(
+      WriteMethod.post,
+      '/client/orders',
+      body: body,
+      options: WriteOptions(idempotencyKey: idempotencyKey, onReplay: () => isReplay = true),
+      decode: (json) {
+        final orders = (json! as Json)['orders'] as List<dynamic>;
+        // One request places one order: an answer without it says nothing of what happened.
+        if (orders.isEmpty) throw const FormatException('No order in the answer');
+        return object(MerchantOrderDto.fromJson)(orders.first).toDomain();
+      },
+    );
+    return (order: order, isReplay: isReplay);
+  }
 
   @override
   Future<void> cancel(int id) =>
