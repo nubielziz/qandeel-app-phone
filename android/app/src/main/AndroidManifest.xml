@@ -1,10 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The template grants it to debug builds only; without it a release build has no network. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- The fingerprint that opens the app and confirms a payment. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <application
         android:label="IMEI-HUB"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="true"
         android:allowBackup="false"
         android:fullBackupContent="false">
         <activity

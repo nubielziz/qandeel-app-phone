@@ -10,14 +10,19 @@ dependencies:
   cookie_jar: ^4.0.9
   dio: ^5.11.1
   dio_cookie_manager: ^3.5.0
+  file_selector: ^1.1.0
   flutter:
     sdk: flutter
   flutter_riverpod: ^3.5.0
   flutter_secure_storage: ^11.2.0
   freezed_annotation: ^3.1.0
+  image_picker: ^1.2.4
   intl: ^0.20.3
   json_annotation: ^4.12.0
+  local_auth: ^3.0.4
+  material_ui: ^1.14.0
   meta: ^1.19.0
+  path_parsing: ^1.1.0
   path_provider: ^2.1.7
   url_launcher: ^6.3.3
   webview_flutter: ^4.14.1
@@ -34,3 +39,15 @@ dev_dependencies:
 
 flutter:
   uses-material-design: false
+  assets:
+    - assets/images/
+    - assets/images/brands/
+    - assets/images/carriers/
+    - assets/images/flags/
+    - assets/images/payments/
+    - assets/licenses/
+  fonts:
+    # One variable file holds every weight the design uses.
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
