@@ -8,6 +8,16 @@ import 'package:flutter/foundation.dart';
 final class OrbitValue {
   const OrbitValue(this.travelled, {this.turn = 0, this.spent = 0, this.light = 0});
 
+  /// The ball comes around from behind the picture and stands at [rest] when [way] is 1. Its band grows with its speed and is gone
+  /// when it slows down.
+  factory OrbitValue.coming(double way, {required double rest}) {
+    final band = 4 * _comingBand * way * (1 - way);
+    return OrbitValue(rest + band, turn: band + _comingFrom * (1 - way));
+  }
+
+  static const _comingFrom = 230.0;
+  static const _comingBand = 110.0;
+
   /// No band and no ball: only the line the ball will follow.
   static const empty = OrbitValue(-1);
 

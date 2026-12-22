@@ -207,7 +207,11 @@ class _PlacedState extends ConsumerState<_Placed> {
                       child: _Words(progress, merchant: token == null),
                     ),
                     const SizedBox(height: 26),
-                    RiseIn(play: landed, order: 3, child: StepList(_steps(progress), onStage: true)),
+                    RiseIn(
+                      play: landed,
+                      order: 3,
+                      child: StepList(_steps(progress), onStage: true, play: landed),
+                    ),
                     if (read == null && failure != null) _NotRead(failure, onRetry: readAgain),
                   ],
                 ),

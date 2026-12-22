@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -167,7 +168,7 @@ class _TabItem extends StatelessWidget {
                       children: [
                         // The pill grows from the middle of the icon.
                         Positioned.fill(child: CustomPaint(painter: _PillPainter(on, colors.navigationPill))),
-                        AppIcon(tab.icon, size: 22, stroke: 2 + 0.4 * on, color: ink),
+                        DrawnIcon(tab.icon, size: 22, stroke: 2 + 0.4 * on, color: ink, first: false, chosen: chosen),
                       ],
                     ),
                   ),
@@ -189,7 +190,10 @@ class _TabItem extends StatelessWidget {
                       padding: EdgeInsets.only(left: box.maxWidth / 2 + 6),
                       child: Align(
                         alignment: Alignment.topLeft,
-                        child: CountBadge(count, ground: AppColors.gold, ink: AppColors.onGold, size: 16),
+                        child: Pop(
+                          signal: count,
+                          child: CountBadge(count, ground: AppColors.gold, ink: AppColors.onGold, size: 16),
+                        ),
                       ),
                     ),
                   ),

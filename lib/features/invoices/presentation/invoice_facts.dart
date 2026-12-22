@@ -5,6 +5,7 @@ import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/transfer_steps.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
+import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
@@ -24,13 +25,14 @@ InvoicePayment? lastPaymentOf(InvoiceDetail detail) => detail.payments.isEmpty
 
 /// What has to be paid, by which method, and how it stands.
 class InvoiceHead extends StatelessWidget {
-  const InvoiceHead(this.detail, {required this.method, required this.badge, super.key});
+  const InvoiceHead(this.detail, {required this.method, required this.badge, required this.stage, super.key});
 
   final InvoiceDetail detail;
 
   /// What the account's list says about the method of the invoice.
   final PaymentMethod? method;
   final StateBadge badge;
+  final OrbitStage stage;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +54,7 @@ class InvoiceHead extends StatelessWidget {
         },
       },
       badge: badge,
+      stage: stage,
       methodId: invoice.gatewayId,
       type: lastPaymentOf(detail)?.methodType ?? (kind == MethodKind.manual ? MethodType.bank : MethodType.unknown),
     );

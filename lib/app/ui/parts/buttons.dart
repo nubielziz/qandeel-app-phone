@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
@@ -103,7 +104,8 @@ class AppButton extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon case final icon?) ...[
-                    AppIcon(icon, size: sign, stroke: 2.2, color: shownInk),
+                    // Another icon is news, for example the check of something that was copied.
+                    DrawnIcon(icon, size: sign, stroke: 2.2, color: shownInk, first: false),
                     const SizedBox(width: 8),
                   ],
                   Flexible(

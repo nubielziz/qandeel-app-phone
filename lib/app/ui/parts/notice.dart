@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -209,7 +209,7 @@ class Notice extends StatelessWidget {
     final colors = context.colors;
     final row = Row(
       children: [
-        AppIcon(icon, size: 20, color: icon == LucideIcons.circleCheck ? colors.noticeIcon : colors.onNotice),
+        DrawnIcon(icon, size: 20, color: icon == LucideIcons.circleCheck ? colors.noticeIcon : colors.onNotice),
         const SizedBox(width: 10),
         Expanded(
           child: Padding(

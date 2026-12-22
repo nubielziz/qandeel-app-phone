@@ -5,6 +5,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
+import 'package:imei_hub/app/ui/motion/pop_in.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -131,12 +132,15 @@ class _CodeBoxesState extends State<CodeBoxes> {
       ),
       child: digit == null
           ? null
-          : FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                digit,
-                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-                style: AppType.codeDigit.tabular.copyWith(color: colors.ink),
+          : PopIn(
+              key: ValueKey(digit),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  digit,
+                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+                  style: AppType.codeDigit.tabular.copyWith(color: colors.ink),
+                ),
               ),
             ),
     );

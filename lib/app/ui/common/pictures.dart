@@ -210,9 +210,16 @@ PaymentIconKind kindOfShopMethod(ShopPaymentMethod method) =>
 
 /// A way to pay on its plate: the picture staff uploaded, else the logo of its company, else an icon.
 class PaymentPicture extends StatelessWidget {
-  const PaymentPicture({required this.size, required this.preset, required this.kind, super.key, this.logoPath});
+  const PaymentPicture({
+    required this.size,
+    required this.preset,
+    required this.kind,
+    super.key,
+    this.logoPath,
+    this.lit = false,
+  });
 
-  PaymentPicture.of(PaymentMethod method, {required this.size, super.key})
+  PaymentPicture.of(PaymentMethod method, {required this.size, super.key, this.lit = false})
     : logoPath = method.logoPath,
       preset = method.preset,
       kind = method.iconKind;
@@ -220,7 +227,8 @@ class PaymentPicture extends StatelessWidget {
   PaymentPicture.ofShop(ShopPaymentMethod method, {required this.size, super.key})
     : logoPath = method.logoPath,
       preset = method.preset,
-      kind = kindOfShopMethod(method);
+      kind = kindOfShopMethod(method),
+      lit = false;
 
   /// The logos that bring their own ground or margin, so they fill the plate.
   static const _whole = {'daftar_cash', 'instapay', 'nowpayments'};
@@ -229,6 +237,9 @@ class PaymentPicture extends StatelessWidget {
   final String? logoPath;
   final String? preset;
   final PaymentIconKind kind;
+
+  /// The plate stands in a ring, whose light falls on it.
+  final bool lit;
 
   @override
   Widget build(BuildContext context) {
@@ -245,7 +256,8 @@ class PaymentPicture extends StatelessWidget {
     };
     return Plate(
       size: size,
-      line: true,
+      line: !lit,
+      lit: lit,
       fills: logoPath == null && _whole.contains(preset),
       child: ApiPicture(logoPath, instead: own, fit: BoxFit.contain, width: size, ground: context.colors.plate),
     );
@@ -254,7 +266,14 @@ class PaymentPicture extends StatelessWidget {
 
 /// The picture of the method a payment was made or asked with, which only the account's list knows.
 class UsedMethodPicture extends ConsumerWidget {
-  const UsedMethodPicture(this.methodId, {required this.size, super.key, this.code, this.type = MethodType.unknown});
+  const UsedMethodPicture(
+    this.methodId, {
+    required this.size,
+    super.key,
+    this.code,
+    this.type = MethodType.unknown,
+    this.lit = false,
+  });
 
   final int? methodId;
   final double size;
@@ -263,9 +282,12 @@ class UsedMethodPicture extends ConsumerWidget {
   final String? code;
   final MethodType type;
 
+  /// The picture stands in a ring, whose light falls on its plate.
+  final bool lit;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (knownMethod(ref, methodId) case final method?) return PaymentPicture.of(method, size: size);
+    if (knownMethod(ref, methodId) case final method?) return PaymentPicture.of(method, size: size, lit: lit);
     final methods = ref.watch(paymentMethodsProvider);
     final hasLogo = paymentLogo(code) != null;
     // An icon that turns into a logo a moment later would look like a mistake: the plate waits empty.
@@ -278,10 +300,11 @@ class UsedMethodPicture extends ConsumerWidget {
       MethodType.card => PaymentIconKind.card,
       MethodType.unknown => hasLogo ? PaymentIconKind.card : null,
     };
-    if (kind != null) return PaymentPicture(size: size, preset: code, kind: kind);
+    if (kind != null) return PaymentPicture(size: size, preset: code, kind: kind, lit: lit);
     return Plate(
       size: size,
-      line: true,
+      line: !lit,
+      lit: lit,
       child: Center(
         child: waits ? null : AppIcon(LucideIcons.fileText, size: size / 2, color: AppColors.light.inkFaint),
       ),

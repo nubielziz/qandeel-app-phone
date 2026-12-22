@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 
@@ -31,26 +33,44 @@ final class OrderStep {
   final StepPhase state;
 }
 
-/// The way an order goes, from top to bottom. On the dark stage the step that runs now is gold and a refusal red.
+/// The way an order goes, from top to bottom. On the dark stage the step that runs now is gold and a refusal red. The lines
+/// between the steps fill down to the last one that was reached, one after another when the list is first seen.
 class StepList extends StatelessWidget {
-  const StepList(this.steps, {super.key, this.onStage = false});
+  const StepList(this.steps, {super.key, this.onStage = false, this.play = true});
 
   final List<OrderStep> steps;
   final bool onStage;
 
+  /// False as long as something else has to happen before the lines fill.
+  final bool play;
+
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      for (final (index, step) in steps.indexed) _StepRow(step, last: index == steps.length - 1, onStage: onStage),
-    ],
+  Widget build(BuildContext context) => PlayOnce(
+    duration: Motion.ring,
+    play: play,
+    builder: (context, way) => Column(
+      children: [
+        for (final (index, step) in steps.indexed)
+          _StepRow(
+            step,
+            // The part of the way in which the line of this step fills.
+            way: way.drive(CurveTween(curve: Interval(index / steps.length, (index + 1) / steps.length))),
+            next: index == steps.length - 1 ? null : steps[index + 1].state,
+            onStage: onStage,
+          ),
+      ],
+    ),
   );
 }
 
 class _StepRow extends StatelessWidget {
-  const _StepRow(this.step, {required this.last, required this.onStage});
+  const _StepRow(this.step, {required this.way, required this.next, required this.onStage});
 
   final OrderStep step;
-  final bool last;
+  final Animation<double> way;
+
+  /// The step the line leads to; null at the end of the list.
+  final StepPhase? next;
   final bool onStage;
 
   @override
@@ -97,9 +117,20 @@ class _StepRow extends StatelessWidget {
                     child: icon,
                   ),
                 ),
-                if (!last)
+                if (next case final next?)
                   Expanded(
-                    child: Container(width: 2, constraints: const BoxConstraints(minHeight: 16), color: rest),
+                    child: Between(
+                      on: next != StepPhase.next,
+                      builder: (context, reached, _) => CustomPaint(
+                        painter: _LinePainter(
+                          way,
+                          reached,
+                          rest: rest,
+                          color: onStage ? AppColors.gold : colors.success,
+                        ),
+                        child: const SizedBox(width: 2, height: 16),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -107,7 +138,7 @@ class _StepRow extends StatelessWidget {
             Expanded(
               child: Padding(
                 // The first line stands at the middle of the circle.
-                padding: EdgeInsets.only(top: onStage ? 1 : 0, bottom: last ? 2 : (onStage ? 19 : 16)),
+                padding: EdgeInsets.only(top: onStage ? 1 : 0, bottom: next == null ? 2 : (onStage ? 19 : 16)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -139,4 +170,25 @@ class _StepRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The line to the next step, filled from its top as far as the way of the list and the news of the next step allow.
+class _LinePainter extends CustomPainter {
+  const _LinePainter(this.way, this.reached, {required this.rest, required this.color}) : super(repaint: way);
+
+  final Animation<double> way;
+  final double reached;
+  final Color rest;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = rest);
+    final filled = way.value * reached;
+    if (filled > 0) canvas.drawRect(Offset.zero & Size(size.width, size.height * filled), Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_LinePainter old) =>
+      old.way != way || old.reached != reached || old.rest != rest || old.color != color;
 }

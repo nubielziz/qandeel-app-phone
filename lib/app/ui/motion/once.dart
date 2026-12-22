@@ -84,3 +84,21 @@ class Swing extends StatelessWidget {
     child: child,
   );
 }
+
+/// Lets a mark grow and fall back once for every new [signal], such as a number that went up.
+class Pop extends StatelessWidget {
+  const Pop({required this.signal, required this.child, super.key});
+
+  final Object? signal;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _Once(
+    signal: signal,
+    duration: Motion.pop,
+    // Up fast and down slowly: 1 at a third of the way, 0 at both ends.
+    move: (t, child) =>
+        Transform.scale(scale: 1 + Motion.popBy * math.sin(t * math.pi) * (1 - t) / 0.579, child: child),
+    child: child,
+  );
+}

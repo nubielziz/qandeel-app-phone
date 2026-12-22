@@ -10,6 +10,7 @@ import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/shares_bar.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -151,6 +152,11 @@ class _OrderNumbers extends ConsumerWidget {
 class _Numbers extends StatelessWidget {
   const _Numbers(this.counts);
 
+  /// The colours of the states, on the bar and before the names of its figures.
+  static const _completed = AppColors.markDone;
+  static const _processing = AppColors.gold;
+  static const _rejected = AppColors.markRefused;
+
   /// Null while they are being read: grey shapes keep their place.
   final OrderCounts? counts;
 
@@ -158,15 +164,35 @@ class _Numbers extends StatelessWidget {
   Widget build(BuildContext context) {
     final counts = this.counts;
     final rejected = counts?.rejected ?? 0;
+    final pending = context.colors.stageInkSoft;
     final cells = [
       _Number('Total orders', counts?.total),
-      _Number('Processing', counts?.processing, running: true),
-      _Number('Completed', counts?.completed),
-      _Number('Pending', counts?.pending, note: rejected == 0 ? null : '${formatNumber(rejected)} rejected'),
+      _Number('Processing', counts?.processing, running: true, share: _processing),
+      _Number('Completed', counts?.completed, share: _completed),
+      _Number(
+        'Pending',
+        counts?.pending,
+        share: pending,
+        note: rejected == 0 ? null : (text: '${formatNumber(rejected)} rejected', share: _rejected),
+      ),
     ];
     final inRow = context.largeText ? 2 : 4;
     return Column(
       children: [
+        if (counts == null || counts.total > 0) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _side - 8),
+            child: counts == null
+                ? const Bone(height: 10, onStage: true)
+                : SharesBar([
+                    (counts.completed, _completed),
+                    (counts.processing, _processing),
+                    (counts.pending, pending),
+                    (counts.rejected, _rejected),
+                  ]),
+          ),
+          const SizedBox(height: 14),
+        ],
         for (var start = 0; start < cells.length; start += inRow) ...[
           if (start > 0) const SizedBox(height: 12),
           IntrinsicHeight(
@@ -187,14 +213,31 @@ class _Numbers extends StatelessWidget {
 }
 
 class _Number extends StatelessWidget {
-  const _Number(this.label, this.count, {this.running = false, this.note});
+  const _Number(this.label, this.count, {this.running = false, this.share, this.note});
 
   final String label;
   final int? count;
 
   /// Gold stands for what is running now.
   final bool running;
-  final String? note;
+
+  /// The colour of the number on the bar.
+  final Color? share;
+  final ({String text, Color share})? note;
+
+  /// A name, with the dot of its share before it.
+  static Widget _named(String text, Color? share, TextStyle style) {
+    final name = Text(text, textAlign: TextAlign.center, style: style);
+    if (share == null) return name;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: 5,
+      children: [
+        ShareDot(share),
+        Flexible(child: name),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -222,17 +265,9 @@ class _Number extends StatelessWidget {
                       ),
                     ),
             ),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: AppType.caption.copyWith(color: soft),
-            ),
-            if (note case final note?)
-              Text(
-                note,
-                textAlign: TextAlign.center,
-                style: AppType.tiny.copyWith(fontWeight: FontWeight.w400, color: soft),
-              ),
+            _named(label, share, AppType.caption.copyWith(color: soft)),
+            if (note case (:final text, :final share))
+              _named(text, share, AppType.tiny.copyWith(fontWeight: FontWeight.w400, color: soft)),
           ],
         ),
       ),

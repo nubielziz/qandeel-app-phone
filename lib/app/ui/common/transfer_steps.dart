@@ -9,16 +9,19 @@ import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/device/file_choice.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
+import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
@@ -57,12 +60,14 @@ void bringIntoView(GlobalKey part) {
   );
 }
 
-/// The head of a payment: the picture of its method, the amount, and how the payment stands.
+/// The head of a payment on a dark stage: its amount, how it stands, and the ring that goes on with it around the picture of the
+/// method.
 class PaymentHead extends ConsumerWidget {
   const PaymentHead({
     required this.amount,
     required this.line,
     required this.badge,
+    required this.stage,
     super.key,
     this.methodId,
     this.code,
@@ -71,7 +76,12 @@ class PaymentHead extends ConsumerWidget {
 
   final Money amount;
   final String line;
+
+  /// How the payment stands, in a word.
   final StateBadge badge;
+
+  /// The same as the ring tells it.
+  final OrbitStage stage;
 
   /// What [UsedMethodPicture] needs to show the method.
   final int? methodId;
@@ -80,38 +90,121 @@ class PaymentHead extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Row(
-        children: [
-          UsedMethodPicture(methodId, size: 56, code: code, type: type),
-          const SizedBox(width: 14),
-          Expanded(
-            // The state goes under a long amount or a large text instead of squeezing it.
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 14,
-              runSpacing: 6,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    final soft = context.colors.stageInkSoft;
+    return _PaymentStage(
+      refused: stage == OrbitStage.rejected,
+      orbit: OrderOrbit(
+        size: _PaymentStage.ring,
+        stage: stage,
+        // The way of a payment that goes on is drawn when the page opens. One that is over is no news any more.
+        from: stage.isOver ? null : 0,
+        mark: true,
+        fills: true,
+        child: UsedMethodPicture(methodId, size: Plate.sizeIn(_PaymentStage.ring), code: code, type: type, lit: true),
+      ),
+      words: [
+        AnimatedSwitcher(
+          duration: context.motion(Motion.change),
+          child: _PaymentState(badge, key: ValueKey(badge.label)),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(moneyText(ref, amount), style: AppType.largeTitle.tabular),
+        ),
+        Text(
+          line,
+          textAlign: context.largeText ? TextAlign.center : TextAlign.start,
+          style: AppType.small.copyWith(color: soft),
+        ),
+      ],
+    );
+  }
+}
+
+/// How a payment stands, in gold while it goes on or went well. The icon says it too.
+class _PaymentState extends StatelessWidget {
+  const _PaymentState(this.badge, {super.key});
+
+  final StateBadge badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final StateBadge(:label, :tone, :icon) = badge;
+    final ink = tone == Tone.quiet || tone == Tone.danger ? context.colors.stageInkSoft : AppColors.gold;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        if (icon != null) AppIcon(icon, size: 14, stroke: 2.4, color: ink),
+        Flexible(
+          child: Text(label, style: AppType.smallStrong.copyWith(color: ink)),
+        ),
+      ],
+    );
+  }
+}
+
+/// The dark card of a payment: a ring and the words beside it, or under it when the text is large.
+class _PaymentStage extends StatelessWidget {
+  const _PaymentStage({required this.orbit, required this.words, this.refused = false});
+
+  /// How wide the ring is.
+  static const ring = 118.0;
+  static const _side = 8.0;
+  static const _above = 5.0;
+
+  final Widget orbit;
+  final List<Widget> words;
+
+  /// Whether the light of the ring goes out.
+  final bool refused;
+
+  @override
+  Widget build(BuildContext context) {
+    final beside = !context.largeText;
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: beside ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+      spacing: 3,
+      children: words,
+    );
+    return LayoutBuilder(
+      builder: (context, room) => Between(
+        on: refused,
+        duration: Motion.ring,
+        builder: (context, refused, child) => Stage(
+          radius: BorderRadius.circular(22),
+          glowHeight: 90,
+          glowStrength: 0.34 - 0.14 * refused,
+          edge: false,
+          ringLight: RingLight(
+            centre: Offset(beside ? _side + ring / 2 : room.maxWidth / 2, _above + ring / 2),
+            radius: 112,
+            strength: 0.16 * (1 - refused),
+          ),
+          child: child!,
+        ),
+        child: beside
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(_side, _above, 16, _above),
+                child: Row(
                   children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(moneyText(ref, amount), style: AppType.largeTitle.tabular),
-                    ),
-                    Text(line, style: AppType.small.copyWith(color: context.colors.inkFaint)),
+                    orbit,
+                    const SizedBox(width: 12),
+                    Expanded(child: text),
                   ],
                 ),
-                AnimatedSwitcher(
-                  duration: context.motion(Motion.change),
-                  child: KeyedSubtree(key: ValueKey(badge.label), child: badge),
+              )
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(20, _above, 20, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(child: orbit),
+                    text,
+                  ],
                 ),
-              ],
-            ),
-          ),
-        ],
+              ),
       ),
     );
   }
@@ -680,7 +773,7 @@ class StateCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (icon case final icon?)
-            IconTile(icon, tone: tone, size: 40, iconSize: 20)
+            IconTile(icon, tone: tone, size: 40, iconSize: 20, drawn: true)
           else
             SizedBox.square(
               dimension: 40,
@@ -902,26 +995,30 @@ class PaymentBones extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Breathing(
     label: label,
-    child: const Column(
+    child: Column(
       spacing: 12,
       children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 2),
-          child: Row(
-            children: [
-              Bone(width: 56, height: 56, radius: 16),
-              SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Bone(width: 112, height: 24), SizedBox(height: 11), Bone(width: 150)],
+        _PaymentStage(
+          orbit: const SizedBox.square(
+            dimension: _PaymentStage.ring,
+            child: Center(child: Bone(width: 56, height: 56, radius: 16, onStage: true)),
+          ),
+          words: [
+            for (final (style, width, height) in [
+              (AppType.smallStrong, 112.0, 11.0),
+              (AppType.largeTitle, 128.0, 24.0),
+              (AppType.small, 150.0, 11.0),
+            ])
+              SizedBox(
+                height: context.lineOf(style),
+                child: Center(
+                  widthFactor: 1,
+                  child: Bone(width: width, height: height, onStage: true),
                 ),
               ),
-              Bone(width: 72, height: 24),
-            ],
-          ),
+          ],
         ),
-        Surface(
+        const Surface(
           padding: EdgeInsets.all(16),
           child: Column(
             children: [

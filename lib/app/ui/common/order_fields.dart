@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
@@ -197,14 +197,14 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
           ],
         ),
         const SizedBox(height: 11),
-        _findable(ImeiBoxes(normalizeImei(widget.value))),
+        _findable(ImeiBoxes(normalizeImei(widget.value), arrives: true)),
         Opening(
           child: widget.error == null
               ? Padding(
                   padding: const EdgeInsets.only(top: 11),
                   child: Row(
                     children: [
-                      AppIcon(LucideIcons.circleCheck, size: 16, color: colors.success),
+                      DrawnIcon(LucideIcons.circleCheck, size: 16, color: colors.success),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text('This IMEI is valid.', style: AppType.smallStrong.copyWith(color: colors.success)),
@@ -246,7 +246,10 @@ class SoftButton extends StatelessWidget {
           mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (icon case final icon?) ...[AppIcon(icon, size: 17, color: colors.accentInk), const SizedBox(width: 7)],
+            if (icon case final icon?) ...[
+              DrawnIcon(icon, size: 17, color: colors.accentInk, first: false),
+              const SizedBox(width: 7),
+            ],
             Flexible(
               child: Text(
                 label,

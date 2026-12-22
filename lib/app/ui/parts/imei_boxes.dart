@@ -1,13 +1,17 @@
 import 'package:flutter/widgets.dart';
+import 'package:imei_hub/app/ui/motion/pop_in.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 
 /// The fifteen digits of an IMEI in their three parts: model, serial and check digit.
 class ImeiBoxes extends StatelessWidget {
-  const ImeiBoxes(this.imei, {super.key});
+  const ImeiBoxes(this.imei, {super.key, this.arrives = false});
 
   /// Up to fifteen digits; boxes without a digit stay empty.
   final String imei;
+
+  /// Whether the digits come into their boxes one after another, where a typed IMEI has just been completed.
+  final bool arrives;
 
   @override
   Widget build(BuildContext context) {
@@ -60,12 +64,16 @@ class ImeiBoxes extends StatelessWidget {
         ],
       );
 
-  Widget _digit(BuildContext context, int index, Color ink) => FittedBox(
-    fit: BoxFit.scaleDown,
-    child: Text(
-      imei[index],
-      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-      style: AppType.digit.tabular.copyWith(color: ink),
+  Widget _digit(BuildContext context, int index, Color ink) => PopIn(
+    play: arrives,
+    order: index,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        imei[index],
+        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
+        style: AppType.digit.tabular.copyWith(color: ink),
+      ),
     ),
   );
 }

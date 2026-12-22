@@ -6,12 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
+import 'package:imei_hub/app/ui/parts/voice_wave.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
@@ -264,7 +267,7 @@ class _Voice extends ConsumerWidget {
   }
 }
 
-/// What a customer says, and what the bot makes of it.
+/// What a customer says, and what the bot makes of it. The voice is heard once, then the answer comes.
 class _Example extends StatelessWidget {
   const _Example(this.example);
 
@@ -273,17 +276,6 @@ class _Example extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    Widget line(LucideIcon icon, Color ink, String text, TextStyle style) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(top: (context.lineOf(style) - 17) / 2),
-          child: AppIcon(icon, size: 17, color: ink),
-        ),
-        const SizedBox(width: 10),
-        Expanded(child: Text(text, style: style)),
-      ],
-    );
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -291,12 +283,50 @@ class _Example extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: colors.stageLine),
       ),
-      child: Column(
-        spacing: 10,
-        children: [
-          line(LucideIcons.mic, AppColors.gold, '\u201c${example.transcript}\u201d', AppType.body),
-          line(LucideIcons.check, colors.stageInkSoft, example.understood, AppType.bodyStrong),
-        ],
+      child: PlayOnce(
+        id: 'home_voice',
+        duration: Motion.story,
+        builder: (context, way) {
+          final heard = way.drive(CurveTween(curve: const Interval(0, 0.78)));
+          final answered = way.drive(CurveTween(curve: const Interval(0.78, 1, curve: Motion.enterCurve)));
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                spacing: 10,
+                children: [
+                  const AppIcon(LucideIcons.mic, size: 17, color: AppColors.gold),
+                  Expanded(child: VoiceWave(heard)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text('\u201c${example.transcript}\u201d', style: AppType.body),
+              const SizedBox(height: 10),
+              FadeTransition(
+                opacity: answered,
+                // A screen reader does not wait for the picture.
+                alwaysIncludeSemantics: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: (context.lineOf(AppType.bodyStrong) - 17) / 2),
+                      child: AppIcon(
+                        LucideIcons.check,
+                        size: 17,
+                        stroke: 2.6,
+                        color: AppColors.gold,
+                        progress: answered,
+                      ),
+                    ),
+                    Expanded(child: Text(example.understood, style: AppType.bodyStrong)),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

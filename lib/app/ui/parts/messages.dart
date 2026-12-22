@@ -1,7 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
+import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -10,7 +13,7 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 
 /// Tells on a dark stage why there is nothing to see, and what to do now: an empty list, or a page that could not be read.
 ///
-/// The ring stands at its very start, for a way that has not begun.
+/// The ring stands at its very start, for a way that has not begun. The ball comes there once, when the message is first seen.
 class StageMessage extends StatelessWidget {
   const StageMessage({
     required this.icon,
@@ -24,6 +27,11 @@ class StageMessage extends StatelessWidget {
 
   static const _ring = 236.0;
   static const _track = Color(0x57ffffff);
+  static const _start = 22.0;
+
+  static final Animatable<OrbitValue> _coming = Animatable.fromCallback(
+    (way) => OrbitValue.coming(Motion.ringCurve.transform(way), rest: _start),
+  );
 
   final LucideIcon icon;
   final String title;
@@ -55,21 +63,24 @@ class StageMessage extends StatelessWidget {
               height: ring * 0.86,
               child: OverflowBox(
                 maxHeight: ring,
-                child: Orbit(
-                  size: Size.square(ring),
-                  shape: OrbitShape.box(ring, ball: 0.856),
-                  value: const AlwaysStoppedAnimation(OrbitValue(22)),
-                  track: _track,
-                  waits: false,
-                  child: Container(
-                    width: ring * 0.39,
-                    height: ring * 0.39,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: AppColors.stageQuiet,
-                      borderRadius: BorderRadius.circular(ring * 0.115),
+                child: PlayOnce(
+                  duration: Motion.ring,
+                  builder: (context, way) => Orbit(
+                    size: Size.square(ring),
+                    shape: OrbitShape.box(ring, ball: 0.856),
+                    value: way.drive(_coming),
+                    track: _track,
+                    waits: false,
+                    child: Container(
+                      width: ring * 0.39,
+                      height: ring * 0.39,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.stageQuiet,
+                        borderRadius: BorderRadius.circular(ring * 0.115),
+                      ),
+                      child: DrawnIcon(icon, size: ring * 0.178, stroke: 1.8, color: AppColors.onStage),
                     ),
-                    child: AppIcon(icon, size: ring * 0.178, stroke: 1.8, color: AppColors.onStage),
                   ),
                 ),
               ),

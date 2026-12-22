@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
@@ -34,7 +35,20 @@ import 'package:imei_hub/features/wallet/domain/payment_method.dart';
 import 'package:imei_hub/features/wallet/domain/return_check.dart';
 
 /// What an invoice asks for now. Each has its own cards.
-enum _Stage { transfer, online, unpayable, review, paid, voided, unknown }
+enum _Stage {
+  transfer(OrbitStage.pending),
+  online(OrbitStage.pending),
+  unpayable(OrbitStage.pending),
+  review(OrbitStage.processing),
+  paid(OrbitStage.completed),
+  voided(OrbitStage.rejected),
+  unknown(OrbitStage.pending);
+
+  const _Stage(this.ring);
+
+  /// How far the payment is, as the ring around the picture of its method tells it.
+  final OrbitStage ring;
+}
 
 /// One invoice of a merchant: how to pay it, what the shop says about the payment, and its papers.
 class InvoicePage extends ConsumerStatefulWidget {
@@ -180,13 +194,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
   @override
   Widget build(BuildContext context) {
     final provider = invoiceProvider(widget.id);
-    ref
-      ..listen(provider, (before, now) {
-        if (before?.value?.invoice.status == InvoiceStatus.open && now.value?.invoice.status == InvoiceStatus.paid) {
-          Haptics.success();
-        }
-      })
-      ..listen(appActiveProvider, (_, active) => _onActivity(active));
+    ref.listen(appActiveProvider, (_, active) => _onActivity(active));
     final value = ref.watch(provider);
     final receipt = ref.watch(invoiceReceiptProvider(widget.id));
     final detail = value.value;
@@ -226,7 +234,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
             builder: (detail) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                InvoiceHead(detail, method: method, badge: _badgeOf(stage!)),
+                InvoiceHead(detail, method: method, badge: _badgeOf(stage!), stage: stage.ring),
                 const SizedBox(height: 12),
                 // The form may be gone by the time its refusal is read: the invoice moved on.
                 if (stage != _Stage.transfer)

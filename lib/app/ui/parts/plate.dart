@@ -14,14 +14,15 @@ class Plate extends StatelessWidget {
 
   /// The plate in the middle of a ring of this width.
   Plate.inRing(double ring, {required this.child, super.key, this.fills = false})
-    : size = _sizeIn(ring),
+    : size = sizeIn(ring),
       lit = true,
       line = false;
 
   /// The rings of the design and their plates: the plate takes less of a wide ring than of a small one.
   static const _inRings = [(84.0, 38.0), (98.0, 46.0), (138.0, 66.0), (164.0, 72.0), (214.0, 88.0), (300.0, 116.0)];
 
-  static double _sizeIn(double ring) {
+  /// How wide the plate in a ring of this width is.
+  static double sizeIn(double ring) {
     final next = _inRings.indexWhere((known) => ring <= known.$1);
     if (next < 1) {
       final (width, plate) = next == 0 ? _inRings.first : _inRings.last;

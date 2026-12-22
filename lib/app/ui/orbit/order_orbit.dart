@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/widgets.dart';
@@ -167,6 +168,8 @@ class _OrderOrbitState extends State<OrderOrbit> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final over = widget.mark && widget.stage.isOver;
     final done = widget.stage == OrbitStage.completed;
+    // On a small plate the mark is smaller, so that the picture stays seen.
+    final scale = math.min(1.0, Plate.sizeIn(widget.size) / 66);
     return ExcludeSemantics(
       child: Orbit(
         size: Size.square(widget.size),
@@ -178,22 +181,22 @@ class _OrderOrbitState extends State<OrderOrbit> with TickerProviderStateMixin {
             Plate.inRing(widget.size, fills: widget.fills, child: widget.child),
             if (over)
               Positioned(
-                right: -9,
-                bottom: -9,
+                right: -9 * scale,
+                bottom: -9 * scale,
                 child: ScaleTransition(
                   scale: _markStroke,
                   child: Container(
-                    width: 34,
-                    height: 34,
+                    width: 34 * scale,
+                    height: 34 * scale,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: done ? AppColors.markDone : AppColors.markRefused,
                       shape: BoxShape.circle,
-                      boxShadow: [BoxShadow(color: context.colors.stage, spreadRadius: 4)],
+                      boxShadow: [BoxShadow(color: context.colors.stage, spreadRadius: 4 * scale)],
                     ),
                     child: AppIcon(
                       done ? LucideIcons.check : LucideIcons.x,
-                      size: 19,
+                      size: 19 * scale,
                       stroke: 3,
                       color: AppColors.onStage,
                       progress: _markStroke,

@@ -5,8 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/device/owner_check.dart';
 import 'package:imei_hub/app/ui/device/phone_channel.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
-import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/app_stage.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -280,7 +280,7 @@ class _LockPageState extends ConsumerState<LockPage> {
                                 color: AppColors.stageQuiet,
                                 borderRadius: BorderRadius.circular(27),
                               ),
-                              child: const AppIcon(
+                              child: const DrawnIcon(
                                 LucideIcons.fingerprintPattern,
                                 size: 42,
                                 stroke: 1.8,

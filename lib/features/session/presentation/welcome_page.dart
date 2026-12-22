@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -109,14 +111,16 @@ class WelcomePage extends StatelessWidget {
   }
 }
 
-/// The two phones with the ring around them.
+/// The two phones with the ring around them. The ball draws it once, when the page is there.
 class _Hero extends StatelessWidget {
   const _Hero();
 
   /// The picture's own size; the ring is placed in it.
   static const _picture = Size(900, 992);
   static const _ring = Offset(425, 520);
-  static const _value = AlwaysStoppedAnimation(OrbitValue(223));
+  static final Animatable<OrbitValue> _drawing = Animatable.fromCallback(
+    (way) => OrbitValue(223 * Motion.ringCurve.transform(way)),
+  );
 
   /// The darker, harder look of the dark theme.
   static const _dim = 0.3;
@@ -172,8 +176,21 @@ class _Hero extends StatelessWidget {
                       ],
                     ),
                   ),
-                  CustomPaint(painter: _RingShadow(shape, scale)),
-                  Orbit(size: size, shape: shape, value: _value, track: null, waits: false),
+                  PlayOnce(
+                    // The page itself comes first.
+                    wait: Motion.enter,
+                    duration: Motion.ring,
+                    builder: (context, way) {
+                      final value = way.drive(_drawing);
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CustomPaint(painter: _RingShadow(shape, scale, value)),
+                          Orbit(size: size, shape: shape, value: value, track: null, waits: false),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
@@ -222,7 +239,7 @@ class _Shade extends StatelessWidget {
 
 /// The shadow of the ring, where it passes over the front phone.
 class _RingShadow extends CustomPainter {
-  const _RingShadow(this.shape, this.scale);
+  const _RingShadow(this.shape, this.scale, this.value) : super(repaint: value);
 
   static const _from = 211.0;
   static const _to = 697.0;
@@ -230,13 +247,14 @@ class _RingShadow extends CustomPainter {
 
   final OrbitShape shape;
   final double scale;
+  final Animation<OrbitValue> value;
 
   @override
   void paint(Canvas canvas, Size size) => canvas
     ..clipRect(Rect.fromLTRB(_from * scale, 0, _to * scale, size.height))
     ..translate(0, _below * scale)
-    ..drawPath(shape.band(_Hero._value.value, OrbitHalf.front), Paint()..color = const Color(0x57000000));
+    ..drawPath(shape.band(value.value, OrbitHalf.front), Paint()..color = const Color(0x57000000));
 
   @override
-  bool shouldRepaint(_RingShadow old) => old.shape != shape || old.scale != scale;
+  bool shouldRepaint(_RingShadow old) => old.shape != shape || old.scale != scale || old.value != value;
 }

@@ -8,6 +8,7 @@ import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
+import 'package:imei_hub/app/ui/motion/seen.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -197,7 +198,7 @@ class _NeedRow extends StatelessWidget {
   }
 }
 
-/// The three steps of an order, from the payment to the result.
+/// The three steps of an order, from the payment to the result. A ball runs the way once, and lights the sign of each step.
 class _Runs extends StatelessWidget {
   const _Runs(this.service, {required this.merchant});
 
@@ -206,19 +207,36 @@ class _Runs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cards = [
-      _Step(LucideIcons.wallet, 'Pay', merchant ? 'Held from your wallet' : 'Securely, at the checkout'),
-      _Step(LucideIcons.zap, 'Process', _process),
-      const _Step(LucideIcons.fileText, 'Result', 'In the app, to copy or share'),
+    final steps = [
+      (LucideIcons.wallet, 'Pay', merchant ? 'Held from your wallet' : 'Securely, at the checkout'),
+      (LucideIcons.zap, 'Process', _process),
+      (LucideIcons.fileText, 'Result', 'In the app, to copy or share'),
     ];
     if (context.largeText) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 10, children: cards);
-    }
-    return IntrinsicHeight(
-      child: Row(
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [for (final card in cards) Expanded(child: card)],
+        spacing: _StepsWay.gap,
+        children: [for (final step in steps) _Step(step, lit: kAlwaysCompleteAnimation)],
+      );
+    }
+    final colors = context.colors;
+    return PlayOnce(
+      id: 'service_runs',
+      duration: Motion.story,
+      builder: (context, way) => CustomPaint(
+        foregroundPainter: _StepsWay(way, steps: steps.length, line: colors.lineStrong, ball: colors.accentInk),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: _StepsWay.gap,
+            children: [
+              for (final (index, step) in steps.indexed)
+                Expanded(
+                  child: _Step(step, lit: way.drive(CurveTween(curve: _StepsWay.arrival(index, steps.length)))),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -231,23 +249,33 @@ class _Runs extends StatelessWidget {
 }
 
 class _Step extends StatelessWidget {
-  const _Step(this.icon, this.title, this.text);
+  const _Step(this.step, {required this.lit});
 
-  final LucideIcon icon;
-  final String title;
-  final String text;
+  /// Where the sign stands in the card.
+  static const side = 12.0;
+  static const sign = 20.0;
+
+  final (LucideIcon, String, String) step;
+
+  /// From grey to the colour of the shop.
+  final Animation<double> lit;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final (icon, title, text) = step;
     return MergeSemantics(
       child: Surface(
         radius: 18,
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(side),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AppIcon(icon, size: 20, color: colors.accentInk),
+            AnimatedBuilder(
+              animation: lit,
+              builder: (context, _) =>
+                  AppIcon(icon, size: sign, color: Color.lerp(colors.inkFaint, colors.accentInk, lit.value)),
+            ),
             const SizedBox(height: 8),
             Text(title, style: AppType.smallStrong),
             const SizedBox(height: 2),
@@ -257,6 +285,51 @@ class _Step extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The line from the sign of one step to the next, and the ball that runs along it.
+class _StepsWay extends CustomPainter {
+  const _StepsWay(this.way, {required this.steps, required this.line, required this.ball}) : super(repaint: way);
+
+  /// Between two cards.
+  static const gap = 10.0;
+
+  /// Between a sign and its line.
+  static const _room = 8.0;
+
+  final Animation<double> way;
+  final int steps;
+  final Color line;
+  final Color ball;
+
+  /// When the ball reaches the sign of a step, and how long the sign takes to light up.
+  static Curve arrival(int step, int steps) {
+    final at = step / (steps - 1) * 0.86;
+    return Interval(at, at + 0.14, curve: Motion.enterCurve);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final card = (size.width - (steps - 1) * gap) / steps;
+    const y = _Step.side + _Step.sign / 2;
+    final paint = Paint()
+      ..color = line
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+    // Up to the arrival at the last sign.
+    final gone = way.value / 0.86 * (steps - 1);
+    for (var step = 0; step < steps - 1; step++) {
+      final from = Offset(step * (card + gap) + _Step.side + _Step.sign + _room, y);
+      final to = Offset((step + 1) * (card + gap) + _Step.side - _room, y);
+      canvas.drawLine(from, to, paint);
+      final part = gone - step;
+      if (part <= 0 || part >= 1) continue;
+      canvas.drawCircle(Offset.lerp(from, to, Motion.changeCurve.transform(part))!, 4, Paint()..color = ball);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StepsWay old) => old.way != way || old.steps != steps || old.line != line || old.ball != ball;
 }
 
 /// What the price of one unit does not say: what an order of more costs, and the tax of a customer. A merchant's price has none.

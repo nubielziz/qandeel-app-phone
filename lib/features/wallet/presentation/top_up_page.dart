@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
@@ -33,7 +34,21 @@ import 'package:imei_hub/features/wallet/domain/top_up_refusal.dart';
 import 'package:imei_hub/features/wallet/presentation/top_up_cancel.dart';
 
 /// What a top-up asks for now. Each has its own cards.
-enum _Stage { transfer, online, unpayable, review, credited, rejected, cancelled, unknown }
+enum _Stage {
+  transfer(OrbitStage.pending),
+  online(OrbitStage.pending),
+  unpayable(OrbitStage.pending),
+  review(OrbitStage.processing),
+  credited(OrbitStage.completed),
+  rejected(OrbitStage.rejected),
+  cancelled(OrbitStage.rejected),
+  unknown(OrbitStage.pending);
+
+  const _Stage(this.ring);
+
+  /// How far the payment is, as the ring around the picture of its method tells it.
+  final OrbitStage ring;
+}
 
 /// One top-up of a customer: how to pay it, and what the shop says about the payment.
 class TopUpPage extends ConsumerStatefulWidget {
@@ -144,15 +159,10 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
   @override
   Widget build(BuildContext context) {
     final provider = topUpProvider(widget.id);
-    ref
-      ..listen(provider, (before, now) {
-        final was = before?.value?.status;
-        if (was != null && was != TopUpStatus.credited && now.value?.status == TopUpStatus.credited) Haptics.success();
-      })
-      // The payment page hides the app: whoever comes back may have paid. A check that runs already starts its time again.
-      ..listen(appActiveProvider, (_, active) {
-        if (active && !_follows && _paymentPage != null) _follow();
-      });
+    // The payment page hides the app: whoever comes back may have paid. A check that runs already starts its time again.
+    ref.listen(appActiveProvider, (_, active) {
+      if (active && !_follows && _paymentPage != null) _follow();
+    });
     if (_follows) {
       // The check reads the top-up itself only at its end, and a payment in review is news already.
       ref.listen(returnCheckProvider(widget.id), (_, check) {
@@ -211,6 +221,7 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
                   amount: topUp.amount,
                   line: methodLine(topUp.method.name, topUp.method.kind),
                   badge: _badgeOf(stage!),
+                  stage: stage.ring,
                   methodId: topUp.method.id,
                   code: topUp.method.code,
                   type: topUp.method.type,

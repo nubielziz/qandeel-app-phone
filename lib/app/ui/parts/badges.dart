@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 
@@ -94,7 +95,15 @@ class CountBadge extends StatelessWidget {
 
 /// An icon on a soft circle or tile, before the text of a row.
 class IconTile extends StatelessWidget {
-  const IconTile(this.icon, {super.key, this.tone, this.size = 36, this.iconSize = 19, this.round = true});
+  const IconTile(
+    this.icon, {
+    super.key,
+    this.tone,
+    this.size = 36,
+    this.iconSize = 19,
+    this.round = true,
+    this.drawn = false,
+  });
 
   final LucideIcon icon;
 
@@ -103,6 +112,9 @@ class IconTile extends StatelessWidget {
   final double size;
   final double iconSize;
   final bool round;
+
+  /// Whether the icon is news that draws itself.
+  final bool drawn;
 
   @override
   Widget build(BuildContext context) {
@@ -113,7 +125,7 @@ class IconTile extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: ground, borderRadius: BorderRadius.circular(round ? size / 2 : size * 0.3)),
-      child: AppIcon(icon, size: iconSize, color: ink),
+      child: drawn ? DrawnIcon(icon, size: iconSize, color: ink) : AppIcon(icon, size: iconSize, color: ink),
     );
   }
 }

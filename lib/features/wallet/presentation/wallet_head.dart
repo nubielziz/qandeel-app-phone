@@ -11,6 +11,7 @@ import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/shares_bar.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -101,8 +102,8 @@ class _Merchant extends StatelessWidget {
         _CreditBar(wallet),
         const SizedBox(height: 12),
         _Figures([
-          _Figure('Balance', wallet.balance, mark: _Dot(colors.plate)),
-          _Figure('Credit limit', wallet.creditLimit, mark: _Dot(colors.accent)),
+          _Figure('Balance', wallet.balance, mark: ShareDot(colors.plate)),
+          _Figure('Credit limit', wallet.creditLimit, mark: ShareDot(colors.accent)),
           _Figure('Reserved', wallet.reserved, mark: const _Mark(LucideIcons.lock)),
         ]),
         const SizedBox(height: 18),
@@ -200,47 +201,18 @@ class _CreditBar extends ConsumerWidget {
 
   final MerchantWallet wallet;
 
-  static const _outer = Radius.circular(5);
-  static const _inner = Radius.circular(2);
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final MerchantWallet(:balance, :creditLimit) = wallet;
     final used = math.min(math.max(-balance.units, 0), creditLimit.units);
-    final parts = [
-      if (!hidesBalance(ref))
-        for (final (units, color) in [
-          (used, AppColors.stageTrack),
-          (balance.units, colors.plate),
-          (creditLimit.units - used, colors.accent),
-        ])
-          if (units > 0) (units, color),
-    ];
-    if (parts.isEmpty) parts.add((1, AppColors.stageTrack));
-    return SizedBox(
-      height: 10,
-      child: Row(
-        children: [
-          for (final (index, (units, color)) in parts.indexed) ...[
-            if (index > 0) const SizedBox(width: 3),
-            Expanded(
-              flex: units,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.horizontal(
-                    left: index == 0 ? _outer : _inner,
-                    right: index == parts.length - 1 ? _outer : _inner,
-                  ),
-                ),
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
+    return SharesBar([
+      if (!hidesBalance(ref)) ...[
+        (used, AppColors.stageTrack),
+        (balance.units, colors.plate),
+        (creditLimit.units - used, colors.accent),
+      ],
+    ]);
   }
 }
 
@@ -315,19 +287,6 @@ class _FigureFrame extends StatelessWidget {
           ],
         )
       : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, const SizedBox(height: 2), value]);
-}
-
-/// The colour of a part of the bar.
-class _Dot extends StatelessWidget {
-  const _Dot(this.color);
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    child: const SizedBox.square(dimension: 8),
-  );
 }
 
 class _Mark extends StatelessWidget {

@@ -51,6 +51,12 @@ abstract final class Motion {
   /// The bell swings once.
   static const swing = Duration(milliseconds: 300);
 
+  /// A mark grows and falls back when its number is news.
+  static const pop = Duration(milliseconds: 300);
+
+  /// A small picture tells its story once, for example a voice note that is heard.
+  static const story = Duration(milliseconds: 1800);
+
   /// A wrong field moves aside and back.
   static const shake = Duration(milliseconds: 300);
 
@@ -88,6 +94,9 @@ abstract final class Motion {
 
   /// How far the bell swings, in radians.
   static const swingBy = 0.32;
+
+  /// How much a mark grows.
+  static const popBy = 0.24;
   static const pressed = 0.97;
 
   /// Follows a finger that presses.
