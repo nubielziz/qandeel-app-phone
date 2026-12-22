@@ -8,6 +8,7 @@ import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -74,6 +75,17 @@ class _TicketPageState extends ConsumerState<TicketPage> {
         ? const ConversationLoading()
         : ref.watch(conversationProvider(_access).select((state) => state is ConversationReady ? null : state));
     final waits = _retrying || state is ConversationLoading;
+    // Outside the LayoutBuilder, whose builder runs with every frame of the keyboard.
+    final content = LoadingSwap(
+      ready: !waits,
+      waiting: const _Bones(),
+      child: state == null
+          ? TicketMessages(_access)
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(AppPage.side),
+              child: _Instead(state, access: _access, onRetry: _retry, onOpenAgain: _openAgain),
+            ),
+    );
     return AppPage(
       bar: _leaving
           // The bar reads the conversation too, so only its room stays for these few frames.
@@ -82,16 +94,17 @@ class _TicketPageState extends ConsumerState<TicketPage> {
               child: SizedBox(height: MediaQuery.paddingOf(context).top + TicketBar.height, width: double.infinity),
             )
           : TicketBar(_access),
-      bottom: state == null ? TicketReplyBar(_access) : null,
-      child: LoadingSwap(
-        ready: !waits,
-        waiting: const _Bones(),
-        child: state == null
-            ? TicketMessages(_access)
-            : SingleChildScrollView(
-                padding: const EdgeInsets.all(AppPage.side),
-                child: _Instead(state, access: _access, onRetry: _retry, onOpenAgain: _openAgain),
-              ),
+      // The reply is not the bottom of the frame, which does not know how much room the bar above leaves: large text makes it
+      // higher.
+      child: LayoutBuilder(
+        builder: (context, room) => Column(
+          children: [
+            Expanded(
+              child: MediaQuery.removePadding(context: context, removeBottom: state == null, child: content),
+            ),
+            if (state == null) NoticeFloor(onKeyboard: true, child: TicketReplyBar(_access, room: room.maxHeight)),
+          ],
+        ),
       ),
     );
   }

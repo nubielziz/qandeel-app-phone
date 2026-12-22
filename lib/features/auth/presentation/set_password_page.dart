@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
@@ -8,15 +12,13 @@ import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
-import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/auth/application/auth_controllers.dart';
-import 'package:imei_hub/features/auth/presentation/link_form.dart';
 import 'package:imei_hub/features/auth/presentation/link_outcome.dart';
+import 'package:imei_hub/features/auth/presentation/sign_in_form.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
-import 'package:material_ui/material_ui.dart';
 
 /// The page of an emailed password link: a reset, or the invitation of an account that the team opened.
 class SetPasswordPage extends ConsumerStatefulWidget {
@@ -32,26 +34,19 @@ class SetPasswordPage extends ConsumerStatefulWidget {
 class _SetPasswordPageState extends ConsumerState<SetPasswordPage> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  final _passwordFocus = FocusNode();
-  final _confirmFocus = FocusNode();
-  int _attempt = 0;
-
-  static const _drawn = ['password', 'confirm'];
+  final _boxes = FormBoxes(const ['password', 'confirm']);
 
   Future<void> _submit() async {
     if (_password.text.isEmpty) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _attempt++);
-    await ref.read(setPasswordProvider.notifier).submit(widget.token, _password.text, _confirm.text);
+    unawaited(ref.read(setPasswordProvider.notifier).submit(widget.token, _password.text, _confirm.text));
+    await closeKeyboardOnceSent(() => mounted && ref.read(setPasswordProvider).isRunning);
   }
 
   void _follow(ActionState<void>? _, ActionState<void> now) {
+    setState(() => _boxes.follow(now.failure));
     switch (now) {
       case ActionFailed(:final failure) when failure.isSpentLink:
         Haptics.refusal();
-      case ActionFailed(:final failure):
-        final first = FormRefusal(failure, _drawn).first;
-        if (first != null) (first == 'password' ? _passwordFocus : _confirmFocus).requestFocus();
       case ActionDone():
         TextInput.finishAutofillContext();
         _password.clear();
@@ -64,8 +59,7 @@ class _SetPasswordPageState extends ConsumerState<SetPasswordPage> {
   void dispose() {
     _password.dispose();
     _confirm.dispose();
-    _passwordFocus.dispose();
-    _confirmFocus.dispose();
+    _boxes.dispose();
     super.dispose();
   }
 
@@ -90,7 +84,7 @@ class _SetPasswordPageState extends ConsumerState<SetPasswordPage> {
             ),
           ],
         ),
-        _ => _form(state),
+        _ => _form(busy: state.isRunning),
       },
     );
   }
@@ -115,71 +109,55 @@ class _SetPasswordPageState extends ConsumerState<SetPasswordPage> {
     );
   }
 
-  Widget _form(ActionState<void> state) {
-    final refusal = FormRefusal(state.failure, _drawn);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return AppPage(
-      bar: const TopBar(''),
-      child: AutofillGroup(
-        onDisposeAction: AutofillContextAction.cancel,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + MediaQuery.paddingOf(context).bottom),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Transform.translate(
-                  // The ring of the mark hangs over the edge of the text.
-                  offset: const Offset(-4, 0),
-                  child: Image.asset(
-                    dark ? 'assets/images/logo-mark-inverse.webp' : 'assets/images/logo-mark.webp',
-                    width: 72,
-                    height: 54,
-                    semanticLabel: 'IMEI-HUB',
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const FormTitle(title: 'Choose a password', text: 'Pick a password for your account.'),
-              const SizedBox(height: 24),
-              AppField(
-                controller: _password,
-                focus: _passwordFocus,
-                label: 'New password',
-                hint: '10 characters or more',
-                icon: LucideIcons.lock,
-                note: passwordRules,
-                error: refusal['password'],
-                attempt: _attempt,
-                secret: true,
-                action: TextInputAction.next,
-                autofill: const [AutofillHints.newPassword],
-              ),
-              const SizedBox(height: 16),
-              AppField(
-                controller: _confirm,
-                focus: _confirmFocus,
-                label: 'Confirm new password',
-                icon: LucideIcons.lock,
-                error: refusal['confirm'],
-                attempt: _attempt,
-                secret: true,
-                action: TextInputAction.done,
-                autofill: const [AutofillHints.newPassword],
-                onSubmitted: (_) => _submit(),
-              ),
-              const SizedBox(height: 24),
-              Refusal.of(refusal.rest, padding: const EdgeInsets.only(bottom: 12)),
-              ListenableBuilder(
-                listenable: _password,
-                builder: (context, _) =>
-                    AppButton('Save password', busy: state.isRunning, onTap: _password.text.isEmpty ? null : _submit),
-              ),
-            ],
+  Widget _form({required bool busy}) => AutofillGroup(
+    onDisposeAction: AutofillContextAction.cancel,
+    child: SignInForm(
+      title: 'Choose a password',
+      text: 'Pick a password for your account.',
+      children: [
+        _boxes.box(
+          'password',
+          AppField(
+            controller: _password,
+            focus: _boxes.focusOf('password'),
+            label: 'New password',
+            hint: '10 characters or more',
+            icon: LucideIcons.lock,
+            note: passwordRules,
+            error: _boxes['password'],
+            attempt: _boxes.attempt,
+            secret: true,
+            action: TextInputAction.next,
+            autofill: const [AutofillHints.newPassword],
+            // Whether both are alike is open again too.
+            onChanged: (_) => setState(
+              () => _boxes
+                ..changed('password')
+                ..changed('confirm'),
+            ),
           ),
         ),
-      ),
-    );
-  }
+        const SizedBox(height: 16),
+        _boxes.box(
+          'confirm',
+          AppField(
+            controller: _confirm,
+            focus: _boxes.focusOf('confirm'),
+            label: 'Confirm new password',
+            icon: LucideIcons.lock,
+            error: _boxes['confirm'],
+            attempt: _boxes.attempt,
+            secret: true,
+            action: TextInputAction.done,
+            autofill: const [AutofillHints.newPassword],
+            onChanged: (_) => setState(() => _boxes.changed('confirm')),
+            onSubmitted: (_) => _submit(),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Refusal.of(_boxes.refusal, padding: const EdgeInsets.only(bottom: 12)),
+        AppButton('Save password', busy: busy, onTap: _password.text.isEmpty ? null : _submit),
+      ],
+    ),
+  );
 }

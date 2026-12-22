@@ -77,7 +77,7 @@ class _TwoFactorSetUpState extends ConsumerState<TwoFactorSetUp> {
       failure: setup == null ? null : action.failure,
       onSend: (code) => unawaited(ref.read(twoFactorProvider.notifier).enable(code)),
       hasButton: possible && failure == null,
-      builder: (context, codeField) => SingleChildScrollView(
+      builder: (context, codeField) => Padding(
         padding: const EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, AppPage.side),
         child: !possible
             ? _NotPossible(account)
@@ -244,13 +244,16 @@ class _AppStepState extends ConsumerState<_AppStep> {
         const SizedBox(height: 7),
         _Secret(widget.setup.secret),
         const SizedBox(height: 9),
-        Semantics(
-          liveRegion: _copied,
-          child: SoftButton(
-            _copied ? 'Copied' : 'Copy',
-            icon: _copied ? LucideIcons.check : LucideIcons.copy,
-            compact: true,
-            onTap: _copy,
+        // Only a node with words of its own is read out, so the button itself is live.
+        MergeSemantics(
+          child: Semantics(
+            liveRegion: _copied,
+            child: SoftButton(
+              _copied ? 'Copied' : 'Copy',
+              icon: _copied ? LucideIcons.check : LucideIcons.copy,
+              compact: true,
+              onTap: _copy,
+            ),
           ),
         ),
       ],

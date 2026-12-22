@@ -313,14 +313,17 @@ class _TransferDetailsState extends State<TransferDetails> {
         ),
       ),
       const SizedBox(height: 10),
-      Semantics(
-        liveRegion: _copied,
-        child: AppButton(
-          _copied ? 'Copied' : 'Copy instructions',
-          icon: _copied ? LucideIcons.check : LucideIcons.copy,
-          kind: ButtonKind.outline,
-          small: true,
-          onTap: _copy,
+      // Only a node with words of its own is read out, so the button itself is live.
+      MergeSemantics(
+        child: Semantics(
+          liveRegion: _copied,
+          child: AppButton(
+            _copied ? 'Copied' : 'Copy instructions',
+            icon: _copied ? LucideIcons.check : LucideIcons.copy,
+            kind: ButtonKind.outline,
+            small: true,
+            onTap: _copy,
+          ),
         ),
       ),
     ],

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/person_fields.dart';
@@ -53,8 +55,7 @@ class CheckoutFormPage extends ConsumerStatefulWidget {
 
 class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with LeavesOnce {
   late final CheckoutStart _start = (slug: widget.slug, quantity: widget.quantity);
-  final _boxes = FormBoxes();
-  int _attempt = 0;
+  final _boxes = FormBoxes(const []);
   bool _prefilled = false;
 
   /// The form stays on screen while the checkout it opened slides over it.
@@ -107,7 +108,6 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
 
   Future<void> _submit() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _attempt++);
     await _form.submit();
     if (!mounted) return;
     if (ref.read(checkoutFormProvider(_start)) case FormReady(:final errors, :final service) when errors.isNotEmpty) {
@@ -118,7 +118,9 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
         'country',
         'region',
       ];
-      if (drawn.where(errors.containsKey).firstOrNull case final first?) _boxes.reveal(first);
+      if (drawn.where(errors.containsKey).firstOrNull case final first?) {
+        setState(() => _boxes.leadTo(first));
+      }
     }
   }
 
@@ -129,17 +131,6 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
     final form = state is FormReady ? state : _filled;
     return AppPage(
       bar: const TopBar('Service details'),
-      bottom: message != null
-          ? null
-          : CheckoutBar(
-              problem: form?.problem,
-              button: AppButton(
-                'Continue to payment',
-                after: LucideIcons.arrowRight,
-                busy: form != null && (form.sending || state is FormOpened),
-                onTap: form == null ? null : () => unawaited(_submit()),
-              ),
-            ),
       child: message != null
           ? MiddleOfPage(child: message)
           : Column(
@@ -151,7 +142,17 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
                     waiting: _FormBones(known: widget.known),
                     child: form == null
                         ? const SizedBox.shrink()
-                        : _FormContent(form: form, attempt: _attempt, boxes: _boxes, actions: _form),
+                        : FormFrame(
+                            padding: _contentPadding,
+                            refusal: checkoutRefusal(context, form.problem),
+                            button: AppButton(
+                              'Continue to payment',
+                              after: LucideIcons.arrowRight,
+                              busy: form.sending || state is FormOpened,
+                              onTap: () => unawaited(_submit()),
+                            ),
+                            child: _FormContent(form: form, boxes: _boxes, actions: _form),
+                          ),
                   ),
                 ),
               ],
@@ -216,10 +217,9 @@ class _ServiceCard extends StatelessWidget {
 }
 
 class _FormContent extends ConsumerWidget {
-  const _FormContent({required this.form, required this.attempt, required this.boxes, required this.actions});
+  const _FormContent({required this.form, required this.boxes, required this.actions});
 
   final FormReady form;
-  final int attempt;
   final FormBoxes boxes;
   final CheckoutFormController actions;
 
@@ -234,7 +234,7 @@ class _FormContent extends ConsumerWidget {
             rule: service.quantity,
             value: form.quantity,
             error: form.errors['quantity'],
-            attempt: attempt,
+            attempt: boxes.attempt,
             onChanged: actions.setQuantity,
           ),
         ),
@@ -244,9 +244,9 @@ class _FormContent extends ConsumerWidget {
           OrderFieldBox(
             field: field,
             value: form.inputs[field.key] ?? '',
-            focus: boxes.field(field.key),
+            focus: boxes.focusOf('inputs.${field.key}'),
             error: form.errors['inputs.${field.key}'],
-            attempt: attempt,
+            attempt: boxes.attempt,
             onChanged: (value) => actions.setInput(field.key, value),
           ),
         ),
@@ -258,7 +258,7 @@ class _FormContent extends ConsumerWidget {
           _EmailBox(
             value: form.email,
             error: form.errors['email'],
-            attempt: attempt,
+            attempt: boxes.attempt,
             last: !form.asksCountry,
             onChanged: actions.setEmail,
           ),
@@ -270,37 +270,33 @@ class _FormContent extends ConsumerWidget {
             country: form.country,
             offered: ref.watch(offeredCountriesProvider).value,
             error: form.errors['country'],
-            attempt: attempt,
+            attempt: boxes.attempt,
             note: 'Your country decides which tax applies to this order.',
             onChanged: actions.setCountry,
           ),
         ),
       if (form.regions.isNotEmpty) boxes.box('region', _region(context)),
     ];
-    return SingleChildScrollView(
-      padding: _contentPadding,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      child: AutofillGroup(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _ServiceCard(service.service),
-            Opening(
-              child: form.quantityChanged
-                  ? const Padding(
-                      padding: EdgeInsets.only(top: 12),
-                      child: InfoStrip('The quantities this service sells have changed. We chose an allowed one.'),
-                    )
-                  : null,
-            ),
-            for (final card in [asked, person])
-              if (card.isNotEmpty) ...[const SizedBox(height: 12), _BoxCard(card)],
-            const SizedBox(height: 12),
-            _PriceCard(form),
-            const SizedBox(height: 12),
-            const SecurityCheckCard(),
-          ],
-        ),
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ServiceCard(service.service),
+          Opening(
+            child: form.quantityChanged
+                ? const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: InfoStrip('The quantities this service sells have changed. We chose an allowed one.'),
+                  )
+                : null,
+          ),
+          for (final card in [asked, person])
+            if (card.isNotEmpty) ...[const SizedBox(height: 12), _BoxCard(card)],
+          const SizedBox(height: 12),
+          _PriceCard(form),
+          const SizedBox(height: 12),
+          const SecurityCheckCard(),
+        ],
       ),
     );
   }
@@ -310,7 +306,7 @@ class _FormContent extends ConsumerWidget {
     hint: 'Choose your region',
     value: form.region.isEmpty ? null : form.region,
     error: form.errors['region'],
-    attempt: attempt,
+    attempt: boxes.attempt,
     note: 'Leave it open when your region is not in the list.',
     onTap: () async {
       FocusManager.instance.primaryFocus?.unfocus();
@@ -453,9 +449,9 @@ class _FormBones extends StatelessWidget {
   final Service? known;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    physics: const NeverScrollableScrollPhysics(),
+  Widget build(BuildContext context) => FormFrame(
     padding: _contentPadding,
+    button: const AppButton('Continue to payment', after: LucideIcons.arrowRight, onTap: null),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,

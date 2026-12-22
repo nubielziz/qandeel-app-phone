@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/device/phone_channel.dart';
+import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
@@ -8,10 +10,18 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 
 const _noLink = 'This is not a link from our emails. Copy the whole link and try again.';
+
+/// Opens the mail app, and says so when the phone has none.
+Future<void> openMailApp(BuildContext context, WidgetRef ref) async {
+  final notices = NoticeHost.of(context);
+  if (!await ref.read(phoneProvider).openMailApp()) notices.problem('No mail app was found on this phone.');
+}
 
 /// Opens the one-time link that was copied from an email, because the mail app itself opens the website.
 ///
@@ -85,5 +95,39 @@ class _LinkSheetState extends ConsumerState<_LinkSheet> {
       action: TextInputAction.go,
       onSubmitted: (_) => _open(),
     ),
+  );
+}
+
+/// Read before a new link to verify the address is sent. Confirmed by somebody who is not signed in, the link proves the
+/// mailbox only: the API then ends the password and the two-step verification.
+class LinkWarning extends StatelessWidget {
+  const LinkWarning({super.key});
+
+  @override
+  Widget build(BuildContext context) => const InfoLine(
+    'If you open the link in a browser, sign in there before you confirm, or your password stops working and two-step '
+    'verification is turned off.',
+  );
+}
+
+/// A quiet sentence beside a small sign.
+class InfoLine extends StatelessWidget {
+  const InfoLine(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 1),
+        child: AppIcon(LucideIcons.info, size: 17, color: context.colors.inkFaint),
+      ),
+      const SizedBox(width: 9),
+      Expanded(
+        child: Text(text, style: AppType.small.copyWith(color: context.colors.inkSoft)),
+      ),
+    ],
   );
 }

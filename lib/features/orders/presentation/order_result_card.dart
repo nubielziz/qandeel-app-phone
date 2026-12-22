@@ -119,12 +119,14 @@ class _CopyButtonState extends ConsumerState<_CopyButton> {
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    liveRegion: true,
-    child: _end == null
-        ? SoftButton(widget.label, icon: LucideIcons.copy, compact: true, onTap: _copy)
-        : SoftButton('Copied', icon: LucideIcons.check, compact: true, onTap: _copy),
+  Widget build(BuildContext context) => MergeSemantics(
+    // Only a node with words of its own is read out, so the button itself is live, and only while it has something to say.
+    child: Semantics(
+      liveRegion: _end != null,
+      child: _end == null
+          ? SoftButton(widget.label, icon: LucideIcons.copy, compact: true, onTap: _copy)
+          : SoftButton('Copied', icon: LucideIcons.check, compact: true, onTap: _copy),
+    ),
   );
 }
 

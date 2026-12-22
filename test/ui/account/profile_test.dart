@@ -4,13 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/common/person_fields.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/account/presentation/profile_page.dart';
-import 'package:imei_hub/features/account/presentation/profile_save_bar.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_api.dart';
+import '../common/helpers.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 import 'profile_support.dart';
@@ -225,6 +227,21 @@ void main() {
     });
   });
 
+  for (final (who, signIn, resend) in [
+    ('merchant', signInMerchant, findsOneWidget),
+    ('customer', signInCustomer, findsNothing),
+  ]) {
+    testScreen('a $who pastes the link of the verification email, after the warning about a browser', (screen) async {
+      fillClipboard(screen.tester, 'https://shop.example/en/verify-email?token=abc123');
+      await signIn(screen, const {'emailVerifiedAt': null});
+      await screen.show(const ProfilePage());
+      expect(find.textContaining('If you open the link in a browser, sign in there'), findsOneWidget);
+      expect(_button('Send the email again'), resend, reason: 'only a merchant can ask for another one');
+      await screen.tap(_button('Paste the link'));
+      expect(screen.routes.visited, [const AppDestination.verifyEmailLink('abc123')]);
+    });
+  }
+
   group('a customer', () {
     testScreen('hears which currency a new country brought', (screen) async {
       await signInCustomer(screen);
@@ -418,7 +435,7 @@ void main() {
     expect(_hasFocus(screen.tester, 'Tax ID'), isTrue);
     expect(
       screen.tester.getRect(find.text('This value is too long.')).bottom,
-      lessThan(screen.tester.getRect(find.byType(ProfileSaveBar)).top),
+      lessThan(screen.tester.getRect(find.byType(BottomBar)).top),
     );
   });
 
@@ -431,7 +448,7 @@ void main() {
     await screen.type(_box('Full name'), 'Zain');
     await screen.tap(_button('Save changes'));
     expect(find.text('Reference: req-1'), findsOneWidget);
-    final bar = screen.tester.getRect(find.byType(ProfileSaveBar));
+    final bar = screen.tester.getRect(find.byType(BottomBar));
     expect(bar.bottom, smallPhone.height);
     expect(bar.top, greaterThan(100 + 48));
   });

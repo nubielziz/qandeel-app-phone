@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
@@ -52,12 +53,9 @@ class OrderFormPage extends ConsumerStatefulWidget {
 }
 
 class _OrderFormPageState extends ConsumerState<OrderFormPage> {
-  final _boxes = OrderBoxes();
+  final _boxes = FormBoxes(const []);
   final _payButton = GlobalKey<HandoverSourceState>();
   late final UploadSlot _slot = (name: 'order-${widget.serviceId}', use: FileUse.orderInput);
-
-  /// Counts the tries, so that a message that was already there shakes again.
-  int _attempt = 0;
 
   /// False until a form that an older page of the same service left open starts over for this page.
   late bool _ready;
@@ -101,11 +99,8 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
     if (widget.quantity case final quantity? when draft.rule.parse('$quantity') != null) _form.setQuantity('$quantity');
   }
 
-  /// Leads to [box] once its message has its room.
   void _showFirst(String? box) {
-    if (box == null) return;
-    setState(() => _attempt++);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _boxes.show(box));
+    if (box != null) setState(() => _boxes.leadTo(box));
   }
 
   void _continue() {
@@ -113,7 +108,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
     if (ref.read(fileUploadProvider(_slot)) is UploadRunning) {
       NoticeHost.of(context).problem('Your file is still being uploaded.');
       Haptics.refusal();
-      return _boxes.show(fileBox);
+      return _boxes.leadTo(fileBox);
     }
     _showFirst(_form.proceed());
   }
@@ -185,15 +180,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
     final total = moneyText(ref, form.draft.total);
     return _SlidingSteps(
       review: review,
-      details: OrderDetailsStep(
-        form,
-        head: head,
-        boxes: _boxes,
-        attempt: _attempt,
-        slot: _slot,
-        controller: _form,
-        onContinue: _continue,
-      ),
+      details: OrderDetailsStep(form, head: head, boxes: _boxes, slot: _slot, controller: _form, onContinue: _continue),
       payment: OrderReviewStep(
         form,
         head: head,

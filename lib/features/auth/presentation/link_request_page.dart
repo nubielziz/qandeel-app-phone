@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/security_check.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
@@ -28,11 +29,8 @@ class LinkRequestPage extends ConsumerStatefulWidget {
 }
 
 class _LinkRequestPageState extends ConsumerState<LinkRequestPage> {
-  static const _emailBox = 'email';
-
   late final _email = TextEditingController(text: widget.email);
-  final _emailFocus = FocusNode();
-  int _attempt = 0;
+  final _boxes = FormBoxes(const ['email']);
 
   bool get _setsPassword => widget._kind == LinkKind.password;
 
@@ -42,51 +40,45 @@ class _LinkRequestPageState extends ConsumerState<LinkRequestPage> {
   @override
   void dispose() {
     _email.dispose();
-    _emailFocus.dispose();
+    _boxes.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    setState(() => _attempt++);
+  Future<void> _submit() async {
     unawaited(
       _setsPassword
           ? ref.read(passwordLinkRequestProvider.notifier).submit(_email.text)
           : ref.read(signInLinkRequestProvider.notifier).submit(_email.text),
     );
+    await closeKeyboardOnceSent(() => mounted && ref.read(_request).isRunning);
   }
 
   void _answered(ActionState<String>? _, ActionState<String> now) {
-    switch (now) {
-      case ActionFailed(:final failure):
-        if (FormProblems.of(failure, boxes: const [_emailBox]).first != null) goToBox(_emailFocus);
-      // Who went back while it was sent is on another page already, which must stay.
-      case ActionDone(value: final address) when ModalRoute.of(context)?.isCurrent ?? false:
-        unawaited(
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => LinkSentPage(kind: widget._kind, email: address),
-            ),
+    setState(() => _boxes.follow(now.failure));
+    // Who went back while it was sent is on another page already, which must stay.
+    if (now case ActionDone(value: final address) when ModalRoute.of(context)?.isCurrent ?? false) {
+      unawaited(
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => LinkSentPage(kind: widget._kind, email: address),
           ),
-        );
-      default:
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     ref.listen(_request, _answered);
-    final state = ref.watch(_request);
-    final problems = FormProblems.of(state.failure, boxes: const [_emailBox]);
     return SignInForm(
       title: _setsPassword ? 'Reset your password' : 'Email me a sign-in link',
       text: _setsPassword ? 'Enter your email and we will send you a link to choose a new password.' : 'We email you a link that signs you in, so there is no password to type. It works for an account you already have.',
       children: [
         EmailField(
           controller: _email,
-          focus: _emailFocus,
-          error: problems[_emailBox],
-          attempt: _attempt,
+          boxes: _boxes,
+          onChanged: () => setState(() {}),
           note: _setsPassword ? 'Signed in with an email link so far? Use this to set your first password.' : null,
           action: TextInputAction.send,
           onSubmitted: (_) => _submit(),
@@ -94,8 +86,12 @@ class _LinkRequestPageState extends ConsumerState<LinkRequestPage> {
         const SizedBox(height: 16),
         const SecurityCheckCard(),
         const SizedBox(height: 14),
-        Refusal.of(problems.rest, padding: const EdgeInsets.only(bottom: 14)),
-        AppButton(_setsPassword ? 'Email me a reset link' : 'Email me the link', onTap: _submit, busy: state.isRunning),
+        Refusal.of(_boxes.refusal, padding: const EdgeInsets.only(bottom: 14)),
+        AppButton(
+          _setsPassword ? 'Email me a reset link' : 'Email me the link',
+          onTap: _submit,
+          busy: ref.watch(_request).isRunning,
+        ),
       ],
     );
   }

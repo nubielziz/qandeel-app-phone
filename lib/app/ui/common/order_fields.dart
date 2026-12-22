@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
-import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -92,18 +91,6 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
     });
   }
 
-  /// Takes the focus for what cannot be typed into: a form moves it to its first wrong box, which then comes into view.
-  Widget _findable(Widget child) => Focus(
-    focusNode: _focus,
-    skipTraversal: true,
-    includeSemantics: false,
-    onFocusChange: (focused) {
-      if (!focused) return;
-      context.findRenderObject()!.showOnScreen(duration: context.motion(Motion.change), curve: Motion.enterCurve);
-    },
-    child: child,
-  );
-
   Future<void> _choose() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final chosen = await showChoiceSheet(
@@ -138,15 +125,13 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
     final OrderFieldBox(:field, :value, :error, :attempt, :enabled) = widget;
     // A list without choices takes any text, as the shop's own check does.
     if (field.type == OrderFieldType.select && field.options.isNotEmpty) {
-      return _findable(
-        ChoiceField(
-          label: field.label,
-          optional: !field.required,
-          value: value.isEmpty ? null : value,
-          error: error,
-          attempt: attempt,
-          onTap: enabled ? _choose : null,
-        ),
+      return ChoiceField(
+        label: field.label,
+        optional: !field.required,
+        value: value.isEmpty ? null : value,
+        error: error,
+        attempt: attempt,
+        onTap: enabled ? _choose : null,
       );
     }
     if (_isImei && _boxed && isValidImei(value)) {
@@ -197,7 +182,13 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
           ],
         ),
         const SizedBox(height: 11),
-        _findable(ImeiBoxes(normalizeImei(widget.value), arrives: true)),
+        // A form moves the focus to its first wrong box, also to one that has nothing to type into.
+        Focus(
+          focusNode: _focus,
+          skipTraversal: true,
+          includeSemantics: false,
+          child: ImeiBoxes(normalizeImei(widget.value), arrives: true),
+        ),
         Opening(
           child: widget.error == null
               ? Padding(

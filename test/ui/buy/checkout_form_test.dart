@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
+import '../support/spoken.dart';
 import 'checkout_helpers.dart';
 import 'quick_taps.dart';
 
@@ -133,6 +134,17 @@ void main() {
       expect(find.text('Email'), findsNothing);
       expect(find.text('Country'), findsNothing);
       expect(find.byType(SecurityCheckCard), findsOneWidget);
+    });
+
+    testScreen('reads out each box once, and what is wrong after it', environment: guestBuild, (screen) async {
+      await _guest(screen);
+      await screen.tap(_continue);
+      await screen.pass();
+      final words = readInOrder(screen.tester);
+      const missing = 'This field is required.';
+      expect(words.where((part) => missing.allMatches(part).length > 1), isEmpty);
+      expect(words, containsAllInOrder([startsWith('IMEI, $missing'), missing, 'Email, $missing', missing]));
+      expect(spoken('IMEI'), findsNothing);
     });
 
     testScreen('keeps nothing of an account that signs out', environment: guestBuild, (screen) async {

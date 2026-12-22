@@ -3,18 +3,22 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/links/ticket_links.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/support/presentation/ticket_bar.dart';
 import 'package:imei_hub/features/support/presentation/ticket_bubble.dart';
 import 'package:imei_hub/features/support/presentation/ticket_page.dart';
+import 'package:imei_hub/features/support/presentation/ticket_reply.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_api.dart';
 import '../../unit/features/support/support_server.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
+import '../support/spoken.dart';
 import 'ticket_server.dart';
 
 void main() {
@@ -245,6 +249,7 @@ void main() {
         expect(screen.tester.getTopLeft(held).dy, moreOrLessEquals(before.dy, epsilon: 0.5));
       }
       expect(find.text('New message'), findsOneWidget);
+      expect(spoken('New message'), findsOne);
       expect(screen.api.sent('POST', '/store/v1/tickets/{token}/read'), hasLength(reads));
 
       server.send(messageFrame(message(42, '08:42', 'Your order is open again.'), number: 'T-318'));
@@ -264,6 +269,17 @@ void main() {
       await screen.pass();
       expect(find.text('Message number 40').hitTestable(), findsOneWidget);
       expect(screen.tester.getBottomLeft(find.byType(TextField)).dy, lessThan(designPhone.height - 300));
+    });
+
+    testScreen('a notice stands over the reply box, also while the keyboard is open', (screen) async {
+      await openGuest(screen);
+      NoticeHost.of(screen.tester.element(find.byType(TicketReplyBar))).problem('The file could not be saved.');
+      for (final keyboard in [0.0, 300.0]) {
+        screen.tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await screen.pass(1000);
+        final reply = screen.tester.getTopLeft(find.byType(TicketReplyBar)).dy;
+        expect(screen.tester.getBottomLeft(find.byType(Notice)).dy, reply - 16, reason: '$keyboard');
+      }
     });
 
     testScreen('the keyboard moves the messages without building them again', (screen) async {
@@ -292,13 +308,54 @@ void main() {
       await screen.type(find.byType(TextField), 'One\nTwo\nThree\nFour\nFive\nSix');
       await screen.tap(find.bySemanticsLabel('Send reply'));
       final field = screen.tester.getRect(find.byType(TextField));
-      expect(field.bottom, lessThan(smallPhone.height - 260));
+      expect(field.bottom, lessThanOrEqualTo(smallPhone.height - 260));
       expect(field.top, greaterThan(44));
       expect(_written(screen), 'One\nTwo\nThree\nFour\nFive\nSix');
     },
     size: smallPhone,
     text: 2,
   );
+
+  for (final (name, size, text, keyboard) in [
+    ('the smallest phone with the largest text', smallPhone, 2.0, 290.0),
+    ('a phone on its side', smallPhone.flipped, 1.0, 181.0),
+  ]) {
+    testScreen(
+      'on $name a refused reply with a file scrolls under the bar of the ticket',
+      (screen) async {
+        screen.tester.view
+          ..padding = const FakeViewPadding(top: 24, bottom: 24)
+          ..viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+        await openGuest(screen);
+        screen.api
+          ..on('POST', '/store/v1/tickets/{token}/messages', (_) => FakeReply.unreachable())
+          ..reply('POST', '/store/v1/tickets/{token}/files', storedFile(31));
+        screen.files.files = [pdf('invoice.pdf')];
+        await screen.tap(find.bySemanticsLabel('Attach a file'));
+        await screen.tap(find.text('Choose a file'));
+        await screen.type(find.byType(TextField), 'The invoice.');
+        screen.tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await screen.tap(find.bySemanticsLabel('Send reply'));
+        expect(find.bySemanticsLabel('Back').hitTestable(), findsOneWidget);
+        expect(find.byType(TextField).hitTestable(), findsOneWidget);
+
+        final reply = find.byType(TicketReplyBar);
+        final room = screen.tester.getRect(reply);
+        expect(room.top, greaterThanOrEqualTo(screen.tester.getRect(find.byType(TicketBar)).bottom));
+        expect(room.bottom, size.height - keyboard);
+        await screen.tester.drag(reply, const Offset(0, 600));
+        await screen.pass();
+        expect(find.text('invoice.pdf').hitTestable(), findsOneWidget);
+        final refusal = find.textContaining('Could not reach the server');
+        await screen.tester.ensureVisible(refusal);
+        await screen.pass();
+        expect(screen.tester.getRect(refusal).top, greaterThanOrEqualTo(room.top));
+        expect(screen.tester.getRect(refusal).bottom, lessThanOrEqualTo(room.bottom));
+      },
+      size: size,
+      text: text,
+    );
+  }
 
   group('a reply', () {
     const route = '/store/v1/tickets/{token}/messages';

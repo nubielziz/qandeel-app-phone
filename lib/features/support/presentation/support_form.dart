@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/ticket_words.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
-import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/navigation/leaving.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -27,20 +28,15 @@ mixin TicketFormState<W extends ConsumerStatefulWidget> on LeavesOnce<W> {
   late TicketCategory topic = startTopic ?? TicketCategory.other;
   final subject = TextEditingController();
   final message = TextEditingController();
-  final _keys = <String, GlobalKey>{};
-  final _focuses = <String, FocusNode>{};
 
-  /// Counts the tries to send.
-  int attempt = 0;
-
-  /// The boxes that were changed since the last try: what was wrong with them may no longer be.
-  final _changed = <String>{};
+  /// The boxes of this form by the names of the API.
+  late final boxes = FormBoxes(names, words: ticketFieldText);
 
   /// The topic that was picked before the form opened.
   TicketCategory? get startTopic;
 
-  /// The fields that have a box in this form, by the names of the API, in the order they are drawn.
-  List<String> get boxes;
+  /// The names of its boxes in the order they are drawn.
+  List<String> get names;
 
   /// How the ticket on its way stands.
   ActionState<SentTicket> get sending;
@@ -48,71 +44,27 @@ mixin TicketFormState<W extends ConsumerStatefulWidget> on LeavesOnce<W> {
   /// Also after the answer: the page is then on its way to the new ticket.
   bool get isSending => sending.isRunning || sending is ActionDone<SentTicket>;
 
-  /// What is wrong with the box of this field.
-  String? problemOf(String field) => switch (_fieldsOf(sending.failure).where((wrong) => wrong.field == field)) {
-    final wrong when wrong.isNotEmpty && !_changed.contains(field) => ticketFieldText(wrong.first),
-    _ => null,
-  };
-
-  /// Why the form as a whole was refused; null when its boxes say it.
-  Failure? get refusal {
-    final failure = sending.failure;
-    final fields = _fieldsOf(failure);
-    return fields.isNotEmpty && fields.every((wrong) => boxes.contains(wrong.field)) ? null : failure;
-  }
-
-  static List<FieldFailure> _fieldsOf(Failure? failure) => switch (failure) {
-    ValidationFailure(:final fields) || ApiFailure(:final fields) => fields,
-    _ => const [],
-  };
-
-  FocusNode focusOf(String field) => _focuses[field] ??= FocusNode();
-
-  /// Puts a box where [send] finds it.
-  Widget box(String field, Widget child) => KeyedSubtree(key: _keys[field] ??= GlobalKey(), child: child);
-
   /// The person changed a box.
-  void changed(String field) {
-    if (problemOf(field) != null) setState(() => _changed.add(field));
-  }
+  void changed(String name) => setState(() => boxes.changed(name));
 
-  /// Runs [request] and leads to the first box that is wrong when it was refused.
   Future<void> send(Future<SentTicket?> Function() request) async {
     if (isSending) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      attempt++;
-      _changed.clear();
-    });
-    await request();
-    if (!mounted) return;
-    final wrong = boxes.where((field) => problemOf(field) != null).firstOrNull;
-    if (wrong != null) await leadTo(wrong);
+    unawaited(request());
+    await closeKeyboardOnceSent(() => mounted && sending.isRunning);
   }
 
-  /// Opens the new ticket in place of its form, also of one that was opened again while the ticket was on its way.
-  void openSent(ActionState<SentTicket> state) {
-    if (state case ActionDone(value: SentTicket(:final page?))) leave(() => Go.of(context).to(page, replace: true));
-  }
-
-  /// Scrolls to a [box] and gives it the focus when it can be typed into.
-  Future<void> leadTo(String field, {Duration duration = Motion.change}) async {
-    // A box that is not shown now has no place for its focus.
-    if (_focuses[field] case final focus? when focus.context != null) focus.requestFocus();
-    // The focus first scrolls just far enough for the caret; the sentence under the box is to be seen too.
-    await WidgetsBinding.instance.endOfFrame;
-    final box = _keys[field]?.currentContext;
-    if (box == null || !box.mounted) return;
-    await Scrollable.ensureVisible(box, alignment: 0.05, duration: box.motion(duration), curve: Motion.enterCurve);
+  /// Says what was refused, or opens the new ticket in place of its form, also of one that was opened again while the ticket was
+  /// on its way.
+  void answered(ActionState<SentTicket>? _, ActionState<SentTicket> now) {
+    setState(() => boxes.follow(now.failure));
+    if (now case ActionDone(value: SentTicket(:final page?))) leave(() => Go.of(context).to(page, replace: true));
   }
 
   @override
   void dispose() {
     subject.dispose();
     message.dispose();
-    for (final focus in _focuses.values) {
-      focus.dispose();
-    }
+    boxes.dispose();
     super.dispose();
   }
 
@@ -134,43 +86,43 @@ mixin TicketFormState<W extends ConsumerStatefulWidget> on LeavesOnce<W> {
 
   /// The boxes for [topic], [subject] and [message].
   List<Widget> get ticketFields => [
-    box(
+    boxes.box(
       'category',
       ChoiceField(
         label: 'Topic',
         value: ticketTopicText(topic),
         leading: AppIcon(topic.icon, size: 19, color: context.colors.accentInk),
-        error: problemOf('category'),
-        attempt: attempt,
+        error: boxes['category'],
+        attempt: boxes.attempt,
         onTap: () => unawaited(_chooseTopic()),
       ),
     ),
-    box(
+    boxes.box(
       'subject',
       AppField(
         label: 'Subject',
         controller: subject,
-        focus: focusOf('subject'),
+        focus: boxes.focusOf('subject'),
         hint: 'A few words about the problem',
-        error: problemOf('subject'),
-        attempt: attempt,
+        error: boxes['subject'],
+        attempt: boxes.attempt,
         action: TextInputAction.next,
         capitals: TextCapitalization.sentences,
         formatters: [LengthLimitingTextInputFormatter(ticketSubjectMax)],
         onChanged: (_) => changed('subject'),
       ),
     ),
-    box(
+    boxes.box(
       'message',
       AppField(
         label: 'How can we help?',
         controller: message,
-        focus: focusOf('message'),
+        focus: boxes.focusOf('message'),
         hint: 'Describe what happened',
         // Longer text is refused and not cut: what was pasted would lose its end.
         note: 'Add the order number and the steps you took. Up to ${formatNumber(ticketMessageMax)} characters.',
-        error: problemOf('message'),
-        attempt: attempt,
+        error: boxes['message'],
+        attempt: boxes.attempt,
         lines: 6,
         keyboard: TextInputType.multiline,
         action: TextInputAction.newline,
@@ -209,22 +161,9 @@ class TicketFormFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AppPage(
     bar: const TopBar('New ticket'),
-    bottom: BottomBar(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // On a small phone the keyboard leaves no room for both: while it is open, the boxes go first.
-          Offstage(
-            offstage: MediaQuery.viewInsetsOf(context).bottom > 0,
-            child: Refusal.of(refusal, padding: const EdgeInsets.only(bottom: 12)),
-          ),
-          AppButton(button, onTap: onSend, busy: isSending),
-        ],
-      ),
-    ),
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, 24),
+    child: FormFrame(
+      refusal: Refusal.of(refusal),
+      button: AppButton(button, onTap: onSend, busy: isSending),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,

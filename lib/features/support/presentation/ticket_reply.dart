@@ -27,23 +27,17 @@ import 'package:imei_hub/features/support/domain/reply_box.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_access.dart';
 import 'package:imei_hub/features/support/domain/ticket_chat.dart';
-import 'package:imei_hub/features/support/presentation/ticket_bar.dart';
 import 'package:intl/intl.dart' show Bidi;
 import 'package:material_ui/material_ui.dart';
 
 /// The lower edge of a conversation: the box for a reply, or once the ticket is closed what that means and the way to a new one.
 class TicketReplyBar extends ConsumerWidget {
-  const TicketReplyBar(this.access, {super.key});
+  const TicketReplyBar(this.access, {required this.room, super.key});
 
   final TicketAccess access;
 
-  /// What the messages and this bar share: the height of the phone without its bars, the keyboard and the bar at the top.
-  static double _roomOf(BuildContext context) {
-    final view = MediaQuery.of(context);
-    // The frame of a page keeps the upper bar of the phone from what stands at its lower edge.
-    final above = MediaQueryData.fromView(View.of(context)).viewPadding.top + TicketBar.height;
-    return view.size.height - above - math.max(view.viewInsets.bottom, view.viewPadding.bottom);
-  }
+  /// What the messages and this bar share: the height between the bar at the top and the keyboard or the end of the phone.
+  final double room;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,20 +45,20 @@ class TicketReplyBar extends ConsumerWidget {
     final state = ref.watch(conversationProvider(access));
     if (state is! ConversationReady) return const SizedBox.shrink();
     final chat = state.chat;
-    final view = MediaQuery.of(context);
+    final end = MediaQuery.viewPaddingOf(context).bottom;
+    final room = math.max(0.0, this.room - end);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.over,
         border: Border(top: BorderSide(color: colors.navigationLine)),
       ),
       child: Padding(
-        // The larger of both: a keyboard on its way up is lower than the system bar at first.
-        padding: EdgeInsets.only(bottom: math.max(view.viewInsets.bottom, view.viewPadding.bottom)),
+        padding: EdgeInsets.only(bottom: end),
         child: DefaultTextStyle.merge(
           style: AppType.body.copyWith(color: colors.ink),
           child: chat.reply.closed
-              ? _ClosedNotice(chat.reply, newTicket: () => Go.of(context).to(chat.newTicket))
-              : _ReplyBox(chat, ref.read(conversationProvider(access).notifier)),
+              ? _ClosedNotice(chat.reply, room: room, newTicket: () => Go.of(context).to(chat.newTicket))
+              : _ReplyBox(chat, ref.read(conversationProvider(access).notifier), room: room),
         ),
       ),
     );
@@ -73,10 +67,11 @@ class TicketReplyBar extends ConsumerWidget {
 
 /// The text being written, its files and the button that sends them. What was written stays when it could not be sent.
 class _ReplyBox extends ConsumerStatefulWidget {
-  const _ReplyBox(this.chat, this.controller);
+  const _ReplyBox(this.chat, this.controller, {required this.room});
 
   final TicketChat chat;
   final ConversationController controller;
+  final double room;
 
   @override
   ConsumerState<_ReplyBox> createState() => _ReplyBoxState();
@@ -84,6 +79,9 @@ class _ReplyBox extends ConsumerStatefulWidget {
 
 class _ReplyBoxState extends ConsumerState<_ReplyBox> {
   static const _lines = 5;
+
+  /// With less room than for so many lines, a share of it shows nothing whole: then everything here scrolls together.
+  static const _tight = 8;
   static const _fieldMargin = EdgeInsets.symmetric(horizontal: 16, vertical: 13);
 
   late final TextEditingController _text = TextEditingController(text: widget.chat.reply.draft);
@@ -130,13 +128,14 @@ class _ReplyBoxState extends ConsumerState<_ReplyBox> {
     final problem = _sendingProblem(widget.chat);
     final hasContent = reply.draft.trim().isNotEmpty || attachments.activeCount > 0;
     final full = attachments.activeCount >= maxAttachments;
-    final room = TicketReplyBar._roomOf(context);
     final input = AppType.input.copyWith(color: colors.ink, fontWeight: FontWeight.w400);
-    return Column(
+    final line = context.lineOf(input);
+    final share = widget.room * 0.3;
+    final box = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: math.max(room * 0.3, 0)),
+          constraints: BoxConstraints(maxHeight: widget.room < line * _tight ? double.infinity : share),
           child: SingleChildScrollView(
             reverse: true,
             child: Column(
@@ -187,7 +186,7 @@ class _ReplyBoxState extends ConsumerState<_ReplyBox> {
                       onChanged: widget.controller.write,
                       minLines: 1,
                       // Flutter takes the line breaks out of the text of a field that has only one.
-                      maxLines: (room * 0.3 ~/ context.lineOf(input)).clamp(2, _lines),
+                      maxLines: (share ~/ line).clamp(2, _lines),
                       keyboardType: TextInputType.multiline,
                       textInputAction: TextInputAction.newline,
                       textCapitalization: TextCapitalization.sentences,
@@ -212,6 +211,10 @@ class _ReplyBoxState extends ConsumerState<_ReplyBox> {
           ),
         ),
       ],
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: widget.room),
+      child: SingleChildScrollView(reverse: true, child: box),
     );
   }
 }
@@ -345,9 +348,10 @@ class _ChosenFile extends StatelessWidget {
 
 /// Says that the ticket takes no more replies, what became of the one being written, and where to go on.
 class _ClosedNotice extends StatelessWidget {
-  const _ClosedNotice(this.reply, {required this.newTicket});
+  const _ClosedNotice(this.reply, {required this.room, required this.newTicket});
 
   final ReplyBox reply;
+  final double room;
   final VoidCallback newTicket;
 
   @override
@@ -355,7 +359,7 @@ class _ClosedNotice extends StatelessWidget {
     final colors = context.colors;
     final soft = AppType.small.copyWith(color: colors.inkSoft);
     return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: TicketReplyBar._roomOf(context) * 0.65),
+      constraints: BoxConstraints(maxHeight: room * 0.65),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: RiseIn(

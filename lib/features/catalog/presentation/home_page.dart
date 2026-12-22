@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
@@ -109,18 +110,34 @@ class _HomePageState extends ConsumerState<HomePage> {
       onNotification: (note) => _onPage(note, bar: bar),
       child: Stack(
         children: [
-          PullToRefresh(
-            top: bar,
-            onStage: true,
-            onRefresh: _refresh,
-            child: ListView.builder(
-              padding: EdgeInsets.zero,
-              physics: const AlwaysScrollableScrollPhysics(),
-              itemCount: content.length,
-              itemBuilder: (_, index) => content[index],
+          Semantics(
+            container: true,
+            explicitChildNodes: true,
+            sortKey: const OrdinalSortKey(1),
+            child: PullToRefresh(
+              top: bar,
+              onStage: true,
+              onRefresh: _refresh,
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: content.length,
+                itemBuilder: (_, index) => content[index],
+              ),
             ),
           ),
-          Positioned(top: 0, left: 0, right: 0, child: HomeBar(_stage)),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            // Painted over the page, but read before it.
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              sortKey: const OrdinalSortKey(0),
+              child: HomeBar(_stage),
+            ),
+          ),
         ],
       ),
     );

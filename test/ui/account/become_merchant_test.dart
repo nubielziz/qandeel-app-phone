@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../support/live.dart';
 import '../support/pump.dart';
+import '../support/spoken.dart';
 import 'account_support.dart';
 
 const _send = 'Chat on WhatsApp';
@@ -106,6 +107,7 @@ Email address: omar@example.com
 Phone number: +962 790000001
 Country: Jordan''');
     expect(find.text('Send the message in WhatsApp'), findsOneWidget);
+    expect(spoken('Send the message in WhatsApp'), findsOne);
     // The API gets nothing of it.
     expect({for (final request in screen.api.requests) request.path}, {'/store/v1/config'});
   });
@@ -252,6 +254,7 @@ Country: Jordan''');
     await screen.show(_page());
     await screen.tap(find.text(_send));
     expect(find.text('You can also message this number on WhatsApp: +20 12 3456 7890'), findsOneWidget);
+    expect(spoken('WhatsApp did not open'), findsOne);
     await screen.tap(find.text('Copy the number'));
     expect(copied, ['+20 12 3456 7890']);
     expect(find.text('Number copied'), findsOneWidget);

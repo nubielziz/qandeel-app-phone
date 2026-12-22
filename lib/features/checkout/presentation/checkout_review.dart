@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/device/app_lock.dart';
@@ -76,8 +78,7 @@ class CheckoutReview extends ConsumerStatefulWidget {
 
 class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
   final _handover = GlobalKey<HandoverSourceState>();
-  final _boxes = FormBoxes();
-  int _attempt = 0;
+  final _boxes = FormBoxes(const []);
   bool _confirming = false;
 
   /// The button of the empty page has paid nothing, so nothing grows out of it.
@@ -107,13 +108,14 @@ class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
   Future<void> _pay(String due) async {
     final open = _open;
     if (open == null || _confirming) return;
-    setState(() => _attempt++);
     final agreed = open.checkout.consent.missing.every(open.accepted.contains);
     if (agreed && open.choice is BalanceChoice && !await _confirm(due)) return;
     await _checkout.pay();
     if (!mounted) return;
     final missing = _open?.unticked ?? const <ConsentPurpose>{};
-    if (missing.isNotEmpty) _boxes.reveal(open.checkout.consent.requiredPurposes.firstWhere(missing.contains).name);
+    if (missing.isNotEmpty) {
+      setState(() => _boxes.leadTo(open.checkout.consent.requiredPurposes.firstWhere(missing.contains).name));
+    }
   }
 
   Future<bool> _confirm(String due) async {
@@ -127,92 +129,81 @@ class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final open = widget.state;
-    final balance = open?.choice is BalanceChoice;
-    final due = open == null ? '' : moneyText(ref, open.checkout.usd.gross);
-    final total = open == null || balance ? due : moneyText(ref, open.checkout.display.gross);
-    final unticked = open?.unticked.isNotEmpty ?? false;
-    final colors = context.colors;
-    return AppPage(
-      bar: const TopBar('Review and pay'),
-      bottom: CheckoutBar(
-        problem: open?.problem,
-        onReopen: () => widget.onRestart(open?.restart),
-        button: HandoverSource(
-          key: _handover,
-          child: PayGuard(
-            // In dollars: another way to pay only writes the same price in another currency.
-            amount: open == null ? null : due,
-            onPay: open?.choice == null ? null : () => unawaited(_pay(due)),
-            builder: (pay) => AppButton(
-              open == null ? 'Pay' : 'Pay $total',
-              icon: LucideIcons.lock,
-              large: true,
-              busy: open?.payment is PaymentSending,
-              onTap: pay,
-            ),
-          ),
+  Widget build(BuildContext context) => AppPage(
+    bar: const TopBar('Review and pay'),
+    child: LoadingSwap(
+      ready: widget.state != null,
+      waiting: const _ReviewBones(),
+      child: switch (widget.state) {
+        null => const SizedBox.shrink(),
+        final open => Column(
+          children: [
+            _PriceLock(open.checkout.expiresAt),
+            Expanded(child: _form(open)),
+          ],
         ),
-        note: Semantics(
-          liveRegion: unticked,
-          child: Text(
-            unticked
-                ? 'Tick the boxes in red to continue.'
-                : balance
-                ? 'Paid from your store balance.'
-                : 'We never see your card details.',
-            textAlign: TextAlign.center,
-            style: unticked
-                ? AppType.caption.copyWith(fontWeight: FontWeight.w600, color: colors.danger)
-                : AppType.caption.copyWith(color: colors.inkFaint),
+      },
+    ),
+  );
+
+  Widget _form(CheckoutOpen open) {
+    final balance = open.choice is BalanceChoice;
+    final due = moneyText(ref, open.checkout.usd.gross);
+    final unticked = open.unticked.isNotEmpty;
+    return FormFrame(
+      padding: const EdgeInsets.fromLTRB(AppPage.side, 12, AppPage.side, 24),
+      refusal: checkoutRefusal(context, open.problem, onReopen: () => widget.onRestart(open.restart)),
+      button: HandoverSource(
+        key: _handover,
+        child: PayGuard(
+          // In dollars: another way to pay only writes the same price in another currency.
+          amount: due,
+          onPay: open.choice == null ? null : () => unawaited(_pay(due)),
+          builder: (pay) => AppButton(
+            'Pay ${balance ? due : moneyText(ref, open.checkout.display.gross)}',
+            icon: LucideIcons.lock,
+            large: true,
+            busy: open.payment is PaymentSending,
+            onTap: pay,
           ),
         ),
       ),
-      child: LoadingSwap(
-        ready: open != null,
-        waiting: const _ReviewBones(),
-        child: open == null
-            ? const SizedBox.shrink()
-            : Column(
-                children: [
-                  _PriceLock(open.checkout.expiresAt),
-                  Expanded(
-                    // What is on its way cannot be changed any more.
-                    child: AbsorbPointer(absorbing: open.payment is PaymentSending, child: _content(open)),
-                  ),
-                ],
+      last: Semantics(
+        liveRegion: unticked,
+        child: Text(
+          unticked
+              ? 'Tick the boxes in red to continue.'
+              : balance
+              ? 'Paid from your store balance.'
+              : _cardNote,
+          style: unticked ? TextStyle(fontWeight: FontWeight.w600, color: context.colors.danger) : null,
+        ),
+      ),
+      // What is on its way cannot be changed any more.
+      child: AbsorbPointer(
+        absorbing: open.payment is PaymentSending,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.onSeeStatus case final onSeeStatus?) ...[
+              InfoStrip(
+                'You already opened a payment page for this order. If you paid there, do not pay again.',
+                action: LinkButton('See the payment', onTap: onSeeStatus),
               ),
+              const SizedBox(height: 12),
+            ],
+            _OrderCard(open.checkout, art: checkoutArt(widget.art, open.checkout)),
+            const _Heading('Payment method'),
+            _WaysToPay(open, onChoose: _checkout.choose, onRestart: () => widget.onRestart(open.restart)),
+            _Agreements(open, boxes: _boxes, onAccept: _checkout.accept, onMarketing: _checkout.setMarketing),
+          ],
+        ),
       ),
     );
   }
-
-  Widget _content(CheckoutOpen open) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(AppPage.side, 12, AppPage.side, 24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.onSeeStatus case final onSeeStatus?) ...[
-          InfoStrip(
-            'You already opened a payment page for this order. If you paid there, do not pay again.',
-            action: LinkButton('See the payment', onTap: onSeeStatus),
-          ),
-          const SizedBox(height: 12),
-        ],
-        _OrderCard(open.checkout, art: checkoutArt(widget.art, open.checkout)),
-        const _Heading('Payment method'),
-        _WaysToPay(open, onChoose: _checkout.choose, onRestart: () => widget.onRestart(open.restart)),
-        _Agreements(
-          open,
-          attempt: _attempt,
-          boxes: _boxes,
-          onAccept: _checkout.accept,
-          onMarketing: _checkout.setMarketing,
-        ),
-      ],
-    ),
-  );
 }
+
+const _cardNote = 'We never see your card details.';
 
 class _Heading extends StatelessWidget {
   const _Heading(this.title);
@@ -458,16 +449,9 @@ class _WalletTile extends StatelessWidget {
 
 /// The boxes to tick before the payment. One that is missing says so and gets the focus.
 class _Agreements extends StatefulWidget {
-  const _Agreements(
-    this.open, {
-    required this.attempt,
-    required this.boxes,
-    required this.onAccept,
-    required this.onMarketing,
-  });
+  const _Agreements(this.open, {required this.boxes, required this.onAccept, required this.onMarketing});
 
   final CheckoutOpen open;
-  final int attempt;
   final FormBoxes boxes;
   final void Function(ConsentPurpose purpose, bool accepted) onAccept;
   final ValueChanged<bool> onMarketing;
@@ -532,7 +516,7 @@ class _AgreementsState extends State<_Agreements> {
               // What the shop has already recorded is not taken back here.
               onChanged: granted.contains(purpose) ? null : (on) => widget.onAccept(purpose, on),
               error: unticked.contains(purpose) ? 'Tick this box to continue.' : null,
-              attempt: widget.attempt,
+              attempt: widget.boxes.attempt,
             ),
           ),
       if (!requiredPurposes.contains(ConsentPurpose.marketing) && !granted.contains(ConsentPurpose.marketing))
@@ -558,9 +542,10 @@ class _ReviewBones extends StatelessWidget {
   const _ReviewBones();
 
   @override
-  Widget build(BuildContext context) => const SingleChildScrollView(
-    physics: NeverScrollableScrollPhysics(),
+  Widget build(BuildContext context) => const FormFrame(
     padding: EdgeInsets.fromLTRB(AppPage.side, 2, AppPage.side, 24),
+    button: AppButton('Pay', icon: LucideIcons.lock, large: true, onTap: null),
+    last: Text(_cardNote),
     child: Breathing(
       label: 'Loading the checkout',
       child: Column(

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
@@ -168,7 +169,7 @@ void main() {
 
     testScreen('comes into view when the form moves the focus to it, and can still be edited', (screen) async {
       form = _Form(_field(OrderFieldType.imei), _imei)..above = 1100;
-      await screen.show(form.page);
+      await screen.show(BoxInView(child: form.page));
       expect(screen.tester.getRect(find.byType(ImeiBoxes)).top, greaterThan(designPhone.height));
       form.focus.requestFocus();
       await screen.pass();
@@ -269,11 +270,26 @@ void main() {
       expect(required.sent, isEmpty);
     });
 
-    testScreen('comes into view when the form moves the focus to it', (screen) async {
-      final form = _Form(_field(OrderFieldType.select, options: ['Black', 'Gold']))..above = 1100;
-      await screen.show(form.page);
+    testScreen('comes into view when its form leads to it', (screen) async {
+      final boxes = FormBoxes(const []);
+      addTearDown(boxes.dispose);
+      await screen.show(
+        partsPage([
+          const SizedBox(height: 1100),
+          boxes.box(
+            'color',
+            OrderFieldBox(
+              field: _field(OrderFieldType.select, options: ['Black', 'Gold']),
+              value: '',
+              focus: boxes.focusOf('color'),
+              onChanged: (_) {},
+            ),
+          ),
+          const SizedBox(height: 900),
+        ]),
+      );
       expect(screen.tester.getRect(find.byType(ChoiceField)).top, greaterThan(designPhone.height));
-      form.focus.requestFocus();
+      boxes.leadTo('color');
       await screen.pass();
       expect(screen.tester.getRect(find.byType(ChoiceField)).bottom, lessThan(designPhone.height));
     });

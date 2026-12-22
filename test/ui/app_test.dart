@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/launch/launch_mark.dart';
 import 'package:imei_hub/app/ui/launch/launch_page.dart';
+import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/navigation/app_stage.dart';
 import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
 import 'package:imei_hub/app/ui/navigation/shell.dart';
@@ -435,6 +437,41 @@ void main() {
       expect(opacity(tester, AppTab.wallet), 1);
       expect(find.text('home 0'), findsNothing);
       expect(tester.hasRunningAnimations, isFalse);
+    });
+
+    testWidgets('a keyboard goes through the page first and then once through the bar', (tester) async {
+      usePhone(tester);
+      Widget button(String label) => Expanded(
+        child: Pressable(
+          onTap: () {},
+          child: SizedBox(height: 60, child: Text(label)),
+        ),
+      );
+      await tester.pumpWidget(
+        themed(
+          Shell(
+            pageOf: (_) => Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                for (final row in ['1', '2']) Row(children: [button('left $row'), button('right $row')]),
+              ],
+            ),
+          ),
+        ),
+      );
+      final stops = <String>[];
+      for (var i = 0; i < 8; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        stops.add(
+          find.semantics
+              .byPredicate((node) => node.flagsCollection.isFocused == Tristate.isTrue)
+              .evaluate()
+              .single
+              .label,
+        );
+      }
+      expect(stops, ['left 1', 'right 1', 'left 2', 'right 2', 'Home', 'Services', 'Orders', 'Wallet']);
     });
 
     testWidgets('tell a screen reader which one is open and how many orders run', (tester) async {
