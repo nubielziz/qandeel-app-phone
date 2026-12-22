@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:flutter_riverpod/misc.dart' show Override, ProviderListenable;
 import 'package:imei_hub/core/antibot/human_check.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/environment.dart';
@@ -21,16 +21,22 @@ import 'local_backend.dart';
 
 /// The whole app without a screen on the real network: one phone with its own address, cookies and stores.
 final class RealApp {
-  /// The app opened again on the same phone gets the [secureStore] of the first time.
-  RealApp({MemorySecureStore? secureStore, AppEnvironment? environment})
-    : secureStore = secureStore ?? MemorySecureStore() {
+  /// The app opened again on the same phone gets the [secureStore] and the [jsonStore] of the first time. [overrides] is what the
+  /// screens need of the phone.
+  RealApp({
+    MemorySecureStore? secureStore,
+    MemoryJsonStore? jsonStore,
+    AppEnvironment? environment,
+    List<Override> overrides = const [],
+  }) : secureStore = secureStore ?? MemorySecureStore(),
+       jsonStore = jsonStore ?? MemoryJsonStore() {
     final settings = environment ?? LocalBackend.instance.environment;
     container = ProviderContainer.test(
       retry: (_, _) => null,
       overrides: [
         environmentProvider.overrideWithValue(settings),
         secureStoreProvider.overrideWithValue(this.secureStore),
-        jsonStoreProvider.overrideWithValue(MemoryJsonStore()),
+        jsonStoreProvider.overrideWithValue(this.jsonStore),
         humanCheckProvider.overrideWithValue(const _DevelopmentCheck()),
         externalLauncherProvider.overrideWithValue(launcher),
         apiClientProvider.overrideWith(
@@ -42,11 +48,13 @@ final class RealApp {
             adapter: network,
           ),
         ),
+        ...overrides,
       ],
     );
   }
 
   final MemorySecureStore secureStore;
+  final MemoryJsonStore jsonStore;
   final FakeLauncher launcher = FakeLauncher();
   final PhoneNetwork network = PhoneNetwork();
   late final ProviderContainer container;
