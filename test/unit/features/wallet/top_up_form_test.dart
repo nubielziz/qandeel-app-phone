@@ -249,6 +249,19 @@ void main() {
       expect(keys(), hasLength(1));
     });
 
+    test('being asked to slow down says nothing about it: the same top-up still goes again', () async {
+      app.api
+        ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
+        ..problem('POST', topUpsRoute, 429, 'RATE_LIMITED')
+        ..reply('POST', topUpsRoute, topUpJson());
+      await send();
+      await send(wallet: full());
+      expect((failure() as ApiFailure).isRateLimited, isTrue);
+      expect(await send(wallet: full()), isA<TopUpCreated>());
+      expect(keys(), hasLength(3));
+      expect(keys().toSet(), hasLength(1));
+    });
+
     test('a refusal of the same top-up ends that', () async {
       app.api
         ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())

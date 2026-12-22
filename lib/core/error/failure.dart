@@ -160,6 +160,9 @@ final class ApiFailure extends Failure {
   @override
   bool get isOutcomeUnknown => status >= 500 || code == ApiCodes.idempotencyInProgress;
 
+  /// Whether this says what became of a write. Being asked to slow down says nothing about an earlier send of it.
+  bool get isVerdict => !isOutcomeUnknown && !isRateLimited;
+
   /// The first problem of a field, by its exact path.
   FieldFailure? field(String path) {
     for (final failure in fields) {

@@ -169,7 +169,13 @@ final class TopUpFormController extends AccountActionNotifier<TopUpStart> {
           if (failure.isOutcomeUnknown || (failure is ApiFailure && (failure.status == 409 || failure.status == 422))) {
             views.refresh();
           }
-          if (!isOver(ref)) _unanswered = failure.isOutcomeUnknown ? (amount: typed, methodId: method.id) : null;
+          if (!isOver(ref)) {
+            if (failure.isOutcomeUnknown) {
+              _unanswered = (amount: typed, methodId: method.id);
+            } else if (failure is ApiFailure && failure.isVerdict) {
+              _unanswered = null;
+            }
+          }
           rethrow;
         }
         views.refresh();
