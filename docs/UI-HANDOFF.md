@@ -1,7 +1,7 @@
 # From the logic to the screens
 
-For whoever builds the screens. What each screen takes from the code, and the traps that no signature shows. The logic is still growing: a feature is
-described here when it is merged (`PROGRESS.md` says which are). The doc comments of the controllers are the reference; this file only says where to look.
+For whoever builds the screens. What each screen takes from the code, and the traps that no signature shows. The logic of every feature is on `main`; a merge
+that changes something for the screens also changes this file. The doc comments of the controllers are the reference; this file only says where to look.
 
 ## Where the screens live
 
@@ -39,6 +39,9 @@ described here when it is merged (`PROGRESS.md` says which are). The doc comment
 | `SignedIn(account)` | everything; `account.family` picks retail or merchant screens |
 | `SessionUnreachable(failure)` | `failureText(failure)` (the shop cannot be reached, or the device is locked and keeps its secure store closed) with `restore()` as "try again"; nothing is lost |
 
+**A temporary password.** `account.mustChangePassword` can be true for a signed-in account too (the team gave it a password, and it signed in by link). Then every account screen gives way to the password form
+(`passwordChangeProvider`) with a warning above it, as on the website; a successful change reads the account again and the flag is gone.
+
 What an account may see comes from its getters: `canUseInvoices`, `canSeeApiKeys`, `canSetNotificationPreferences`, `canUseTwoFactor`, `canRequestErasure`, `isEmailVerified`. `signOut()` ends the session.
 
 **Anti-bot check.** Six forms need it: sign in, forgot password, sign-in link, sign up, open a checkout, ticket without an account. The controllers fetch the token themselves. The form has to
@@ -60,10 +63,10 @@ What comes after a successful step is never in the controller: watch the session
 | Sign up | `signUpProvider.notifier.submit(details, email:, password:)` with `PersonDetails` | needs the anti-bot check. The failure lists the wrong boxes in the order they are drawn: focus the first. Choosing a country: `details.choosingCountry(code)` |
 | Emailed links | `appLinksProvider.fromEmailedLink(pasted)` gives the destination with its token | An email opens the website, so every one of the next three screens needs a box to paste the link |
 | Sign-in link | `linkSignInProvider.notifier.submit(token, claimGuestOrders: true)` | A link works once: ask "sign in?" with a button, never run it by itself. Done is a `LinkExchange`: claimed orders, `claimBusy`, `openedFor` ("You are signed in as …. Not you? Sign out"), `unfinished`. Call `reset()` when the result was shown, and before another link |
-| Finish a sign-up | `finishSignUpProvider.notifier.submit(details, password)` | when `unfinished` is not null: the form starts with these details. `alreadyFinished` = it was finished elsewhere and what was typed is not saved |
+| Finish a sign-up | `finishSignUpProvider.notifier.submit(details, password)` | when `unfinished` is not null: the form starts with these details. `alreadyFinished` = the account already has a password, so nothing is left to finish. Say only that: after a lost answer it can be the one just typed |
 | Set a password by link | `setPasswordProvider.notifier.submit(token, password, confirmation)` | signs nobody in: lead to the sign-in |
-| Verify an address | `verifyEmailProvider.notifier.submit(token)` | with a button too. While signed out, say afterwards that the address is confirmed and offer the sign-in |
-| "Send the verification email again" | `verificationResendOfferedProvider`, `resendVerificationProvider.notifier.submit()` | `alreadyVerified` is a success too |
+| Verify an address | `verifyEmailProvider.notifier.submit(token)` | with a button too. While signed out, say afterwards that the address is confirmed, that an account with a password gets an email to choose a new one, and offer the sign-in |
+| "Send the verification email again" | `verificationResendOfferedProvider`, `resendVerificationProvider.notifier.submit()` | `alreadyVerified` is a success too. Warn **before** sending: the link has to be copied and pasted here while signed in. Opened in a browser that is not signed in it proves only the mailbox, so the password and the two-step sign-in are removed, every device is signed out and an email asks for a new password |
 | Apply for a merchant account | `merchantWhatsAppProvider`, `merchantApplicationProvider.notifier.submit(details, email:)` | opens WhatsApp with the message typed in. Done(false) = it did not open: show the number. No number = lead to support |
 
 ## Shop settings
@@ -71,7 +74,7 @@ What comes after a successful step is never in the controller: watch the session
 | Need | Take |
 |---|---|
 | Settings (service types on show, legal documents, payment methods) | `shopConfigProvider` |
-| The menu | `shopMenuProvider`: each item has its `destination`, a `label` or null, and `text`; null = the app's own words for this kind |
+| The menu | `shopMenuProvider`: each item has its `destination`, a `label` or null, and `text`; null = the app's own words for this kind (the shop's: `lib/i18n/messages/common.ts`) |
 | Contact | `ShopConfig.contact`: links with `kind` and `text`, opened with `externalLauncherProvider.openOutside(link.address)`; an empty list = no contact block |
 | Currency of public prices; choose another | `currencyProvider`, `.notifier.choose(code)` |
 | Countries of a form | `offeredCountriesProvider`; search with `searchCountries`, dial codes with `dialCountries` |
@@ -92,7 +95,7 @@ A `ShopLabel` is a small coloured word: `text` on `color`, written in black when
 | What only a search has | `catalogSearchInfoProvider(query)` | `didYouMean`; `truncated` = "showing the best matches"; `imei` = an IMEI was typed: offer the IMEI services with it. Nothing found: `popularSearchesProvider` |
 | Rows under category titles | `groupByCategory(items)` | only for `ServiceSort.group` |
 | Categories filter | `categoryMenuProvider(query)` | with the number of matches of a search |
-| Every category | `categoriesChosenFirstProvider` for a menu, `topCategoriesProvider` for the card of the home page | `name` and `label` can be staff's; an empty list = no card |
+| Every category | `categoriesChosenFirstProvider` for a menu, `topCategoriesProvider` for the card of the home page | `name` and `label` can be staff's; an empty list = no card. The API has no picture of a category: the shop picks a logo by the name (`categoryMark` in `components/store/home-hero/categories-view.ts`) |
 | A service | `servicePageProvider((slug:, buyerCountry:, region:))` | null = not on sale. Under the price: `priceNotes(unit, rule)`. The order starts in the checkout (customers) or in the order form (merchants) |
 | Search box | `suggestionsProvider.notifier`: `open(text)` when it opens, `type(text)` on every change, `submit(text)` when a search or an option is chosen; what to draw: `searchOptionsProvider` | an option says what to do: a text searches, a service opens its page, a filter opens `queryForFilter(value, filter)`. `completionParts` and `titleParts` say which part is typed or marked |
 | Recent searches | `recentSearchesProvider.notifier.add / clear` | kept on the device; an IMEI, an email or a number is never kept |
@@ -134,7 +137,8 @@ category of the query.
 | Toasts | `ref.listen(notificationToastProvider, …)` in the app's shell, without `fireImmediately` | each state that is not null is shown once: `ItemToast` or `SummaryToast(count)`. The inbox screen calls `screenOpened()` and `screenClosed()` on its notifier |
 | A merchant's emails | `notificationPreferencesProvider`, `saveNotificationPreferencesProvider.notifier.save(threshold:, email:)` | only with `account.canSetNotificationPreferences`. A refused switch: `eventFailures` of the notifier; a wrong amount: the field `lowBalanceThreshold` |
 
-The names of categories and events are words of the screens; the API sends only `category` and `event`.
+The names of categories and events are words of the screens; the API sends only `category` and `event`. The shop's are `categories` in `lib/i18n/messages/notifications.ts` and `eventList` in
+`merchant-settings.ts`.
 
 ## Wallet, adding funds and invoices
 
@@ -155,7 +159,7 @@ Every amount here is in US dollars. The website may add an estimate in the shop'
 | Sentences of a refusal | `topUpRefusals(failure, TopUpAction.…, method:, limits:)` | each has a `field`, or null for the whole form. Show them after the first try to send, not while typing |
 | Lists and one top-up | `latestTopUpsProvider` (ten), `topUpsProvider` (`PagedState`), `topUpProvider(id)` | `awaitsReceipt` = offer receipt and cancel; `instructionsToShow`; `paymentPage` = offer to continue the payment (`externalLauncherProvider.openInBrowserTab`); `rejectionReason` is plain text |
 | Receipt, cancel | `topUpReceiptProvider(id)`, `topUpCancelProvider(id)` | the file first goes up with `fileUploadProvider`, which gives the `fileId` |
-| Back from the payment page | `returnCheckProvider(id)` | watch it when `AppDestination.wallet` names a `returnedTopUp`, and after `TopUpPaymentOpened`. It asks by itself and stops at an answer or after two minutes in front (`CheckTimedOut`) |
+| Back from the payment page | `returnCheckProvider(id)` | watch it when `AppDestination.wallet` names a `returnedTopUp`, and after `TopUpPaymentOpened`. It asks by itself and stops at an answer or after two minutes in front (`CheckTimedOut`). A confirmed card payment is credited only some minutes later (ten by default): until then it is `PaymentInReview`, and running out of time there is no failure |
 
 **Merchants** add funds by paying an invoice:
 

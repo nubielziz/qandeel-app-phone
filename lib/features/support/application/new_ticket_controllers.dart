@@ -9,6 +9,7 @@ import 'package:imei_hub/core/links/ticket_links.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/files/application/files_controllers.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/support/application/attachment_uploads.dart';
 import 'package:imei_hub/features/support/application/support_providers.dart';
@@ -20,13 +21,7 @@ import 'package:imei_hub/features/support/domain/ticket_forms.dart';
 const _signedOut = ApiFailure(status: 401, code: ApiCodes.unauthorized);
 
 /// Opens a ticket without an account. Every attempt asks for a new anti-bot token, and nothing is sent twice by itself.
-final class GuestTicketController extends ActionNotifier<SentTicket> {
-  @override
-  ActionState<SentTicket> build() {
-    ref.watch(accountScopeOrNullProvider);
-    return super.build();
-  }
-
+final class GuestTicketController extends AccountActionNotifier<SentTicket> {
   /// What became of the ticket, or null when it failed or one is being sent. Signed out, its token is kept on the device.
   Future<SentTicket?> send(GuestTicketForm form) => perform(() async {
     final problems = form.check();
@@ -43,11 +38,10 @@ final class GuestTicketController extends ActionNotifier<SentTicket> {
       AppDestination? page;
       if (created.access case TicketByToken(:final token)) {
         page = createdTicketDestination(AccountFamily.store, token: token, id: null);
-        // `ref` is dead once somebody signed in or out: then nothing is added.
-        if (signedOut && ref.mounted) {
+        // Nothing is added once somebody signed in.
+        if (signedOut && !isOver(ref)) {
           try {
             await tickets.remember(token, label: created.number);
-            if (ref.mounted) ref.invalidate(guestTicketListProvider);
           } on Object {
             // The ticket is open already: a device that cannot store its token must not hide it.
           }
@@ -101,10 +95,9 @@ final newTicketFilesProvider = NotifierProvider.autoDispose<NewTicketFilesContro
 );
 
 /// Opens a ticket of the signed-in account with the files of [newTicketFilesProvider].
-final class NewTicketController extends ActionNotifier<SentTicket> {
+final class NewTicketController extends AccountActionNotifier<SentTicket> {
   @override
   ActionState<SentTicket> build() {
-    ref.watch(accountScopeOrNullProvider);
     // The chosen files live as long as the form.
     ref.listen(newTicketFilesProvider, (_, _) {});
     return super.build();
@@ -124,7 +117,7 @@ final class NewTicketController extends ActionNotifier<SentTicket> {
     final alive = ref.keepAlive();
     try {
       final created = await repository.open(family, form, fileIds: files.fileIds);
-      if (ref.mounted) {
+      if (!isOver(ref)) {
         ref.read(newTicketFilesProvider.notifier).clear();
         if (ref.read(ticketListProvider.exists)) unawaited(ref.read(ticketListProvider.notifier).refresh());
       }

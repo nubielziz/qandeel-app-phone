@@ -1,11 +1,12 @@
 /// A decoded JSON object.
 typedef Json = Map<String, dynamic>;
 
-/// The decoder of an object answer: `decode: object(OrderDto.fromJson)`.
+/// Reads an object answer: `decode: (json) => object(OrderDto.fromJson)(json).toDomain()`. The conversion belongs inside the
+/// decoder: a wrong time or amount in the answer becomes a failure only there.
 T Function(Object? json) object<T>(T Function(Json json) fromJson) =>
     (json) => fromJson(json! as Json);
 
-/// The decoder of an array answer that is not a paged list.
+/// Reads an array answer that is not a paged list.
 List<T> Function(Object? json) listOf<T>(T Function(Json json) fromJson) =>
     (json) => [for (final item in json! as List<dynamic>) fromJson(item as Json)];
 

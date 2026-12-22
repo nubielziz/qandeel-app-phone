@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/cache/cached_resource.dart';
@@ -22,6 +24,37 @@ final class _Dates extends CachedNotifier<DateTime> {
 
 final _datesProvider = AsyncNotifierProvider<_Dates, DateTime>(_Dates.new);
 
+/// A choice the answer depends on, like the currency of the prices.
+final class _Choice extends Notifier<String> {
+  @override
+  String build() => 'a';
+
+  void choose(String choice) => state = choice;
+}
+
+final _choiceProvider = NotifierProvider<_Choice, String>(_Choice.new);
+
+/// The resource watches what is worked out from the choice: it follows a change when it runs again, not at once.
+final _keyProvider = Provider<String>((ref) => ref.watch(_choiceProvider));
+
+/// What the "API" answers for each choice.
+final _answers = <String, Future<Object?> Function()>{};
+
+final class _ChosenDates extends CachedNotifier<DateTime> {
+  @override
+  CachedResource<DateTime> resource() {
+    final key = ref.watch(_keyProvider);
+    return CachedResource(
+      store: ref.watch(jsonStoreProvider),
+      key: 'dates.$key',
+      load: () => _answers[key]!(),
+      decode: (json) => parseTime((json! as Json)['at'] as String),
+    );
+  }
+}
+
+final _chosenDatesProvider = AsyncNotifierProvider<_ChosenDates, DateTime>(_ChosenDates.new);
+
 void main() {
   const good = {'at': '2026-12-01T10:00:00.000Z'};
   const wrong = {
@@ -44,5 +77,25 @@ void main() {
       expect(app.container.read(_datesProvider).value, DateTime.utc(2026, 12, 1, 10), reason: 'it stays on screen');
       expect((await app.jsonStore.read('dates') as Json?)?['data'], good, reason: 'the good copy stays on disk');
     });
+  });
+
+  test('a failure in the turn in which something else is chosen is not told of the new choice', () async {
+    final app = TestApp()..container.listen(_chosenDatesProvider, (_, _) {}, onError: (_, _) {});
+    _answers['a'] = () async => throw const NetworkFailure();
+    await expectLater(app.container.read(_chosenDatesProvider.future), throwsA(isA<NetworkFailure>()));
+
+    final (again, next) = (Completer<Object?>(), Completer<Object?>());
+    _answers['a'] = () => again.future;
+    _answers['b'] = () => next.future;
+    final refreshing = app.container.read(_chosenDatesProvider.notifier).refresh();
+    app.container.read(_choiceProvider.notifier).choose('b');
+    again.completeError(const NetworkFailure());
+    expect(await refreshing, isA<NetworkFailure>());
+    await pumpEventQueue();
+    expect(app.container.read(_chosenDatesProvider).isLoading, isTrue);
+
+    next.complete(good);
+    await pumpEventQueue();
+    expect(app.container.read(_chosenDatesProvider).value, DateTime.utc(2026, 12, 1, 10));
   });
 }

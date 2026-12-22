@@ -110,6 +110,17 @@ void main() {
     );
   });
 
+  // Only inside the decoder of a call does a wrong time or amount of an answer become a failure.
+  test('an answer becomes a domain object inside the decoder', () {
+    final bare = RegExp(r'decode(?:Item)?: (?:object|listOf)\(.*');
+    final found = [
+      for (final file in files)
+        for (final match in bare.allMatches(file.readAsStringSync()))
+          if (file.path.contains('/data/')) '${file.path}: ${match[0]}',
+    ];
+    expect(found, isEmpty);
+  });
+
   // Riverpod keeps the value of an asynchronous provider when it builds again, so the data of an account would outlive a
   // sign-out. `RefreshableNotifier` and `PagedNotifier` start empty.
   test('nothing of an account is kept in an asynchronous provider', () {

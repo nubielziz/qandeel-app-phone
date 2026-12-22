@@ -8,6 +8,7 @@ import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/state/refreshable_notifier.dart';
 import 'package:imei_hub/features/account/application/account_providers.dart';
 import 'package:imei_hub/features/account/domain/telegram.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 /// The connection of the account with the shop's bot. "I have connected" is `refresh()`.
@@ -36,12 +37,11 @@ final class TelegramController extends RefreshableNotifier<TelegramState> {
         final status = await repository.telegramStatus(cancellation: cancellation);
         if (cancellation.isCancelled) throw const CancelledFailure();
         return telegramAfterRead(state.value, status, clock());
-      } on CancelledFailure {
-        rethrow;
       } on Failure {
+        if (cancellation.isCancelled) rethrow;
         // A card that was never read is not offered; one on screen stays as it is.
         final shown = state.value;
-        if (cancellation.isCancelled || (shown != null && shown is! TelegramUnavailable)) rethrow;
+        if (shown != null && shown is! TelegramUnavailable) rethrow;
         return const TelegramState.unavailable();
       }
     };

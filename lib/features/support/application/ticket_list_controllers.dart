@@ -138,5 +138,7 @@ final unreadTicketsProvider = NotifierProvider<UnreadTicketsController, bool>(Un
 /// The tickets a guest opened on this device, newest first; none while someone is signed in.
 final guestTicketListProvider = FutureProvider.autoDispose<List<AccessToken>>((ref) async {
   if (!ref.watch(signedOutProvider)) return const [];
-  return ref.watch(guestTicketsProvider).all();
+  final tickets = ref.watch(guestTicketsProvider);
+  ref.onDispose(tickets.changed.listen((_) => ref.invalidateSelf()).cancel);
+  return tickets.all();
 });

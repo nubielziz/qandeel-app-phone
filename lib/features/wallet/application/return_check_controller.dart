@@ -5,6 +5,7 @@ import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/wallet/application/top_up_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/return_check.dart';
@@ -13,7 +14,7 @@ import 'package:imei_hub/features/wallet/domain/return_check.dart';
 /// and again while the app is in front, until it is final or two minutes passed.
 ///
 /// The payment page hides the app, so the two minutes start again when the app comes back, also after they ran out.
-final class ReturnCheckController extends Notifier<ReturnCheck> {
+final class ReturnCheckController extends Notifier<ReturnCheck> with BuildLife<ReturnCheck> {
   ReturnCheckController(this.id);
 
   final int id;
@@ -59,16 +60,17 @@ final class ReturnCheckController extends Notifier<ReturnCheck> {
   }
 
   Future<void> _read() async {
-    if (_isReading) return;
+    final ref = this.ref;
+    if (isOver(ref) || _isReading) return;
     _isReading = true;
     final reads = _reads;
     Duration? retryAfter;
     try {
       final topUp = await ref.read(topUpRepositoryProvider).topUp(id, cancellation: reads);
-      if (reads.isCancelled) return;
+      if (isOver(ref)) return;
       state = returnCheckOf(topUp);
     } on Failure catch (failure) {
-      if (reads.isCancelled) return;
+      if (isOver(ref)) return;
       if (failure case ApiFailure(status: 404)) state = const TopUpNotAvailable();
       // Any other failure waits for the next read.
       if (failure case ApiFailure(retryAfter: final wait?)) retryAfter = wait;

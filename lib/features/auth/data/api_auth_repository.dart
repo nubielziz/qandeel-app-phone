@@ -20,14 +20,13 @@ final class ApiAuthRepository implements AuthRepository {
   @override
   Future<SignInNext> signIn({required String email, required String password, required String humanToken}) async {
     try {
-      final dto = await _api.write(
+      return await _api.write(
         WriteMethod.post,
         '/client/auth/sign-in',
-        decode: object(SignInStepDto.fromJson),
+        decode: (json) => object(SignInStepDto.fromJson)(json).toDomain(),
         body: {'email': email, 'password': password},
         options: _visitor(humanToken: humanToken),
       );
-      return dto.toDomain();
     } on ApiFailure catch (failure) {
       if (!failure.isUnauthorized) rethrow;
       throw ApiFailure(status: failure.status, code: wrongCredentialsCode, requestId: failure.requestId);
@@ -56,14 +55,13 @@ final class ApiAuthRepository implements AuthRepository {
 
   @override
   Future<SignInNext> changeTemporaryPassword(String password, {required RequestCancellation cancellation}) async {
-    final dto = await _api.write(
+    final next = await _api.write(
       WriteMethod.post,
       '/client/auth/password/change',
-      decode: object(SignInStepDto.fromJson),
+      decode: (json) => object(SignInStepDto.fromJson)(json).toDomain(),
       body: {'password': password},
       options: WriteOptions(cancellation: cancellation),
     );
-    final next = dto.toDomain();
     // The password was just changed: asking for it again is no step of this answer.
     return next == SignInNext.password ? SignInNext.unknown : next;
   }
@@ -108,16 +106,13 @@ final class ApiAuthRepository implements AuthRepository {
     String token, {
     required bool claimGuestOrders,
     required RequestCancellation cancellation,
-  }) async {
-    final dto = await _api.write(
-      WriteMethod.post,
-      '/store/v1/auth/verify',
-      decode: object(LinkExchangeDto.fromJson),
-      body: {'token': token, 'claimGuestOrders': claimGuestOrders},
-      options: _visitor(cancellation: cancellation),
-    );
-    return dto.toDomain();
-  }
+  }) => _api.write(
+    WriteMethod.post,
+    '/store/v1/auth/verify',
+    decode: (json) => object(LinkExchangeDto.fromJson)(json).toDomain(),
+    body: {'token': token, 'claimGuestOrders': claimGuestOrders},
+    options: _visitor(cancellation: cancellation),
+  );
 
   @override
   Future<void> finishSignUp(

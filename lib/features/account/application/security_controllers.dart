@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/state/action_state.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/features/account/application/account_providers.dart';
 import 'package:imei_hub/features/account/domain/account_repository.dart';
 import 'package:imei_hub/features/account/domain/field_codes.dart';
 import 'package:imei_hub/features/account/domain/security.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
 import 'package:meta/meta.dart';
@@ -46,7 +48,7 @@ final class TwoFactorState {
 }
 
 /// Two-step sign-in: set up, confirm with a code, turn off with a code.
-final class TwoFactorController extends Notifier<TwoFactorState> {
+final class TwoFactorController extends Notifier<TwoFactorState> with BuildLife<TwoFactorState> {
   /// Grows with every cancel: the answer to a step that was given up never lands.
   int _cancelled = 0;
 
@@ -77,12 +79,12 @@ final class TwoFactorController extends Notifier<TwoFactorState> {
   });
 
   Future<void> _run(Future<TwoFactorState> Function(AccountRepository repository) call) async {
-    // Dead as soon as `build` runs again (another account), unlike `this.ref`.
+    if (state.action.isRunning) return;
     final ref = this.ref;
     final account = ref.read(accountProvider);
-    if (state.action.isRunning || account == null || !account.canUseTwoFactor) return;
+    if (account == null || !account.canUseTwoFactor) return;
     final cancelled = _cancelled;
-    bool isWanted() => ref.mounted && cancelled == _cancelled;
+    bool isWanted() => !isOver(ref) && cancelled == _cancelled;
     final reload = ref.read(accountReloadProvider);
     final repository = ref.read(accountRepositoryProvider(account.family));
     final setup = state.setup;

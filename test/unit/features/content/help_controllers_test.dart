@@ -212,6 +212,25 @@ void main() {
     });
   }
 
+  test('a screen closed while the settings are still read asks for nothing more', () async {
+    final app = TestApp();
+    final settings = Completer<FakeReply>();
+    app.api.on('GET', _config, (_) => settings.future);
+    final center = app.container.listen(helpCenterProvider, (_, _) {});
+    final article = app.container.listen(helpArticleProvider('1-question'), (_, _) {});
+    final refreshing = [
+      app.container.read(helpCenterProvider.notifier).refresh(),
+      app.container.read(helpArticleProvider('1-question').notifier).refresh(),
+    ];
+    await pumpEventQueue();
+    center.close();
+    article.close();
+    await pumpEventQueue();
+    settings.complete(FakeReply(200, contractRoute('GET', _config).example));
+    expect(await Future.wait(refreshing), [null, null]);
+    expect(app.api.requests.map((request) => request.path).toSet(), {_config});
+  });
+
   test('a help centre that is switched off says so and calls none of its routes', () async {
     final app = _app(helpCenter: false);
     expect(await _center(app), isA<HelpOff<HelpCenter>>());

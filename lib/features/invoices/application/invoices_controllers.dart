@@ -15,6 +15,7 @@ import 'package:imei_hub/features/invoices/domain/invoice_filter.dart';
 import 'package:imei_hub/features/invoices/domain/invoice_rules.dart';
 import 'package:imei_hub/features/invoices/domain/invoices_repository.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
@@ -169,45 +170,42 @@ final class InvoicePaymentNotOpened extends InvoiceStart {
 
 /// The Add funds form of a merchant: it makes a top-up invoice. One instance lives as long as one opening of the form, so it
 /// has its own key. `invoiceCreateRefusals` words its failures.
-final class InvoiceFormController extends ActionNotifier<InvoiceStart> {
+final class InvoiceFormController extends AccountActionNotifier<InvoiceStart> {
   late IdempotencyKeys _keys;
 
   @override
   ActionState<InvoiceStart> build() {
-    ref.watch(accountScopeOrNullProvider);
     _keys = IdempotencyKeys();
     return super.build();
   }
 
   /// Creates an invoice for the typed [amount]. What the method is sure to refuse is not sent.
-  Future<InvoiceStart?> send({required PaymentMethod? method, required String amount}) {
+  Future<InvoiceStart?> send({required PaymentMethod? method, required String amount}) => perform(() async {
     final ref = this.ref;
-    return perform(() async {
-      ref.requireFamily(AccountFamily.client);
-      final typed = Money.tryParseInput(amount, accountCurrency);
-      final problem = method == null ? (typed == null ? 'amount_shape' : null) : invoiceAmountProblem(typed, method);
-      if (typed == null || method == null || problem != null) {
-        throw ValidationFailure([
-          if (method == null) const FieldFailure(field: 'gatewayId', code: 'required'),
-          if (problem != null) FieldFailure(field: 'amount', code: problem),
-        ]);
-      }
-      final views = ref.read(_invoiceViewsProvider);
-      final detail = await _keys.guard([
-        typed.amount,
-        method.id,
-      ], (key) => ref.read(invoicesRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key));
-      views.refresh(detail.invoice.id);
-      // The form was closed or the account signed out on the way: nothing is opened for whoever is here now.
-      if (!ref.mounted) throw const CancelledFailure();
-      if (detail.paymentUrl == null || detail.invoice.status != InvoiceStatus.open) return InvoiceCreated(detail);
-      final page = detail.paymentPage;
-      if (page == null || !await ref.read(externalLauncherProvider).openInBrowserTab(page)) {
-        return InvoicePaymentNotOpened(detail);
-      }
-      return InvoicePaymentOpened(detail);
-    });
-  }
+    ref.requireFamily(AccountFamily.client);
+    final typed = Money.tryParseInput(amount, accountCurrency);
+    final problem = method == null ? (typed == null ? 'amount_shape' : null) : invoiceAmountProblem(typed, method);
+    if (typed == null || method == null || problem != null) {
+      throw ValidationFailure([
+        if (method == null) const FieldFailure(field: 'gatewayId', code: 'required'),
+        if (problem != null) FieldFailure(field: 'amount', code: problem),
+      ]);
+    }
+    final views = ref.read(_invoiceViewsProvider);
+    final detail = await _keys.guard([
+      typed.amount,
+      method.id,
+    ], (key) => ref.read(invoicesRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key));
+    views.refresh(detail.invoice.id);
+    // The form was closed or the account signed out on the way: nothing is opened for whoever is here now.
+    if (isOver(ref)) throw const CancelledFailure();
+    if (detail.paymentUrl == null || detail.invoice.status != InvoiceStatus.open) return InvoiceCreated(detail);
+    final page = detail.paymentPage;
+    if (page == null || !await ref.read(externalLauncherProvider).openInBrowserTab(page)) {
+      return InvoicePaymentNotOpened(detail);
+    }
+    return InvoicePaymentOpened(detail);
+  });
 }
 
 final invoiceFormProvider = NotifierProvider.autoDispose<InvoiceFormController, ActionState<InvoiceStart>>(
@@ -215,44 +213,36 @@ final invoiceFormProvider = NotifierProvider.autoDispose<InvoiceFormController, 
 );
 
 /// The transfer receipt of an invoice. `invoiceReceiptRefusals` words its failures.
-final class InvoiceReceiptController extends ActionNotifier<InvoicePayment> {
+final class InvoiceReceiptController extends AccountActionNotifier<InvoicePayment> {
   InvoiceReceiptController(this.id);
 
   final int id;
 
-  @override
-  ActionState<InvoicePayment> build() {
-    ref.watch(accountScopeOrNullProvider);
-    return super.build();
-  }
-
   /// [invoice] is the one on screen. [fileId] is the uploaded receipt, [reference] what is printed on the transfer (may be
   /// empty), and [methodId] the manual method used, only for an invoice that names none.
-  Future<InvoicePayment?> send(InvoiceDetail invoice, {required int? fileId, String reference = '', int? methodId}) {
-    final ref = this.ref;
-    return perform(() async {
-      ref.requireFamily(AccountFamily.client);
-      final note = reference.trim();
-      final needsMethod = invoice.receiptNeedsMethod;
-      checkReceipt(
-        fileId: fileId,
-        reference: note,
-        also: [if (needsMethod && methodId == null) const FieldFailure(field: 'gatewayId', code: 'required')],
-      );
-      final views = ref.read(_invoiceViewsProvider);
-      try {
-        final payment = await ref
-            .read(invoicesRepositoryProvider)
-            .sendReceipt(id, fileId: fileId!, reference: note, methodId: needsMethod ? methodId : null);
-        views.refresh(id);
-        return payment;
-      } on ApiFailure catch (failure) {
-        // The invoice moved on: what is on screen is old.
-        if (failure.code == ApiCodes.conflict) views.refresh(id);
-        rethrow;
-      }
-    });
-  }
+  Future<InvoicePayment?> send(InvoiceDetail invoice, {required int? fileId, String reference = '', int? methodId}) =>
+      perform(() async {
+        ref.requireFamily(AccountFamily.client);
+        final note = reference.trim();
+        final needsMethod = invoice.receiptNeedsMethod;
+        checkReceipt(
+          fileId: fileId,
+          reference: note,
+          also: [if (needsMethod && methodId == null) const FieldFailure(field: 'gatewayId', code: 'required')],
+        );
+        final views = ref.read(_invoiceViewsProvider);
+        try {
+          final payment = await ref
+              .read(invoicesRepositoryProvider)
+              .sendReceipt(id, fileId: fileId!, reference: note, methodId: needsMethod ? methodId : null);
+          views.refresh(id);
+          return payment;
+        } on ApiFailure catch (failure) {
+          // The invoice moved on: what is on screen is old.
+          if (failure.code == ApiCodes.conflict) views.refresh(id);
+          rethrow;
+        }
+      });
 }
 
 final invoiceReceiptProvider = NotifierProvider.autoDispose

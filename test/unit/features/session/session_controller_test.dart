@@ -45,6 +45,18 @@ void main() {
     expect(state(), isA<SignedIn>());
   });
 
+  test('an account that cannot be read is no sign-out, and is asked for again', () async {
+    final account = contractRoute('GET', '/store/v1/me').example! as Map<String, dynamic>;
+    await app.storeSession(AccountFamily.store);
+    app.api
+      ..reply('GET', '/store/v1/me', {...account, 'createdAt': 'yesterday'})
+      ..reply('GET', '/store/v1/me', account);
+    await controller().restore();
+    expect(state(), isA<SessionUnreachable>().having((s) => s.failure, 'failure', isA<InvalidResponseFailure>()));
+    await controller().restore();
+    expect(state(), isA<SignedIn>());
+  });
+
   test('a locked device is no sign-out: the stored session is there once it is unlocked', () async {
     final before = TestApp();
     await before.storeSession(AccountFamily.store);

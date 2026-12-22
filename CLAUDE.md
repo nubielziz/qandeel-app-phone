@@ -25,7 +25,8 @@ Two sessions build the app at the same time:
 `features/<name>/{domain,data,application}`. The model to copy is `lib/features/shop` with its tests.
 - **domain**: freezed entities, enums, repository interfaces, rules and use cases. Pure Dart. Use cases only where there is a rule or more than one step.
 - **data**: DTOs and repositories. A DTO is `@JsonSerializable(createToJson: false)`, has the wire's names, keeps money, times and enums as `String`, and
-  has `toDomain()`. A key that is always sent is `required`, also when it can be null.
+  has `toDomain()`. A key that is always sent is `required`, also when it can be null. `toDomain()` runs inside `decode`: only there does a wrong time or
+  amount become a failure.
 - **application**: Riverpod providers and controllers, no code generation.
 - A feature uses another feature only through its domain or its providers. `core` knows no feature. Dio stays in `core/network`.
 - **presentation**, `lib/ui` and `lib/app` are the screens: they take everything from `domain`, `application` and `core`, never from `data`, and nothing below knows them.
@@ -40,17 +41,17 @@ Two sessions build the app at the same time:
 | A list that loads by page | `PagedNotifier` (`source()`, `idOf()`; `editItems`, `replaceItem` for live changes) |
 | One value that is read again (wallet, order, dashboard) | `RefreshableNotifier` (`source()`; `show()` for an action's answer) |
 | Public data with a copy on disk | `CachedResource` + `CachedNotifier`; never for account data |
-| One action (save, send, cancel) | `ActionNotifier` + `ActionState` |
-| A private controller | `ref.watchAccountScope()` first in `source()`, or `ref.watchFamily(family)` for what only one family has; an action or a flow watches `accountScopeOrNullProvider` in `build` and starts with `ref.requireFamily(family)` |
+| One action (save, send, cancel) | `ActionNotifier` + `ActionState`; for whoever is signed in `AccountActionNotifier`, which starts with `ref.requireFamily(family)` |
+| A private controller | `ref.watchAccountScope()` first in `source()`, or `ref.watchFamily(family)` for what only one family has; a flow of several steps watches `accountScopeOrNullProvider` in `build` |
 | Refresh after live events | `ref.refreshOnLive({'order'}, …)`; tickets and notifications read `accountStreamProvider` |
 | A live stream of its own | `LiveConnection` with `ref.runLive(connection)` |
 | Change the profile, take over its currency | `sessionController.updateProfile(ProfileChanges(…))`, `currencyController.follow(code)` |
 | Service entities, the wallet | `catalogRepositoryProvider`, `walletProvider` |
 | Countries on offer, phone, IMEI, order fields, quantity, email, password | `offeredCountriesProvider`, `core/format/phone`, `core/validation` (each check gives a `FieldIssue?`) |
-| Texts of amounts, numbers, dates | `core/format` |
+| Texts of amounts, numbers, dates; a text cut to a length | `core/format` (`cutText` breaks no emoji) |
 | A sentence for a failure, a field or an issue | `failureText`, `fieldText`, `issueText`; a new code needs its sentence there |
 | Links | `appLinksProvider` → `AppDestination`; a picture only through `mediaPath` |
-| Tokens of a guest's orders and tickets | `guestOrdersProvider`, `guestTicketsProvider` (only while signed out) |
+| Tokens of a guest's orders and tickets | `guestOrdersProvider`, `guestTicketsProvider` (only while signed out, `signedOutProvider`); the lists on screen follow every change by themselves |
 | Pay or order once | `IdempotencyKeys.guard` |
 | Anti-bot token | `humanCheckProvider`, a new token for every attempt |
 | Time | `clockProvider`, never `DateTime.now()` in logic |
@@ -58,16 +59,18 @@ Two sessions build the app at the same time:
 - Calls of a visitor (sign-in, emailed links) and of the checkout pass `endsSession: false`: their 401 only refuses that action. Steps that already need a session (two-step
   code, forced password, finishing a sign-up, sending the verification email again) keep the default.
 - Never keep account data in an `AsyncNotifier`, `FutureProvider` or `StreamProvider`: Riverpod carries the last value into the next state, so it would outlive a sign-out.
-- A notifier object lives on when `build` runs again. After an `await`, check something that belongs to that `build` (a captured `ref`, a `RequestCancellation`), never only `this.ref.mounted`,
-  and set every field again in `build`.
+- A notifier object lives on when `build` runs again, and after a change of the account `build` runs only at the next frame. Read `state` first, then capture `final ref = this.ref;`. After every
+  `await` that is followed by a request, a new state or a word to another controller, ask `isOver(ref)` (`BuildLife`), never only `ref.mounted`. Set every field again in `build`.
 - A write is never repeated by itself. A failure keeps what is on screen.
 - Two families, one interface: the account's `AccountFamily` picks the retail (`/store/v1`) or merchant (`/client`) data source.
-- Never log or store a body, cookie, token, email or IMEI. Account data stays in memory; secrets go to `SecureStore` only.
+- Never log or store a body, cookie, token, email or IMEI. Account data stays in memory; secrets go to `SecureStore` only, which throws a `StorageFailure` while the device keeps it closed.
 
 ## Tests
 - `TestApp` + `FakeApi` (`test/support`) run the real network code. `FakeApi` refuses undeclared routes, query keys, body keys and missing headers:
   when it fails, fix the app, never the check.
 - Every DTO has a `checkContract(...)` test that goes through `toDomain()`. Name a key in `ignored` only with a comment that says why.
+- A new route needs its row in `docs/API-COVERAGE.md`: `coverage_test.dart` compares the code, the contract and that list.
+- `test/integration` runs against a backend on this machine (`docs/ARCHITECTURE.md`); without one it is skipped. Never point it at another machine.
 - Test behaviour that can break: rules, state changes, races, failures, sign-out in the middle. Time with `fake_async`.
 
 ## Checks and Git

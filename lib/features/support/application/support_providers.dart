@@ -8,7 +8,7 @@ import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/time/refresh_scheduler.dart';
 import 'package:imei_hub/features/notifications/application/account_stream.dart';
-import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/support/data/api_support_repository.dart';
 import 'package:imei_hub/features/support/data/ticket_event_parser.dart';
 import 'package:imei_hub/features/support/domain/support_repository.dart';
@@ -59,7 +59,7 @@ extension TicketEvents on Ref {
 typedef TicketFile = ({TicketAccess access, TicketAttachment file});
 
 /// The download of one file of a conversation.
-final class TicketFileController extends ActionNotifier<DownloadedFile> {
+final class TicketFileController extends AccountActionNotifier<DownloadedFile> {
   TicketFileController(this.target);
 
   final TicketFile target;
@@ -69,7 +69,6 @@ final class TicketFileController extends ActionNotifier<DownloadedFile> {
 
   @override
   ActionState<DownloadedFile> build() {
-    ref.watch(accountScopeOrNullProvider);
     final cancellation = _cancellation = RequestCancellation();
     ref.onDispose(cancellation.cancel);
     return super.build();
