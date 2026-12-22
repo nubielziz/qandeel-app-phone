@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/app.dart';
+import 'package:imei_hub/app/ui/device/phone_channel.dart';
 import 'package:imei_hub/app/ui/launch/launch_mark.dart';
 import 'package:imei_hub/app/ui/launch/launch_page.dart';
 import 'package:imei_hub/app/ui/navigation/app_stage.dart';
@@ -25,17 +26,20 @@ import 'package:material_ui/material_ui.dart';
 import '../support/contract.dart';
 import '../support/fake_api.dart';
 import '../support/test_app.dart';
+import 'support/live.dart';
 import 'support/pump.dart';
 
 const _me = '/store/v1/me';
 
 FakeReply _account() => FakeReply(200, contractRoute('GET', _me).example);
 
+TestApp _newApp() => TestApp(overrides: [phoneProvider.overrideWithValue(FakePhone())]);
+
 void main() {
   setUpAll(loadAppFont);
 
   late TestApp app;
-  setUp(() => app = TestApp());
+  setUp(() => app = _newApp());
 
   Future<void> start(WidgetTester tester) =>
       tester.pumpWidget(UncontrolledProviderScope(container: app.container, child: const ImeiHubApp()));
@@ -433,7 +437,7 @@ void main() {
       app.container.read(themeChoiceProvider.notifier).choose(ThemeMode.dark);
       await pumpEventQueue();
       final kept = app.jsonStore.values;
-      app = TestApp()..jsonStore.values.addAll(kept);
+      app = _newApp()..jsonStore.values.addAll(kept);
       expect(theme(), ThemeMode.system);
       await pumpEventQueue();
       expect(theme(), ThemeMode.dark);
@@ -441,7 +445,7 @@ void main() {
 
     test('is the one of the phone when the stored value is damaged', () async {
       for (final damaged in ['7', '"purple"', '["dark"]', '{}', 'null']) {
-        app = TestApp()..jsonStore.values['theme'] = damaged;
+        app = _newApp()..jsonStore.values['theme'] = damaged;
         theme();
         await pumpEventQueue();
         expect(theme(), ThemeMode.system, reason: damaged);

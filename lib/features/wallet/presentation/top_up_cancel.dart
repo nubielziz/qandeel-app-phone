@@ -42,19 +42,27 @@ class _CancelSheet extends ConsumerWidget {
 
   Future<void> _cancel(BuildContext context, WidgetRef ref) async {
     final notices = NoticeHost.of(context);
+    final navigator = Navigator.of(context);
+    final sheet = ModalRoute.of(context);
     final cancel = topUpCancelProvider(id);
-    final cancelled = await ref.read(cancel.notifier).cancel();
-    if (!context.mounted) return;
-    final failure = ref.read(cancel).failure;
-    // A top-up that moved on in the meantime has nothing left to cancel: its page shows what it is now.
-    if (cancelled == null && (failure == null || !hasMovedOn(failure))) return;
-    Navigator.pop(context);
-    if (cancelled != null) {
-      notices.done('Top-up cancelled');
-      Haptics.success();
-    } else {
-      notices.problem(topUpRefusals(failure!, TopUpAction.cancel).first.text);
-      Haptics.refusal();
+    // The sheet can be closed before the answer comes, and it has to be told then too.
+    final answer = ProviderScope.containerOf(context, listen: false).listen(cancel, (_, _) {});
+    try {
+      final cancelled = await ref.read(cancel.notifier).cancel();
+      final failure = answer.read().failure;
+      final isOpen = sheet?.isCurrent ?? false;
+      if (cancelled != null) {
+        if (isOpen) navigator.pop();
+        notices.done('Top-up cancelled');
+        Haptics.success();
+        // A top-up that moved on in the meantime has nothing left to cancel: its page shows what it is now.
+      } else if (failure != null && (!isOpen || hasMovedOn(failure))) {
+        if (isOpen) navigator.pop();
+        notices.problem(topUpRefusals(failure, TopUpAction.cancel).first.text);
+        Haptics.refusal();
+      }
+    } finally {
+      answer.close();
     }
   }
 
