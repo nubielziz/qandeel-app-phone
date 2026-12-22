@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
-import 'package:imei_hub/core/idempotency/idempotency_keys.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
@@ -184,21 +183,13 @@ final class InvoicePaymentNotOpened extends InvoiceStart {
   const InvoicePaymentNotOpened(super.detail);
 }
 
-/// The Add funds form of a merchant: it makes a top-up invoice. One instance lives as long as one opening of the form, so it
-/// has its own key. `invoiceCreateRefusals` words its failures.
+/// The Add funds form of a merchant: it makes a top-up invoice. An invoice whose answer was lost is never made twice, also from
+/// another opening of the form. `invoiceCreateRefusals` words its failures.
 final class InvoiceFormController extends AccountActionNotifier<InvoiceStart> {
-  late IdempotencyKeys _keys;
-
-  @override
-  ActionState<InvoiceStart> build() {
-    _keys = IdempotencyKeys();
-    return super.build();
-  }
-
   /// Creates an invoice for the typed [amount]. What the method is sure to refuse is not sent.
   Future<InvoiceStart?> send({required PaymentMethod? method, required String amount}) => perform(() async {
     final ref = this.ref;
-    ref.requireFamily(AccountFamily.client);
+    final scope = ref.requireFamily(AccountFamily.client);
     final typed = Money.tryParseInput(amount, accountCurrency);
     final problem = method == null ? (typed == null ? 'amount_shape' : null) : invoiceAmountProblem(typed, method);
     if (typed == null || method == null || problem != null) {
@@ -208,15 +199,18 @@ final class InvoiceFormController extends AccountActionNotifier<InvoiceStart> {
       ]);
     }
     final views = ref.read(_invoiceViewsProvider);
+    final repository = ref.read(invoicesRepositoryProvider);
+    final now = ref.read(clockProvider);
     final InvoiceDetail detail;
     try {
-      detail = await _keys.guard([
-        typed.amount,
-        method.id,
-      ], (key) => ref.read(invoicesRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key));
+      detail = await ref.read(keptKeysProvider).guard('invoice.${scope.accountId}', (key) {
+        // The form was closed or the account changed while the key was looked up.
+        if (isOver(ref)) throw const CancelledFailure();
+        return repository.create(amount: typed, methodId: method.id, idempotencyKey: key);
+      }, isSpent: (detail) => !detail.isPayable(now()));
     } on Failure catch (failure) {
-      // The invoice may exist all the same.
-      if (failure.isOutcomeUnknown) views.refresh();
+      // The invoice may exist all the same, or an earlier one does.
+      if (failure.isOutcomeUnknown || failure.code == ApiCodes.idempotencyKeyReused) views.refresh();
       rethrow;
     }
     views.refresh(detail.invoice.id);

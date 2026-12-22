@@ -271,6 +271,28 @@ void main() {
     expect(screen.routes.replaced, [const AppDestination.wallet()]);
   });
 
+  testScreen('an old failure goes once the top-up itself shows the receipt', (screen) async {
+    await _open(screen, _topUp());
+    await _addReceipt(screen);
+    screen.api
+      ..on('POST', _receiptPath, (_) => FakeReply.unreachable())
+      ..problem('GET', _path, 500, 'INTERNAL_ERROR')
+      ..reply('GET', _path, _closed('in_review', {'hasReceipt': true}));
+    await screen.tap(find.text('Send receipt'));
+    await screen.settle();
+    expect(find.textContaining('Could not reach the server.'), findsOneWidget);
+    expect(find.text('Ready to send'), findsOneWidget);
+
+    // The connection is back, and the page reads itself.
+    screen.container.read(appActiveProvider.notifier)
+      ..report(active: false)
+      ..report(active: true);
+    await _wait(screen, const Duration(seconds: 1));
+    await screen.settle();
+    expect(find.text('We are checking your receipt'), findsOneWidget);
+    expect(find.textContaining('Could not reach the server.'), findsNothing);
+  });
+
   testScreen('opens the payment page and follows the payment until it is credited', (screen) async {
     await _open(screen, _online());
     final felt = recordHaptics(screen.tester);

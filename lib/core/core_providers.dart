@@ -31,7 +31,7 @@ final guestOrdersProvider = Provider<AccessTokens>((ref) => _accessTokens(ref, '
 /// The tickets a guest opened on this device.
 final guestTicketsProvider = Provider<AccessTokens>((ref) => _accessTokens(ref, 'guest.tickets'));
 
-/// The keys of orders without an answer.
+/// The keys of orders, invoices and top-ups without an answer.
 final keptKeysProvider = Provider<KeptKeys>(
   (ref) => KeptKeys(ref.watch(secureStoreProvider), ref.watch(clockProvider)),
 );

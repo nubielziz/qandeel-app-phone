@@ -325,6 +325,76 @@ void main() {
     expect(screen.api.sent('POST', _receiptPath), hasLength(1));
   });
 
+  testScreen('an old failure goes once the invoice itself shows the receipt', (screen) async {
+    await _open(screen, invoiceDetail());
+    await _addReceipt(screen);
+    screen.api
+      ..on('POST', _receiptPath, (_) => FakeReply.unreachable())
+      ..problem('GET', _path, 500, 'INTERNAL_ERROR')
+      ..reply('GET', _path, invoiceDetail(payments: [payment(status: 'pending', receipt: 9001)], instructions: null));
+    await screen.tap(find.text('Send receipt'));
+    await screen.settle();
+    expect(find.textContaining('Could not reach the server.'), findsOneWidget);
+    expect(find.text('Ready to send'), findsOneWidget);
+
+    // The connection is back, and the page reads itself.
+    screen.container.read(appActiveProvider.notifier)
+      ..report(active: false)
+      ..report(active: true);
+    await _wait(screen, const Duration(seconds: 1));
+    await screen.settle();
+    expect(find.text('We are checking your receipt'), findsOneWidget);
+    expect(find.textContaining('Could not reach the server.'), findsNothing);
+  });
+
+  testScreen('whoever has paid online is not asked to pay again while the payment waits', (screen) async {
+    await _open(screen, {
+      ...onlineInvoice(),
+      'payments': [payment()],
+    });
+    expect(find.text('Payment received'), findsOneWidget);
+    expect(find.text('Your wallet is credited as soon as the payment is confirmed.'), findsOneWidget);
+    expect(find.text('In review'), findsNWidgets(2));
+    expect(find.text('Finish your payment'), findsNothing);
+    expect(find.text('Continue to payment'), findsNothing);
+  });
+
+  for (final (what, invoice, title, text) in [
+    (
+      'an online payment that was rejected is not called a receipt',
+      invoiceDetail(
+        invoice: {'status': 'void'},
+        payments: [payment(status: 'rejected')],
+        instructions: null,
+      ),
+      'Your payment was rejected',
+      'Nothing was added to your wallet. If you sent the money, contact support.',
+    ),
+    (
+      'a receipt whose rejection ended the invoice is told',
+      invoiceDetail(
+        invoice: {'status': 'void'},
+        payments: [payment(status: 'rejected', receipt: 9001)],
+        instructions: null,
+      ),
+      'Your receipt was rejected',
+      'Nothing was added to your wallet. If you sent the money, contact support.',
+    ),
+    (
+      'an invoice that is still open after a rejected online payment can be paid again',
+      invoiceDetail(payments: [payment(status: 'rejected')]),
+      'Your last payment was rejected',
+      'You can pay this invoice again.',
+    ),
+  ]) {
+    testScreen(what, (screen) async {
+      await _open(screen, invoice);
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(text), findsOneWidget);
+      expect(find.textContaining('was rejected'), findsOneWidget);
+    });
+  }
+
   for (final (end, payments, mark) in [
     ('that was voided has no mark of a refusal', <Map<String, Object?>>[], false),
     ('whose receipt was rejected keeps its mark', [payment(status: 'rejected', receipt: 9001)], true),

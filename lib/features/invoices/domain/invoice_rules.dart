@@ -36,7 +36,18 @@ String? invoiceAmountProblem(Money? amount, PaymentMethod method) {
 List<Refusal> invoiceCreateRefusals(Failure failure, {PaymentMethod? method}) {
   if (failure.code == ApiCodes.conflict) {
     return const [
-      Refusal('You already have five unpaid top-up invoices. Pay one of them first, or ask support to close one.'),
+      Refusal(
+        'You already have five unpaid top-up invoices. Pay one of them first, or try again later: an unpaid one counts for '
+        '24 hours.',
+      ),
+    ];
+  }
+  if (failure.code == ApiCodes.idempotencyKeyReused) {
+    return const [
+      Refusal(
+        'Your last invoice was created after all, so nothing was created now. Open your invoices, and continue only if you '
+        'want one more.',
+      ),
     ];
   }
   if (failure.leavesDoubt) {

@@ -113,17 +113,6 @@ void main() {
     expect(app.api.sent('POST', topUpsRoute), hasLength(1));
   });
 
-  test('the same amount and method keep their key after a lost connection; a change takes a new one', () async {
-    app.api.on('POST', topUpsRoute, (_) => FakeReply.unreachable());
-    expect(await send(), isNull);
-    expect(failure(), isA<NetworkFailure>());
-    await send(amount: '50.00');
-    await send(amount: '60');
-    await send(amount: '60', method: PaymentMethodDto.fromJson(methodJson({'id': 9})).toDomain());
-    expect(keys()[0], keys()[1]);
-    expect(keys().toSet(), hasLength(3));
-  });
-
   test('a success forgets the key: the next one is another top-up on purpose', () async {
     app.api.reply('POST', topUpsRoute, topUpJson());
     await send();
@@ -131,15 +120,14 @@ void main() {
     expect(keys().toSet(), hasLength(2));
   });
 
-  test('a key in use keeps it, a key used for another request gets a new one', () async {
-    app.api.problem('POST', topUpsRoute, 409, 'IDEMPOTENCY_IN_PROGRESS');
-    app.api.problem('POST', topUpsRoute, 409, 'IDEMPOTENCY_KEY_REUSED');
-    app.api.problem('POST', topUpsRoute, 502, 'GATEWAY_ERROR');
+  test('a key in use stays the key', () async {
+    app.api
+      ..problem('POST', topUpsRoute, 409, 'IDEMPOTENCY_IN_PROGRESS')
+      ..reply('POST', topUpsRoute, topUpJson());
     await send();
-    await send();
-    await send();
-    expect(keys()[0], keys()[1]);
-    expect(keys()[2], isNot(keys()[1]));
+    expect(await send(), isA<TopUpCreated>());
+    expect(keys(), hasLength(2));
+    expect(keys().toSet(), hasLength(1));
   });
 
   test('what is sure to be refused is not sent, and each input says why', () async {
@@ -236,17 +224,90 @@ void main() {
       },
     );
 
-    test('another amount or method is checked as ever', () async {
+    test('another amount or method goes out under the same key: only the API knows what counts by now', () async {
       app.api.on('POST', topUpsRoute, (_) => FakeReply.unreachable());
       await send();
       await send(amount: '60', wallet: full());
-      expect((failure() as ValidationFailure).fields.single.code, 'daily_count');
       await send(
         method: _online,
         wallet: _wallet(frozenAt: '2026-11-01T12:00:00.000Z'),
       );
-      expect((failure() as ValidationFailure).fields.single.code, 'unavailable');
+      await send();
+      expect(keys(), hasLength(4));
+      expect(keys().toSet(), hasLength(1));
+    });
+
+    test('what is no amount or has no method is still not sent', () async {
+      app.api.on('POST', topUpsRoute, (_) => FakeReply.unreachable());
+      await send();
+      await send(amount: '1,000');
+      expect((failure() as ValidationFailure).fields.single.code, 'amount_shape');
+      await app.container.read(topUpFormProvider.notifier).send(wallet: _wallet(), method: null, amount: '50');
+      expect((failure() as ValidationFailure).fields.single.code, 'required');
       expect(keys(), hasLength(1));
+    });
+
+    test('the next opening of the form and the next start of the app take the same key', () async {
+      app.api.on('POST', topUpsRoute, (_) => FakeReply.unreachable());
+      await send();
+      form.close();
+      await pumpEventQueue();
+      form = app.container.listen(topUpFormProvider, (_, _) {});
+      await send();
+      expect(keys().toSet(), hasLength(1));
+      final [lost, _] = keys();
+
+      final kept = app.secureStore.values;
+      app = TestApp();
+      app.secureStore.values.addAll(kept);
+      await app.signIn(AccountFamily.store);
+      app.watch(topUpFormProvider);
+      app.api.reply('POST', topUpsRoute, topUpJson());
+      expect(await send(wallet: full()), isA<TopUpCreated>());
+      expect(keys(), [lost]);
+    });
+
+    test('another account has nothing to do with it', () async {
+      app.api
+        ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
+        ..reply('POST', topUpsRoute, topUpJson());
+      await send();
+      await signOut(app);
+      await app.signIn(AccountFamily.store, account: {'id': 9001});
+      expect(await send(), isA<TopUpCreated>());
+      expect(keys().toSet(), hasLength(2));
+    });
+
+    test(
+      'says when the lost one was a different one and exists, and creates the next one only when asked again',
+      () async {
+        app.api
+          ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
+          ..problem('POST', topUpsRoute, 409, 'IDEMPOTENCY_KEY_REUSED')
+          ..reply('POST', topUpsRoute, topUpJson());
+        await send();
+        expect(await send(amount: '60'), isNull);
+        final refusal = topUpRefusals(failure(), TopUpAction.create, limits: _wallet().limits).single;
+        expect(refusal.text, startsWith('Your last top-up was created after all, so nothing was created now.'));
+        expect(await send(amount: '60'), isA<TopUpCreated>());
+        final [lost, refused, own] = keys();
+        expect(refused, lost);
+        expect(own, isNot(lost));
+      },
+    );
+
+    test('a new one is created when the lost one was found and paid by now', () async {
+      for (final status in ['credited', 'in_review', 'cancelled', 'rejected']) {
+        app.api
+          ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
+          ..reply('POST', topUpsRoute, topUpJson(status: status))
+          ..reply('POST', topUpsRoute, {...topUpJson(), 'id': 43});
+        await send();
+        expect((await send())?.topUp.id, 43, reason: status);
+        final [lost, replayed, own] = keys().sublist(keys().length - 3);
+        expect(replayed, lost);
+        expect(own, isNot(lost));
+      }
     });
 
     test('being asked to slow down says nothing about it: the same top-up still goes again', () async {
@@ -260,18 +321,6 @@ void main() {
       expect(await send(wallet: full()), isA<TopUpCreated>());
       expect(keys(), hasLength(3));
       expect(keys().toSet(), hasLength(1));
-    });
-
-    test('and so is the first one once another was sent: that one took its key', () async {
-      app.api
-        ..on('POST', topUpsRoute, (_) => FakeReply.unreachable())
-        ..problem('POST', topUpsRoute, 429, 'RATE_LIMITED');
-      await send();
-      await send(amount: '60');
-      expect(keys().toSet(), hasLength(2));
-      await send(wallet: full());
-      expect((failure() as ValidationFailure).fields.single.code, 'daily_count');
-      expect(keys(), hasLength(2));
     });
 
     test('a refusal of the same top-up ends that', () async {

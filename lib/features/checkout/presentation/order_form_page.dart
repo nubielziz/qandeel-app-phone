@@ -70,7 +70,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
   /// False until a form that an older page of the same service left open starts over for this page.
   late bool _ready;
 
-  /// From the question for the fingerprint until the shop has answered.
+  /// From the question for the fingerprint until the answer of the shop is on screen: a tap before that was not meant for it.
   bool _paying = false;
 
   OrderFormController get _form => ref.read(orderFormProvider(widget.serviceId).notifier);
@@ -132,10 +132,15 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
   Future<void> _pay(String total) async {
     if (_paying) return;
     _paying = true;
+    // The question can stand for long: only what is on screen now is confirmed.
+    final shown = switch (ref.read(orderFormProvider(widget.serviceId))) {
+      OrderFormOpen(:final draft) => draft,
+      _ => null,
+    };
     try {
-      if (await confirmPayment(context, ref, amount: total) && mounted) await _form.place();
+      if (await confirmPayment(context, ref, amount: total) && mounted) await _form.place(shown: shown);
     } finally {
-      _paying = false;
+      unawaited(WidgetsBinding.instance.endOfFrame.then((_) => _paying = false));
     }
     if (mounted) _handOver();
   }

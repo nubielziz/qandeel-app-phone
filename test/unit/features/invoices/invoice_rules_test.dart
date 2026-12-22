@@ -66,6 +66,17 @@ void main() {
       }
     });
 
+    test('it can still be paid while it is open, online for a day: so long lives the page of a provider', () {
+      final made = _invoice().invoice.createdAt;
+      const page = 'https://pay.example.com/x';
+      expect(_invoice().isPayable(made.add(const Duration(days: 6))), isTrue);
+      expect(_invoice(paymentUrl: page).isPayable(made.add(const Duration(hours: 23))), isTrue);
+      expect(_invoice(paymentUrl: page).isPayable(made.add(const Duration(hours: 24))), isFalse);
+      for (final status in ['paid', 'void']) {
+        expect(_invoice(status: status).isPayable(made), isFalse, reason: status);
+      }
+    });
+
     test('a receipt names the method only for an invoice without one', () {
       expect(_invoice(gateway: false).receiptNeedsMethod, isTrue);
       expect(_invoice(gateway: false, payments: ['pending']).receiptNeedsMethod, isFalse);
@@ -116,7 +127,15 @@ void main() {
       );
       final conflict = invoiceCreateRefusals(const ApiFailure(status: 409, code: ApiCodes.conflict)).single;
       expect(conflict.field, isNull);
-      expect(conflict.text, startsWith('You already have five unpaid top-up invoices.'));
+      expect(
+        conflict.text,
+        'You already have five unpaid top-up invoices. Pay one of them first, or try again later: an unpaid one counts for '
+        '24 hours.',
+      );
+      expect(
+        invoiceCreateRefusals(const ApiFailure(status: 409, code: ApiCodes.idempotencyKeyReused)).single.text,
+        startsWith('Your last invoice was created after all, so nothing was created now.'),
+      );
       expect(
         invoiceCreateRefusals(const NetworkFailure()).single.text,
         startsWith('We could not confirm your invoice'),

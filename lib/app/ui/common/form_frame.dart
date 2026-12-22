@@ -14,7 +14,7 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 ///
 /// The boxes always keep some room. The refusal takes a third of the page at most and scrolls when it needs more, and it waits
 /// while the keyboard is open. On a phone that lies on its side the button ends the form instead of staying. The button takes no
-/// tap in its first moment.
+/// tap in its first moment, nor in that of a new [refusal]: it can mean something else by then.
 class FormFrame extends StatelessWidget {
   const FormFrame({
     required Widget this._child,
@@ -70,7 +70,7 @@ class FormFrame extends StatelessWidget {
                 AppPage.side,
                 10 + MediaQuery.viewPaddingOf(context).bottom,
               ),
-              child: Calm(child: _end(context, typing: false)),
+              child: Calm(signal: refusal?.sentence, child: _end(context, typing: false)),
             )
           : null;
       return Column(
@@ -97,6 +97,7 @@ class FormFrame extends StatelessWidget {
                 child: button == null
                     ? null
                     : Calm(
+                        signal: refusal?.sentence,
                         child: BottomBar(
                           child: _end(context, typing: typing, most: room.maxHeight / 3),
                         ),

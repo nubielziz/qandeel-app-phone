@@ -51,6 +51,16 @@ void main() {
       expect(online('https://pay.example.com/a', kind: 'manual').paymentPage, isNull);
       expect(_topUp(kind: 'automatic').paymentPage, isNull);
     });
+
+    test('it can still be paid while it waits, online for a day: so long lives the page of a provider', () {
+      final made = _topUp().createdAt;
+      expect(_topUp().isPayable(made.add(const Duration(days: 6))), isTrue);
+      expect(_topUp(kind: 'automatic').isPayable(made.add(const Duration(hours: 23))), isTrue);
+      expect(_topUp(kind: 'automatic').isPayable(made.add(const Duration(hours: 24))), isFalse);
+      for (final status in ['in_review', 'credited', 'rejected', 'cancelled', 'new_word']) {
+        expect(_topUp(status: status).isPayable(made), isFalse, reason: status);
+      }
+    });
   });
 
   group('what a refusal says', () {

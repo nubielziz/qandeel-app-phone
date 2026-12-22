@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -127,6 +129,9 @@ final class FakePhone implements Phone {
 final class FakeOwnerCheck implements OwnerCheck {
   bool available = true;
   OwnerAnswer answer = OwnerAnswer.confirmed;
+
+  /// The question stays open until this one is answered.
+  Completer<OwnerAnswer>? later;
   final List<String> asked = [];
 
   @override
@@ -135,7 +140,7 @@ final class FakeOwnerCheck implements OwnerCheck {
   @override
   Future<OwnerAnswer> ask(String reason) async {
     asked.add(reason);
-    return answer;
+    return later?.future ?? answer;
   }
 }
 

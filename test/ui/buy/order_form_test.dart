@@ -63,6 +63,13 @@ Future<void> _pay(LiveScreen screen, [String total = r'$0.47']) async {
   await screen.tap(find.text('Pay $total'));
 }
 
+/// Pays, and nobody hears whether it worked.
+Future<void> _loseAnswer(LiveScreen screen) async {
+  await _showReview(screen);
+  screen.api.on('POST', ordersRoute, (_) => FakeReply.unreachable());
+  await _pay(screen);
+}
+
 Future<void> _chooseFile(LiveScreen screen) async {
   await screen.tap(find.text('Choose a file'));
   await screen.tap(find.text('Choose a file').last);
@@ -343,6 +350,33 @@ void main() {
       expect(screen.api.sent('POST', ordersRoute), isEmpty);
       screen.owner.answer = OwnerAnswer.confirmed;
       await _pay(screen);
+      expect(screen.api.sent('POST', ordersRoute), hasLength(1));
+    });
+
+    testScreen('takes a fingerprint only for the price that it was asked for', (screen) async {
+      await carefulMerchant(screen);
+      await screen.show(_filled);
+      await _toReview(screen);
+      final question = screen.owner.later = Completer<OwnerAnswer>();
+      screen.api.on('POST', ordersRoute, placedAnswer);
+      await _pay(screen);
+      expect(screen.owner.asked, [r'Pay $0.47']);
+
+      // The team raises the price while the phone still asks.
+      screen.api.reply('GET', serviceRoute, serviceAnswer(price: '0.9900'));
+      await screen.tester.runAsync(screen.container.read(orderFormProvider(serviceId).notifier).reload);
+      await screen.pass();
+      question.complete(OwnerAnswer.confirmed);
+      await screen.pass();
+      expect(screen.api.sent('POST', ordersRoute), isEmpty);
+      expect(
+        find.text(r'The price changed from $0.47 to $0.99. Check the new total, then place the order again.'),
+        findsOneWidget,
+      );
+
+      screen.owner.later = null;
+      await _pay(screen, r'$0.99');
+      expect(screen.owner.asked.last, r'Pay $0.99');
       expect(screen.api.sent('POST', ordersRoute), hasLength(1));
     });
 
@@ -644,11 +678,88 @@ void main() {
       await screen.tap(find.text('View order #$placedId'));
       expect(screen.routes.visited, const [AppDestination.order('$placedId')]);
 
-      // Whoever wants one more gets it.
+      // Whoever wants one more gets it, after the review of it.
       screen.api.on('POST', ordersRoute, placedAnswer);
+      await _toReview(screen);
       await _pay(screen);
       expect(screen.api.sent('POST', ordersRoute).map((sent) => sent.headers['idempotency-key']).toSet(), hasLength(2));
       expect(screen.routes.placedOrders, hasLength(1));
+    });
+
+    for (final gaps in [
+      [0],
+      [250],
+      [600],
+      [250, 250, 250, 250, 250],
+      [700, 700],
+    ]) {
+      testScreen('that went through after all is not followed by one more, with taps after ${gaps.join(', ')} ms', (
+        screen,
+      ) async {
+        await _loseAnswer(screen);
+        await screen.show(const SizedBox());
+        await screen.show(_filled);
+        await _toReview(screen);
+        await screen.pass(PayGuard.quiet.inMilliseconds);
+        // The shop knows the key of the lost order, and places another one under a new key.
+        final lost = screen.api.sent('POST', ordersRoute).single.headers['idempotency-key'];
+        screen.api.on('POST', ordersRoute, (request) {
+          final placed = placedAnswer(request);
+          return FakeReply(placed.status, placed.body, {
+            if (request.headers['idempotency-key'] == lost) 'idempotency-replayed': 'true',
+          });
+        });
+        final button = screen.tester.getCenter(find.text(r'Pay $0.47'));
+        await screen.tester.tapAt(button);
+        for (final gap in gaps) {
+          await screen.pass(gap);
+          await screen.tester.tapAt(button);
+          await screen.tester.pump();
+        }
+        await screen.pass(1000);
+        expect(screen.api.sent('POST', ordersRoute).map((sent) => sent.headers['idempotency-key']), [lost, lost]);
+        expect(find.textContaining('nothing was ordered now').hitTestable(), findsOneWidget);
+        expect(screen.routes.placedOrders, isEmpty);
+      });
+    }
+
+    testScreen('says that it may have gone through for as long as nobody knows', (screen) async {
+      final doubt = find.textContaining('We could not confirm your order, so it may have gone through.');
+      await _loseAnswer(screen);
+      expect(find.textContaining('Pay again to find out').hitTestable(), findsOneWidget);
+
+      // Still offline: the price cannot be read, and nothing is sent.
+      screen.api.on('GET', serviceRoute, (_) => FakeReply.unreachable());
+      await _pay(screen);
+      expect(screen.api.sent('POST', ordersRoute), hasLength(1));
+      expect(doubt.hitTestable(), findsOneWidget);
+      expect(find.textContaining('Could not reach the server.'), findsOneWidget);
+      expect(find.text('View your orders'), findsOneWidget);
+
+      screen.api.reply('GET', serviceRoute, serviceAnswer(price: '0.9900'));
+      await screen.pass(PayGuard.quiet.inMilliseconds);
+      await screen.tap(find.text('Reload price'));
+      expect(doubt.hitTestable(), findsOneWidget);
+      expect(find.text('View your orders'), findsOneWidget);
+
+      screen.api.on('POST', ordersRoute, placedAnswer);
+      await _pay(screen, r'$0.99');
+      expect(doubt, findsNothing);
+      expect(screen.api.sent('POST', ordersRoute).map((sent) => sent.headers['idempotency-key']).toSet(), hasLength(1));
+      expect(screen.routes.placedOrders, hasLength(1));
+    });
+
+    testScreen('that may have gone through keeps saying so beside a price that went up', (screen) async {
+      await _loseAnswer(screen);
+      screen.api.reply('GET', serviceRoute, serviceAnswer(price: '0.9900'));
+      await _pay(screen);
+      expect(screen.api.sent('POST', ordersRoute), hasLength(1));
+      expect(
+        find.textContaining(r'so it may have gone through. The price changed from $0.47 to $0.99.').hitTestable(),
+        findsOneWidget,
+      );
+      await screen.tap(find.text('View your orders'));
+      expect(screen.routes.visited, const [AppDestination.orders()]);
     });
 
     testScreen('keeps the form when the service is switched off just before the payment', (screen) async {

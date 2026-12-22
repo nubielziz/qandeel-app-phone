@@ -125,4 +125,8 @@ abstract class InvoiceDetail with _$InvoiceDetail {
 
   /// The transfer details, while there is something to transfer.
   String? get instructionsToShow => _isOpen && paymentUrl == null ? instructions : null;
+
+  /// Whether it still can be paid as it was opened. The page of a provider is good for a day.
+  bool isPayable(DateTime now) =>
+      _isOpen && (paymentUrl == null || now.difference(invoice.createdAt) < const Duration(days: 1));
 }

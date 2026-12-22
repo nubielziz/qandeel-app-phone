@@ -193,9 +193,9 @@ extension AccountScopeRef on Ref {
   }
 
   /// The check of [watchFamily] for an action that starts now.
-  void requireFamily(AccountFamily family) {
+  AccountScope requireFamily(AccountFamily family) {
     final scope = read(accountScopeOrNullProvider) ?? (throw _signedOut);
-    if (scope.family != family) throw _otherFamily;
+    return scope.family == family ? scope : throw _otherFamily;
   }
 
   static const _signedOut = ApiFailure(status: 401, code: ApiCodes.unauthorized);
