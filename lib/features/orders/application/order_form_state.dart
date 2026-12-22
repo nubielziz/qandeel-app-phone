@@ -60,6 +60,9 @@ abstract class OrderFormOpen with _$OrderFormOpen implements OrderFormState {
     /// Why the service could not be read again; what is shown may be out of date.
     Failure? reloadFailure,
 
+    /// Why the last order sent from here got no answer, until one gets it: that order may have been placed.
+    Failure? doubt,
+
     /// The order that was placed; the form is then done.
     int? placedOrderId,
   }) = _OrderFormOpen;
@@ -74,13 +77,13 @@ abstract class OrderFormOpen with _$OrderFormOpen implements OrderFormState {
 
   /// What stays in the wallet after this order. Null also while nobody knows whether the wallet has paid it already.
   Money? get afterOrder => switch (available) {
-    final money? when refusal is! OrderUnsure => money - draft.total,
+    final money? when doubt == null => money - draft.total,
     _ => null,
   };
 
   /// The wallet does not cover the order. A notice, not a lock.
   bool get isLowBalance => switch (available) {
-    final money? when refusal is! OrderUnsure => draft.total > money,
+    final money? when doubt == null => draft.total > money,
     _ => false,
   };
 }

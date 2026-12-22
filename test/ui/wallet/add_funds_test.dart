@@ -512,6 +512,76 @@ void main() {
     expect(screen.routes.replaced, const [AppDestination.invoice(312)]);
   });
 
+  for (final (family, route, sentence, way, destination) in [
+    (
+      AccountFamily.client,
+      invoices.invoicesRoute,
+      'Your last invoice was created after all, so nothing was created now.',
+      'Open your invoices',
+      const AppDestination.invoices(),
+    ),
+    (
+      AccountFamily.store,
+      wallet.topUpsRoute,
+      'Your last top-up was created after all, so nothing was created now.',
+      'Open wallet',
+      const AppDestination.wallet(),
+    ),
+  ]) {
+    testScreen('one of another amount that was created after all is told to a ${family.name} before one more', (
+      screen,
+    ) async {
+      final merchant = family == AccountFamily.client;
+      await (merchant ? merchantWith(screen, [designMethods.first]) : customerWith(screen, [designMethods.first]));
+      screen.api
+        ..on('POST', route, (_) => FakeReply.unreachable())
+        ..problem('POST', route, 409, 'IDEMPOTENCY_KEY_REUSED')
+        ..reply('POST', route, merchant ? invoices.createdJson() : wallet.topUpJson());
+      await screen.show(const AddFundsPage());
+      await quick(screen, r'$50');
+      await screen.tap(find.text('Continue'));
+      await quick(screen, r'$100');
+
+      // One tap too many would create the one that nobody wants any more.
+      final button = screen.tester.getCenter(find.text('Continue'));
+      for (final gap in [0, 250, 250, 250]) {
+        await screen.pass(gap);
+        await screen.tester.tapAt(button);
+        await screen.tester.pump();
+      }
+      await screen.pass();
+      expect(find.textContaining(sentence), findsOneWidget);
+      expect(screen.api.sent('POST', route), hasLength(2));
+      expect(screen.routes.visited, isEmpty);
+      await screen.tap(find.text(way));
+      expect(screen.routes.visited, [destination]);
+
+      await screen.tap(find.text('Continue'));
+      final sent = screen.api.sent('POST', route);
+      expect(sent, hasLength(3));
+      expect(sent[1].headers['idempotency-key'], sent[0].headers['idempotency-key']);
+      expect(sent[2].headers['idempotency-key'], isNot(sent[0].headers['idempotency-key']));
+      expect(screen.routes.replaced, hasLength(1));
+    });
+  }
+
+  testScreen('a form that is opened again after a lost answer asks for the same invoice', (screen) async {
+    await merchantWith(screen, [designMethods.first]);
+    screen.api
+      ..on('POST', invoices.invoicesRoute, (_) => FakeReply.unreachable())
+      ..reply('POST', invoices.invoicesRoute, invoices.createdJson());
+    for (var form = 0; form < 2; form++) {
+      await screen.show(const AddFundsPage());
+      await quick(screen, r'$50');
+      await screen.tap(find.text('Continue'));
+      await screen.show(const SizedBox());
+    }
+    final sent = screen.api.sent('POST', invoices.invoicesRoute);
+    expect(sent, hasLength(2));
+    expect({for (final request in sent) request.headers['idempotency-key']}, hasLength(1));
+    expect(screen.routes.replaced, const [AppDestination.invoice(312)]);
+  });
+
   testScreen('with a balance on hold only a manual method can be chosen', (screen) async {
     await customerWith(screen, designMethods, walletJson: wallet.walletJson(frozenAt: '2026-11-08T10:00:00.000Z'));
     await screen.show(const AddFundsPage());

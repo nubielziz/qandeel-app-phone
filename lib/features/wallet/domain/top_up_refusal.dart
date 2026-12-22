@@ -18,6 +18,14 @@ List<Refusal> topUpRefusals(Failure failure, TopUpAction action, {PaymentMethod?
   if (action == TopUpAction.create && failure.code == ApiCodes.conflict) {
     return const [Refusal('You already have three unpaid top-ups. Pay or cancel one first.')];
   }
+  if (action == TopUpAction.create && failure.code == ApiCodes.idempotencyKeyReused) {
+    return const [
+      Refusal(
+        'Your last top-up was created after all, so nothing was created now. Open your wallet, and continue only if you want '
+        'one more.',
+      ),
+    ];
+  }
   if (action == TopUpAction.create && failure.leavesDoubt) {
     return const [
       Refusal(

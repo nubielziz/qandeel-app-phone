@@ -74,4 +74,9 @@ abstract class TopUp with _$TopUp {
     final payable = method.kind == MethodKind.automatic && status == TopUpStatus.awaitingPayment;
     return payable && address != null && isHttpUrl(address) ? Uri.parse(address) : null;
   }
+
+  /// Whether it still can be paid as it was opened. The page of a provider is good for a day.
+  bool isPayable(DateTime now) =>
+      status == TopUpStatus.awaitingPayment &&
+      (method.kind != MethodKind.automatic || now.difference(createdAt) < const Duration(days: 1));
 }

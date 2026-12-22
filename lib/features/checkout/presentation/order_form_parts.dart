@@ -21,7 +21,7 @@ import 'package:imei_hub/features/orders/domain/order_refusal.dart';
 /// Around the cards of both steps.
 const orderStepPadding = EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 20);
 
-/// Why the order was not placed, and what helps.
+/// Why the order was not placed, and what helps. That an earlier send of it may have worked is told until the API answers one.
 Refusal orderRefusal(BuildContext context, WidgetRef ref, OrderFormOpen form) {
   final refusal = form.refusal;
   final changed = switch (refusal) {
@@ -31,6 +31,7 @@ Refusal orderRefusal(BuildContext context, WidgetRef ref, OrderFormOpen form) {
   };
   LinkButton lead(String label, AppDestination destination) =>
       LinkButton(label, onTap: () => Go.of(context).to(destination));
+  LinkButton toOrders() => lead('View your orders', const AppDestination.orders());
   final (sentence, reference, action) = switch (form) {
     OrderFormOpen(:final reloadFailure?) => (
       [
@@ -50,36 +51,35 @@ Refusal orderRefusal(BuildContext context, WidgetRef ref, OrderFormOpen form) {
         null,
         lead('View order #$orderId', AppDestination.order('$orderId')),
       ),
-      DuplicateOrder() => (
-        'You already have an open order for this service and input.',
-        null,
-        lead('View your orders', const AppDestination.orders()),
-      ),
+      DuplicateOrder() => ('You already have an open order for this service and input.', null, toOrders()),
       InsufficientFunds() => (
         'Your balance is too low. Add funds to your wallet, then place the order again.',
         null,
         lead('Add funds', const AppDestination.addFunds()),
       ),
-      OrderUnsure(:final failure) => (
-        'We could not confirm your order, so it may have gone through. Pay again to find out: it is never placed twice.',
-        failureReference(failure),
-        lead('View your orders', const AppDestination.orders()),
-      ),
+      OrderUnsure() => (_findOut, null, null),
       EarlierOrderPlaced(:final orderId) => (
         'Your last order for this service went through after all, so nothing was ordered now. '
-            'Pay again if you want one more.',
+            'Go on only if you want one more.',
         null,
-        orderId == null
-            ? lead('View your orders', const AppDestination.orders())
-            : lead('View order #$orderId', AppDestination.order('$orderId')),
+        orderId == null ? toOrders() : lead('View order #$orderId', AppDestination.order('$orderId')),
       ),
       // Each message goes with the next change of its box.
       BoxesRefused() => (form.refusedBoxes.isEmpty ? null : 'Check the highlighted fields.', null, null),
       OrderFailed(:final failure, :final message) => (message, failureReference(failure), null),
     },
   };
+  if (form.doubt case final doubt? when !form.isSending) {
+    return Refusal(
+      'We could not confirm your order, so it may have gone through. ${sentence ?? _findOut}',
+      reference: reference ?? failureReference(doubt),
+      action: action ?? toOrders(),
+    );
+  }
   return Refusal(sentence, reference: reference, action: action);
 }
+
+const _findOut = 'Pay again to find out: it is never placed twice.';
 
 /// Rows of names and values, at least 48 high, with a line between them.
 class OrderRows extends StatelessWidget {

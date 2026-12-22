@@ -173,9 +173,10 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
         InvoiceStatus.paid => _Stage.paid,
         InvoiceStatus.voided => _Stage.voided,
         InvoiceStatus.unknown => _Stage.unknown,
+        // Before the payment page: whoever has paid there must not be asked to pay again.
+        InvoiceStatus.open when detail.isAwaitingReview || _justSent(detail, receipt) => _Stage.review,
         InvoiceStatus.open when detail.paymentUrl != null =>
           detail.paymentPage == null ? _Stage.unpayable : _Stage.online,
-        InvoiceStatus.open when detail.isAwaitingReview || _justSent(detail, receipt) => _Stage.review,
         // An online method whose page is gone takes no receipt either.
         InvoiceStatus.open => method?.kind == MethodKind.automatic ? _Stage.unpayable : _Stage.transfer,
       };
@@ -213,8 +214,8 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
             children: [
               InvoiceHead(detail, method: method, badge: _badgeOf(stage!), stage: stage.ring),
               const SizedBox(height: 12),
-              // The form may be gone by the time its refusal is read: the invoice moved on.
-              if (stage != _Stage.transfer)
+              // The form may be gone by the time its refusal is read: the invoice moved on. In review its receipt has arrived.
+              if (stage != _Stage.transfer && stage != _Stage.review)
                 Refusal(refusals[null], reference: reference, padding: const EdgeInsets.only(bottom: 12)),
               PaymentCards(
                 state: stage,
@@ -249,15 +250,20 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
     ActionState<InvoicePayment> receipt,
     Map<String?, String> refusals,
   ) {
-    final refused = lastPaymentOf(detail)?.status == PaymentStatus.rejected;
+    final last = _justSent(detail, receipt) ? null : lastPaymentOf(detail);
+    final refused = last?.status == PaymentStatus.rejected;
+    // What was paid online has no receipt.
+    final online = last != null && last.receiptFileId == null;
     return switch (stage) {
       _Stage.transfer => [
         if (refused)
-          const StateCard(
+          StateCard(
             icon: LucideIcons.circleX,
             tone: Tone.danger,
-            title: 'Your receipt was rejected',
-            text: 'Check your transfer and its receipt, then send the receipt again.',
+            title: online ? 'Your last payment was rejected' : 'Your receipt was rejected',
+            text: online
+                ? 'You can pay this invoice again.'
+                : 'Check your transfer and its receipt, then send the receipt again.',
           ),
         InvoiceTransfer(
           detail: detail,
@@ -299,13 +305,21 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
           action: LinkButton('Contact support', onTap: _support),
         ),
       ],
-      _Stage.review => const [
-        StateCard(
-          icon: LucideIcons.hourglass,
-          tone: Tone.accent,
-          title: 'We are checking your receipt',
-          text: 'Your wallet is credited as soon as the receipt is approved.',
-        ),
+      _Stage.review => [
+        if (online)
+          const StateCard(
+            icon: LucideIcons.hourglass,
+            tone: Tone.accent,
+            title: 'Payment received',
+            text: 'Your wallet is credited as soon as the payment is confirmed.',
+          )
+        else
+          const StateCard(
+            icon: LucideIcons.hourglass,
+            tone: Tone.accent,
+            title: 'We are checking your receipt',
+            text: 'Your wallet is credited as soon as the receipt is approved.',
+          ),
       ],
       _Stage.paid => [
         StateCard(
@@ -318,12 +332,12 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
           },
         ),
       ],
-      // A rejected receipt voids a top-up.
+      // A rejected payment voids a top-up.
       _Stage.voided when refused => [
         StateCard(
           icon: LucideIcons.circleX,
           tone: Tone.danger,
-          title: 'Your receipt was rejected',
+          title: online ? 'Your payment was rejected' : 'Your receipt was rejected',
           text: 'Nothing was added to your wallet. If you sent the money, contact support.',
           action: LinkButton('Contact support', onTap: _support),
         ),

@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/calm.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
@@ -228,14 +229,21 @@ class _AddFundsPageState extends ConsumerState<AddFundsPage> with LeavesOnce {
               ofForm,
               reference: ofForm == null ? null : failureReference(failure!),
               padding: const EdgeInsets.only(bottom: 12),
-              action: failure != null && (failure.code == ApiCodes.conflict || failure.leavesDoubt)
+              action:
+                  failure != null &&
+                      (failure.leavesDoubt ||
+                          const [ApiCodes.conflict, ApiCodes.idempotencyKeyReused].contains(failure.code))
                   ? _WayOut(merchant: merchant)
                   : null,
             ),
-            AppButton(
-              ready && !draft.isInRange ? draft.hint : 'Continue',
-              busy: busy,
-              onTap: ready && draft.isInRange ? () => _send(method, wallet, merchant: merchant) : null,
+            // Going on after a refusal can mean one more: only once it could be read.
+            Calm(
+              signal: failure,
+              child: AppButton(
+                ready && !draft.isInRange ? draft.hint : 'Continue',
+                busy: busy,
+                onTap: ready && draft.isInRange ? () => _send(method, wallet, merchant: merchant) : null,
+              ),
             ),
           ],
         ),

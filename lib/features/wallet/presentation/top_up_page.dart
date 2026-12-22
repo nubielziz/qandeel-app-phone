@@ -217,8 +217,8 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
               type: topUp.method.type,
             ),
             const SizedBox(height: 12),
-            // The form may be gone by the time its refusal is read: the top-up moved on.
-            if (stage != _Stage.transfer)
+            // The form may be gone by the time its refusal is read: the top-up moved on. In review its receipt has arrived.
+            if (stage != _Stage.transfer && stage != _Stage.review)
               Refusal(refusals[null], reference: reference, padding: const EdgeInsets.only(bottom: 12)),
             PaymentCards(
               state: stage,

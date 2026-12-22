@@ -9,7 +9,7 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 class Calm extends StatefulWidget {
   const Calm({required this.child, super.key, this.signal});
 
-  /// What the buttons belong to: with another one the moment begins again.
+  /// What the buttons belong to: with another one the moment begins again. It does not when there is none any more.
   final Object? signal;
   final Widget child;
 
@@ -30,7 +30,7 @@ class _CalmState extends State<Calm> {
   @override
   void didUpdateWidget(Calm old) {
     super.didUpdateWidget(old);
-    if (old.signal != widget.signal) _begin();
+    if (widget.signal != null && old.signal != widget.signal) _begin();
   }
 
   @override

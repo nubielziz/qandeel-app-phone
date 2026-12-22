@@ -100,10 +100,10 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
   }
 
   /// Reads the service again and places the order. Nothing is sent when that read fails, when what was entered no longer
-  /// fits the service, or at a higher price than the one on screen. Does nothing while it is being sent or after it was
-  /// placed. When the last order of this service got no answer and was placed, also from an earlier form, it says so and places
-  /// no second one.
-  Future<void> place() async {
+  /// fits the service, or at a higher price than that of [shown], the order somebody agreed to, else of the one on screen. Does
+  /// nothing while it is being sent or after it was placed. When the last order of this service got no answer and was placed,
+  /// also from an earlier form, it places no second one and goes back to the details to say so.
+  Future<void> place({OrderDraft? shown}) async {
     final open = _editable;
     if (open == null) return;
     if (open.draft.problems.isNotEmpty) {
@@ -127,7 +127,7 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     // here, right before the order is sent.
     final failed = await _read();
     if (isOver(ref) || failed != null) return;
-    final draft = _sendable(shown: open.draft);
+    final draft = _sendable(shown: shown ?? open.draft);
     if (draft == null) return;
     final sent = switch (_unanswered) {
       final last? when last.entersSame(draft) => last,
@@ -152,9 +152,12 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
       if (isReplay && key.isEarlier) {
         const failure = ApiFailure(status: 409, code: ApiCodes.idempotencyKeyReused);
         final refusal = EarlierOrderPlaced(failure, orderId: order.id);
-        _update((open) => open.copyWith(isSending: false, isWaiting: false, refusal: refusal));
+        _update(
+          (open) =>
+              open.copyWith(isSending: false, isWaiting: false, refusal: refusal, doubt: null, step: OrderStep.details),
+        );
       } else {
-        _update((open) => open.copyWith(isSending: false, isWaiting: false, placedOrderId: order.id));
+        _update((open) => open.copyWith(isSending: false, isWaiting: false, placedOrderId: order.id, doubt: null));
       }
     } on Failure catch (failure) {
       // The order may exist all the same, whether or not the form is still there to say so.
@@ -164,7 +167,6 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
       if (isUsed) unawaited(kept.forget(kind, key.value));
       if (isOver(ref) || failure is CancelledFailure) return;
       if (isUsed) _key = null;
-      if (failure is ApiFailure && failure.isVerdict) _unanswered = null;
       await _refused(failure);
     }
   }
@@ -232,12 +234,20 @@ final class OrderFormController extends Notifier<OrderFormState> with BuildLife<
     final current = state;
     if (current is! OrderFormOpen) return;
     final (:boxes, :refusal) = readRefusal(failure, current.draft);
+    // The session, the rank and the rate are judged before the key: such a refusal says nothing about an earlier send.
+    final isSettled = failure is ApiFailure && failure.isVerdict && failure.status != 401 && failure.status != 403;
+    if (isSettled) _unanswered = null;
     state = current.copyWith(
       isSending: false,
       isWaiting: false,
       refusedBoxes: boxes,
       refusal: refusal,
-      step: boxes.isEmpty ? current.step : OrderStep.details,
+      doubt: failure.leavesDoubt || failure.code == ApiCodes.idempotencyInProgress
+          ? failure
+          : isSettled
+          ? null
+          : current.doubt,
+      step: boxes.isEmpty && refusal is! EarlierOrderPlaced ? current.step : OrderStep.details,
     );
     // After a moved price, and after a refused quantity, whose rule may have changed.
     if (failure.code == ApiCodes.priceChanged || boxes.containsKey(quantityBox)) await _readAgain();

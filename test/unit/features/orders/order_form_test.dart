@@ -588,6 +588,24 @@ void main() {
       });
     }
 
+    formTest('sends nothing at a higher price than the one that was agreed to, however long the agreement took', () {
+      reachReview();
+      final agreed = open().draft;
+      // The price moves while the phone asks for the fingerprint.
+      app.api.reply('GET', _serviceRoute, serviceAnswer(price: '3.5000'));
+      form().reload().ignore();
+      settle();
+      expect(open().draft.total, Money.parse('3.5', 'USD'));
+      form().place(shown: agreed).ignore();
+      settle();
+      expect(sends(), isEmpty);
+      final changed = open().refusal! as PriceChanged;
+      expect((changed.listed, changed.current), (Money.parse('3.2', 'USD'), Money.parse('3.5', 'USD')));
+      app.api.on('POST', _orders, _placed);
+      place();
+      expect(open().placedOrderId, 901);
+    });
+
     formTest('that fails sends nothing and says why', () {
       reachReview();
       app.api
@@ -864,6 +882,48 @@ void main() {
       expect((open().afterOrder, open().isLowBalance), (null, false));
     });
 
+    formTest('stays unknown until the API has looked for the order, whatever else is said meanwhile', () {
+      reachReview();
+      app.api.on('POST', _orders, (_) => FakeReply.unreachable());
+      place();
+      expect(open().doubt, isA<NetworkFailure>());
+
+      app.api.problem('GET', _serviceRoute, 500, 'INTERNAL_ERROR');
+      place();
+      expect(open().reloadFailure, isNotNull);
+      expect(open().doubt, isNotNull);
+
+      app.api.reply('GET', _serviceRoute, serviceAnswer(price: '3.5000'));
+      place();
+      expect(open().refusal, isA<PriceChanged>());
+      expect(open().doubt, isNotNull);
+
+      for (final (status, code) in [(429, ApiCodes.rateLimited), (403, ApiCodes.csrfFailed)]) {
+        app.api.problem('POST', _orders, status, code);
+        place();
+        expect((open().refusal! as OrderFailed).failure.code, code);
+        expect(open().doubt, isNotNull, reason: code);
+        expect(open().afterOrder, isNull, reason: code);
+      }
+
+      app.api.problem('POST', _orders, 409, ApiCodes.insufficientFunds);
+      place();
+      expect(open().doubt, isNull);
+      expect(open().afterOrder, isNotNull);
+      expect(keys().toSet(), hasLength(1));
+    });
+
+    formTest('is over with the answer of the next send', () {
+      reachReview();
+      app.api
+        ..on('POST', _orders, (_) => FakeReply.unreachable())
+        ..on('POST', _orders, _placed);
+      place();
+      place();
+      expect(open().placedOrderId, 901);
+      expect(open().doubt, isNull);
+    });
+
     formTest('is not an ordinary refusal, which reads nothing', () {
       behind();
       reachReview();
@@ -993,8 +1053,10 @@ void main() {
       expect(open().refusal, isA<EarlierOrderPlaced>().having((r) => r.orderId, 'orderId', 901));
       expect(open().placedOrderId, isNull);
       expect(open().isSending, isFalse);
-      expect(open().step, OrderStep.review);
+      // Away from the Pay button, which would now order one more.
+      expect(open().step, OrderStep.details);
       app.api.on('POST', _orders, _placed);
+      form().proceed();
       place();
       expect(open().placedOrderId, 901);
       final [first, replay, second] = keys();
@@ -1037,12 +1099,12 @@ void main() {
       expect(open().refusal, isA<EarlierOrderPlaced>().having((r) => r.orderId, 'orderId', 901));
     });
 
-    formTest('has no key to ask with while the device keeps its secure storage closed, and orders all the same', () {
+    formTest('asks for the first also while the device keeps its secure storage closed', () {
       app.secureStore.isLocked = true;
       leaveBehind()(FakeReply.unreachable());
-      orderAgain(_placed);
-      expect(open().placedOrderId, 901);
-      expect(keys().toSet(), hasLength(2));
+      orderAgain(_replayed);
+      expect(open().refusal, isA<EarlierOrderPlaced>());
+      expect(keys().toSet(), hasLength(1));
     });
   });
 

@@ -79,16 +79,6 @@ void main() {
       expect(app.launcher.tabs, isEmpty);
     });
 
-    test('keeps the key after a failure, takes a new one for another amount or method', () async {
-      app.api.problem('POST', invoicesRoute, 502, 'GATEWAY_ERROR');
-      await create();
-      await create();
-      await create(amount: '300');
-      await create(amount: '300', method: _other);
-      expect(keys()[0], keys()[1]);
-      expect(keys().toSet(), hasLength(3));
-    });
-
     test('keeps the key while the same request still runs or the connection is lost', () async {
       app.api.problem('POST', invoicesRoute, 409, 'IDEMPOTENCY_IN_PROGRESS');
       app.api.on('POST', invoicesRoute, (_) => FakeReply.unreachable());
@@ -99,13 +89,11 @@ void main() {
       expect(formFailure(), isA<NetworkFailure>());
     });
 
-    test('forgets the key after a success and after a key used for another request', () async {
-      app.api.problem('POST', invoicesRoute, 409, 'IDEMPOTENCY_KEY_REUSED');
+    test('has a key of its own after a success: the next one is another invoice on purpose', () async {
       app.api.reply('POST', invoicesRoute, createdJson());
       await create();
       await create();
-      await create();
-      expect(keys().toSet(), hasLength(3));
+      expect(keys().toSet(), hasLength(2));
     });
 
     test('two taps make one invoice', () async {
@@ -181,6 +169,109 @@ void main() {
       await pumpEventQueue();
       expect(app.api.sent('GET', invoicesRoute), hasLength(3));
       expect(app.api.sent('GET', '/client/wallet'), hasLength(3));
+    });
+
+    group('after a lost answer', () {
+      /// Creates an invoice whose answer never comes. The [next] answers are for what is sent after it.
+      Future<void> lose(TestApp app, List<FakeReply> next) async {
+        app.api.on('POST', invoicesRoute, (_) => FakeReply.unreachable());
+        for (final answer in next) {
+          app.api.on('POST', invoicesRoute, (_) => answer);
+        }
+        await create();
+        expect(formFailure(), isA<NetworkFailure>());
+      }
+
+      FakeReply created([Map<String, Object?> changes = const {}, String? paymentUrl]) =>
+          FakeReply(201, {'invoice': invoiceJson(changes), 'paymentUrl': ?paymentUrl});
+
+      test('takes the same key for whatever is asked for next: the API creates it only once', () async {
+        await lose(app, [FakeReply.unreachable()]);
+        await create(amount: '300');
+        await create(amount: '300', method: _other);
+        await create();
+        expect(keys(), hasLength(4));
+        expect(keys().toSet(), hasLength(1));
+      });
+
+      test('takes it also in the next opening of the form and after the app was started again', () async {
+        await lose(app, [FakeReply.unreachable()]);
+        form.close();
+        await pumpEventQueue();
+        form = app.container.listen(invoiceFormProvider, (_, _) {});
+        await create();
+        expect(keys().toSet(), hasLength(1));
+        final [lost, _] = keys();
+
+        final kept = app.secureStore.values;
+        app = TestApp();
+        app.secureStore.values.addAll(kept);
+        await app.signIn(AccountFamily.client);
+        app.watch(invoiceFormProvider);
+        app.api.reply('POST', invoicesRoute, createdJson());
+        expect((await create())?.detail.invoice.id, 312);
+        expect(keys(), [lost]);
+      });
+
+      test('has nothing to do with the invoices of another account', () async {
+        await lose(app, [created()]);
+        await signOut(app);
+        await app.signIn(AccountFamily.client, account: {'id': 9001});
+        expect(await create(), isA<InvoiceCreated>());
+        expect(keys().toSet(), hasLength(2));
+      });
+
+      test(
+        'says when the lost one was a different one and exists, and creates the next one only when asked again',
+        () async {
+          app.api.reply('GET', invoicesRoute, [invoiceJson()]);
+          app.watch(invoicesProvider);
+          await pumpEventQueue();
+          await lose(app, [problemReply(409, ApiCodes.idempotencyKeyReused), created()]);
+          await pumpEventQueue();
+          final reads = app.api.sent('GET', invoicesRoute).length;
+          expect(await create(amount: '300'), isNull);
+          expect(formFailure().code, ApiCodes.idempotencyKeyReused);
+          await pumpEventQueue();
+          expect(app.api.sent('GET', invoicesRoute), hasLength(reads + 1));
+
+          expect(await create(amount: '300'), isA<InvoiceCreated>());
+          final [lost, refused, own] = keys();
+          expect(refused, lost);
+          expect(own, isNot(lost));
+        },
+      );
+
+      test('creates a new one when the lost one was found and paid by now', () async {
+        for (final status in ['paid', 'void']) {
+          await lose(app, [
+            created({'status': status}),
+            created({'id': 313}),
+          ]);
+          expect((await create())?.detail.invoice.id, 313, reason: status);
+          final [lost, replayed, own] = keys().sublist(keys().length - 3);
+          expect(replayed, lost);
+          expect(own, isNot(lost));
+        }
+      });
+
+      test('opens the payment page of the lost one for a day, then creates a new one', () async {
+        const page = 'https://pay.example.com/session/abc';
+        final made = DateTime.utc(2026, 12, 22);
+        final first = {'createdAt': made.toIso8601String()};
+        for (final (age, id) in const [(Duration(hours: 23), 312), (Duration(hours: 25), 313)]) {
+          app = TestApp(clock: () => made.add(age));
+          await app.signIn(AccountFamily.client);
+          app.watch(invoiceFormProvider);
+          await lose(app, [
+            created(first, page),
+            created({'id': 313}, page),
+          ]);
+          final start = await create();
+          expect(start, isA<InvoicePaymentOpened>());
+          expect(start!.detail.invoice.id, id);
+        }
+      });
     });
 
     test('a sign-out on the way opens nothing', () async {
