@@ -58,24 +58,51 @@ void main() {
     expect(sent.query['_start'], ['0']);
   });
 
-  test('a live order event reads the first page again, also after more pages were loaded', () {
-    fakeAsync((time) {
-      app.api
-        ..on('GET', '/client/orders', (_) => _page([3, 2], 3))
-        ..on('GET', '/client/orders', (_) => _page([1], 3))
-        ..on('GET', '/client/orders', (_) => _page([4, 3], 4));
-      app.signIn(AccountFamily.client).ignore();
-      time.elapse(Duration.zero);
-      app.watch(merchantOrdersProvider);
-      time.elapse(Duration.zero);
-      app.container.read(merchantOrdersProvider.notifier).loadMore().ignore();
-      time.elapse(Duration.zero);
-      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
-      time.elapse(const Duration(seconds: 1));
-      expect(ids(), [4, 3]);
-      expect(app.container.read(merchantOrdersProvider).requireValue.hasMore, isTrue);
+  /// The orders on screen of a [family] account, as 'id status'.
+  List<String> shown(AccountFamily family) => family.isMerchant
+      ? [
+          for (final order in app.container.read(merchantOrdersProvider).requireValue.items)
+            '${order.id} ${order.status.name}',
+        ]
+      : [
+          for (final order in app.container.read(retailOrdersProvider).requireValue.items)
+            '${order.id} ${order.status.name}',
+        ];
+
+  for (final (family, route, pages) in [
+    (AccountFamily.client, '/client/orders', 75),
+    (AccountFamily.store, '/store/v1/me/orders', 60),
+  ]) {
+    test('a live event reads every loaded order of a ${family.name} account again, so nobody loses their place', () {
+      fakeAsync((time) {
+        final row = (contractRoute('GET', route).example! as List<dynamic>).first as Map<String, dynamic>;
+        final rows = [
+          for (var id = 90; id > 0; id--) {...row, 'id': id, 'status': 'processing'},
+        ];
+        app.api.on('GET', route, (request) => pageOf(rows, request));
+        app.signIn(family).ignore();
+        time.elapse(Duration.zero);
+        family.isMerchant ? app.watch(merchantOrdersProvider) : app.watch(retailOrdersProvider);
+        time.elapse(Duration.zero);
+        for (var page = 2; page <= 3; page++) {
+          (family.isMerchant
+                  ? app.container.read(merchantOrdersProvider.notifier).loadMore()
+                  : app.container.read(retailOrdersProvider.notifier).loadMore())
+              .ignore();
+          time.elapse(Duration.zero);
+        }
+        expect(shown(family), [for (var id = 90; id > 90 - pages; id--) '$id processing']);
+
+        rows[55] = {...rows[55], 'status': 'completed'};
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 1));
+        expect(shown(family), [for (var id = 90; id > 90 - pages; id--) id == 35 ? '35 completed' : '$id processing']);
+        final sent = app.api.sent('GET', route);
+        expect(sent, hasLength(4));
+        expect((sent.last.query['_start']!.single, sent.last.query['_end']!.single), ('0', '$pages'));
+      });
     });
-  });
+  }
 
   test('the retail list reads 20 rows a page, of one status or all', () async {
     app.api.example('GET', '/store/v1/me/orders');

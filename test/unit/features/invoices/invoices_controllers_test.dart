@@ -158,6 +158,27 @@ void main() {
     });
   });
 
+  test('a movement of money reads every loaded invoice again, so the list keeps its length', () {
+    fakeAsync((time) {
+      final rows = [
+        for (var id = 90; id > 0; id--) {...invoiceJson(), 'id': id},
+      ];
+      app.api.on('GET', invoicesRoute, (request) => pageOf(rows, request));
+      app.signIn(AccountFamily.client).ignore();
+      time.elapse(const Duration(seconds: 1));
+      app.watch(invoicesProvider);
+      time.elapse(const Duration(seconds: 1));
+      app.container.read(invoicesProvider.notifier).loadMore().ignore();
+      time.elapse(const Duration(seconds: 1));
+      rows.insert(0, {...invoiceJson(), 'id': 91});
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'billing'));
+      time.elapse(const Duration(seconds: 5));
+      final list = app.container.read(invoicesProvider).requireValue;
+      expect([for (final invoice in list.items) invoice.id], [for (var id = 91; id > 51; id--) id]);
+      expect(app.api.sent('GET', invoicesRoute), hasLength(3));
+    });
+  });
+
   test('a retail account asks nothing of the portal', () async {
     await app.signIn(AccountFamily.store);
     app.watch(invoicesProvider);

@@ -184,6 +184,12 @@ final class FakeApi implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// The part of [rows] that a list [request] asks for, with their total.
+FakeReply pageOf(List<Object?> rows, SentRequest request) {
+  int at(String key) => int.parse(request.query[key]!.single);
+  return FakeReply(200, [...rows.take(at('_end')).skip(at('_start'))], {'x-total-count': '${rows.length}'});
+}
+
 /// A `problem+json` answer.
 FakeReply problemReply(
   int status,

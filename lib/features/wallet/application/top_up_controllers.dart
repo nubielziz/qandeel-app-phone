@@ -38,9 +38,9 @@ final class WalletViews {
   /// alone: it reads when it is opened.
   void refresh({int? topUp}) {
     if (_ref.read(walletProvider.exists)) unawaited(_ref.read(walletProvider.notifier).refresh());
-    if (_ref.read(statementProvider.exists)) unawaited(_ref.read(statementProvider.notifier).refresh());
+    if (_ref.read(statementProvider.exists)) unawaited(_ref.read(statementProvider.notifier).reread());
     if (_ref.read(latestTopUpsProvider.exists)) unawaited(_ref.read(latestTopUpsProvider.notifier).refresh());
-    if (_ref.read(topUpsProvider.exists)) unawaited(_ref.read(topUpsProvider.notifier).refresh());
+    if (_ref.read(topUpsProvider.exists)) unawaited(_ref.read(topUpsProvider.notifier).reread());
     if (topUp != null && _ref.read(topUpProvider(topUp).exists)) {
       unawaited(_ref.read(topUpProvider(topUp).notifier).refresh());
     }
@@ -70,7 +70,7 @@ final class TopUpsController extends PagedNotifier<TopUp> {
   ReadPage<TopUp> source() {
     ref.watchFamily(AccountFamily.store);
     final repository = ref.watch(topUpRepositoryProvider);
-    ref.refreshOnLive(moneyEvents, () => unawaited(refresh()));
+    ref.refreshOnLive(moneyEvents, () => unawaited(reread()));
     return (start, limit, cancellation) => repository.topUps(start: start, limit: limit, cancellation: cancellation);
   }
 
@@ -130,18 +130,24 @@ final class TopUpPaymentNotOpened extends TopUpStart {
 final class TopUpFormController extends AccountActionNotifier<TopUpStart> {
   late IdempotencyKeys _keys;
 
+  /// The top-up that may exist although its answer never came.
+  ({Money amount, int methodId})? _unanswered;
+
   @override
   ActionState<TopUpStart> build() {
     _keys = IdempotencyKeys();
+    _unanswered = null;
     return super.build();
   }
 
-  /// Creates a top-up of the typed [amount]. What the API is sure to refuse is not sent.
+  /// Creates a top-up of the typed [amount]. What the API is sure to refuse is not sent, but a top-up whose answer was lost
+  /// always goes again: it may count in the limits by now, and the API gives its answer once more.
   Future<TopUpStart?> send({required RetailWallet wallet, required PaymentMethod? method, required String amount}) =>
       perform(() async {
         final ref = this.ref;
         ref.requireFamily(AccountFamily.store);
         final typed = Money.tryParseInput(amount, accountCurrency);
+        final again = _unanswered != null && _unanswered == (amount: typed, methodId: method?.id);
         final problem = topUpAmountProblem(typed, method: method, limits: wallet.limits);
         final refused = [
           if (method == null)
@@ -150,7 +156,7 @@ final class TopUpFormController extends AccountActionNotifier<TopUpStart> {
             const FieldFailure(field: 'gatewayId', code: 'unavailable'),
           if (problem != null) FieldFailure(field: 'amount', code: problem.code),
         ];
-        if (typed == null || method == null || refused.isNotEmpty) throw ValidationFailure(refused);
+        if (typed == null || method == null || (refused.isNotEmpty && !again)) throw ValidationFailure(refused);
         final views = ref.read(walletViewsProvider);
         final TopUp topUp;
         try {
@@ -163,11 +169,13 @@ final class TopUpFormController extends AccountActionNotifier<TopUpStart> {
           if (failure.isOutcomeUnknown || (failure is ApiFailure && (failure.status == 409 || failure.status == 422))) {
             views.refresh();
           }
+          if (!isOver(ref)) _unanswered = failure.isOutcomeUnknown ? (amount: typed, methodId: method.id) : null;
           rethrow;
         }
         views.refresh();
         // The form was closed or the account signed out on the way: nothing is opened for whoever is here now.
         if (isOver(ref)) throw const CancelledFailure();
+        _unanswered = null;
         return _open(ref, topUp);
       });
 

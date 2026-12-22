@@ -38,7 +38,7 @@ final class MerchantOrdersController extends PagedNotifier<MerchantOrder> {
   ReadPage<MerchantOrder> source() {
     final repository = watchOrdersOf(ref, AccountFamily.client);
     final filter = ref.watch(merchantOrderFilterProvider);
-    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
+    ref.refreshOnLive({'order'}, () => unawaited(reread()));
     return (start, limit, cancellation) =>
         repository.merchantOrders(filter, start: start, limit: limit, cancellation: cancellation);
   }
@@ -88,7 +88,7 @@ final class RetailOrdersController extends PagedNotifier<RetailOrder> {
   ReadPage<RetailOrder> source() {
     final repository = watchOrdersOf(ref, AccountFamily.store);
     final status = ref.watch(retailOrderStatusProvider);
-    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
+    ref.refreshOnLive({'order'}, () => unawaited(reread()));
     return (start, limit, cancellation) =>
         repository.retailOrders(status, start: start, limit: limit, cancellation: cancellation);
   }

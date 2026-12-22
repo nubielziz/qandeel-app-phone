@@ -258,7 +258,8 @@ final class OpenCheckoutController extends Notifier<OpenCheckoutState> with Buil
         // Nobody looks at the checkout any more, but the money has left the wallet.
         if (isOver(ref)) {
           bus.add(ordersChanged);
-          return unawaited(unfinished.forget(token));
+          unawaited(unfinished.forget(token));
+          return;
         }
         _show(ref, (_checkout ?? opened).copyWith(status: CheckoutStatus.paid, trackingToken: order));
         return;

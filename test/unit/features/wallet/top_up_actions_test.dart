@@ -231,6 +231,32 @@ void main() {
       });
     });
 
+    test('keep every loaded row on screen after a movement of money and after an action', () {
+      fakeAsync((time) {
+        final rows = [
+          for (var id = 90; id > 0; id--) topUpJson(changes: {'id': id}),
+        ];
+        app.api.on('GET', topUpsRoute, (request) => pageOf(rows, request));
+        app.watch(topUpsProvider);
+        time.elapse(const Duration(seconds: 1));
+        app.container.read(topUpsProvider.notifier).loadMore().ignore();
+        time.elapse(const Duration(seconds: 1));
+        List<int> shown() => [for (final topUp in app.container.read(topUpsProvider).requireValue.items) topUp.id];
+        expect(shown(), hasLength(50));
+
+        rows.insert(0, topUpJson(changes: {'id': 91}));
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'wallet'));
+        time.elapse(const Duration(seconds: 5));
+        expect(shown(), [for (var id = 91; id > 41; id--) id]);
+
+        rows.insert(0, topUpJson(changes: {'id': 92}));
+        app.container.read(walletViewsProvider).refresh();
+        time.elapse(const Duration(seconds: 1));
+        expect(shown(), [for (var id = 92; id > 42; id--) id]);
+        expect(app.api.sent('GET', topUpsRoute), hasLength(4));
+      });
+    });
+
     test('are read again after a movement of money, not after another event', () {
       fakeAsync((time) {
         app.api.example('GET', topUpsRoute);

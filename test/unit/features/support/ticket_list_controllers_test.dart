@@ -45,11 +45,7 @@ void main() {
     server = SupportServer(app);
     rows = [_row(1)];
     for (final path in ['/store/v1/me/tickets', '/client/tickets']) {
-      app.api.on('GET', path, (request) {
-        final start = int.parse(request.query['_start']!.single);
-        final end = int.parse(request.query['_end']!.single);
-        return FakeReply(200, [...rows.take(end).skip(start)], {'x-total-count': '${rows.length}'});
-      });
+      app.api.on('GET', path, (request) => pageOf(rows, request));
     }
   });
 

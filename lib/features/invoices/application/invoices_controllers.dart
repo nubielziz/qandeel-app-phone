@@ -52,7 +52,7 @@ final class InvoicesController extends PagedNotifier<Invoice> {
     ref.watchFamily(AccountFamily.client);
     final repository = ref.watch(invoicesRepositoryProvider);
     final filter = ref.watch(invoiceFilterProvider);
-    ref.refreshOnLive(moneyEvents, () => unawaited(refresh()));
+    ref.refreshOnLive(moneyEvents, () => unawaited(reread()));
     return (start, limit, cancellation) =>
         repository.invoices(start: start, limit: limit, filter: filter, cancellation: cancellation);
   }
@@ -140,10 +140,10 @@ final class _InvoiceViews {
     if (invoice != null && _ref.read(invoiceProvider(invoice).exists)) {
       unawaited(_ref.read(invoiceProvider(invoice).notifier).refresh());
     }
-    if (_ref.read(invoicesProvider.exists)) unawaited(_ref.read(invoicesProvider.notifier).refresh());
+    if (_ref.read(invoicesProvider.exists)) unawaited(_ref.read(invoicesProvider.notifier).reread());
     if (_ref.read(invoiceCountsProvider.exists)) unawaited(_ref.read(invoiceCountsProvider.notifier).refresh());
     if (_ref.read(walletProvider.exists)) unawaited(_ref.read(walletProvider.notifier).refresh());
-    if (_ref.read(statementProvider.exists)) unawaited(_ref.read(statementProvider.notifier).refresh());
+    if (_ref.read(statementProvider.exists)) unawaited(_ref.read(statementProvider.notifier).reread());
   }
 }
 
