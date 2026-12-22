@@ -17,6 +17,9 @@ final class _Filter extends Notifier<String?> {
 
 final _filterProvider = NotifierProvider<_Filter, String?>(_Filter.new);
 
+/// What the app's lists watch is worked out from something else too: they follow a change when they run again, not at once.
+final _wordProvider = Provider<String?>((ref) => ref.watch(_filterProvider));
+
 class Numbers extends PagedNotifier<int> {
   Numbers(this.read);
 
@@ -27,7 +30,7 @@ class Numbers extends PagedNotifier<int> {
 
   @override
   ReadPage<int> source() {
-    if (ref.watch(_filterProvider) == null) throw const ApiFailure(status: 401, code: ApiCodes.unauthorized);
+    if (ref.watch(_wordProvider) == null) throw const ApiFailure(status: 401, code: ApiCodes.unauthorized);
     return (start, limit, cancellation) => read()(start, limit, cancellation);
   }
 
@@ -204,6 +207,26 @@ void main() {
       container.read(provider),
       isA<AsyncError<PagedState<int>>>().having((state) => state.value, 'value', isNull),
     );
+  });
+
+  test('an answer that comes before the new filter was followed is not of the new list', () async {
+    final answers = <Completer<Page<int>>>[];
+    fetch = (_, _, _) => (answers..add(Completer())).last.future;
+    container.read(_filterProvider.notifier).change('odd');
+    container.read(provider);
+    // Both happen in one turn: `build` has not run again when the answer is there.
+    container.read(_filterProvider.notifier).change('even');
+    answers.single.completeError(const NetworkFailure());
+    await pumpEventQueue();
+    expect(container.read(provider), const AsyncLoading<PagedState<int>>());
+
+    answers.last.complete(slice([1, 2, 3, 4, 5], 0, 3));
+    await pumpEventQueue();
+    unawaited(list().loadMore());
+    container.read(_filterProvider.notifier).change('odd');
+    answers.last.complete(slice([1, 2, 3, 4, 5], 3, 3));
+    await pumpEventQueue();
+    expect(container.read(provider), const AsyncLoading<PagedState<int>>());
   });
 
   test('the next page follows rows that left the list', () async {

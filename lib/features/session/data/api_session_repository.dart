@@ -26,6 +26,7 @@ final class ApiSessionRepository implements SessionRepository {
   Future<AccountProfile?> currentAccount() async {
     final family = await _cookies.family();
     if (family == null) return null;
+    final session = await _cookies.csrfToken();
     try {
       final dto = await _api.get(
         family == AccountFamily.client ? '/client/auth/me' : '/store/v1/me',
@@ -35,7 +36,8 @@ final class ApiSessionRepository implements SessionRepository {
       return dto.toDomain();
     } on ApiFailure catch (failure) {
       if (!failure.isUnauthorized && !_signedOutCodes.contains(failure.code)) rethrow;
-      await forget();
+      // An answer to an old read must not take the cookies of a sign-in that happened meanwhile.
+      if (session == await _cookies.csrfToken()) await forget();
       return null;
     }
   }

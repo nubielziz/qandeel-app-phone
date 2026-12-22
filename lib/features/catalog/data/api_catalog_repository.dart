@@ -1,17 +1,46 @@
+import 'package:imei_hub/core/cache/cached_resource.dart';
+import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/json/json.dart';
+import 'package:imei_hub/core/links/app_link.dart';
+import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/network/api_client.dart';
 import 'package:imei_hub/core/network/query.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/paging/page.dart';
+import 'package:imei_hub/core/storage/json_store.dart';
+import 'package:imei_hub/features/catalog/data/category_dto.dart';
+import 'package:imei_hub/features/catalog/data/home_dto.dart';
 import 'package:imei_hub/features/catalog/data/merchant_service_dto.dart';
+import 'package:imei_hub/features/catalog/data/search_dto.dart';
 import 'package:imei_hub/features/catalog/data/service_dto.dart';
+import 'package:imei_hub/features/catalog/data/suggest_dto.dart';
+import 'package:imei_hub/features/catalog/domain/catalog_category.dart';
+import 'package:imei_hub/features/catalog/domain/catalog_query.dart';
 import 'package:imei_hub/features/catalog/domain/catalog_repository.dart';
+import 'package:imei_hub/features/catalog/domain/home.dart';
+import 'package:imei_hub/features/catalog/domain/merchant_price_query.dart';
 import 'package:imei_hub/features/catalog/domain/merchant_service.dart';
+import 'package:imei_hub/features/catalog/domain/overview.dart';
+import 'package:imei_hub/features/catalog/domain/recent_searches.dart';
+import 'package:imei_hub/features/catalog/domain/search_result.dart';
 import 'package:imei_hub/features/catalog/domain/service.dart';
+import 'package:imei_hub/features/catalog/domain/suggestions.dart';
 
 final class ApiCatalogRepository implements CatalogRepository {
-  const ApiCatalogRepository(this._api);
+  const ApiCatalogRepository(this._api, this._store, this._links, this._now);
+
+  static const _recentKey = 'preference.recentSearches';
+
+  /// What the overview reads: pages of the most a page holds, up to a bound.
+  static const _pageRows = 100;
+  static const _mostRows = 1000;
+
+  static const _searchRows = 24;
 
   final ApiClient _api;
+  final JsonStore _store;
+  final AppLinks _links;
+  final DateTime Function() _now;
 
   @override
   Future<ServiceDetail> service(
@@ -22,8 +51,8 @@ final class ApiCatalogRepository implements CatalogRepository {
     RequestCancellation? cancellation,
   }) => _api.get(
     '/store/v1/services/${segment(slug)}',
-    decode: (json) => object(ServiceDetailDto.fromJson)(json).toDomain(),
     query: {'currency': currency, 'buyerCountry': buyerCountry, 'region': region},
+    decode: (json) => object(ServiceDetailDto.fromJson)(json).toDomain(),
     cancellation: cancellation,
   );
 
@@ -33,4 +62,211 @@ final class ApiCatalogRepository implements CatalogRepository {
     decode: (json) => object(MerchantServiceDetailDto.fromJson)(json).toDomain(),
     cancellation: cancellation,
   );
+
+  @override
+  Future<Page<Service>> services(
+    CatalogQuery query, {
+    required String currency,
+    required int start,
+    required int limit,
+    RequestCancellation? cancellation,
+  }) => _api.list(
+    '/store/v1/services',
+    query: listQuery(
+      start: start,
+      limit: limit,
+      sort: switch (query.sort) {
+        ServiceSort.group => const [('group', SortOrder.asc)],
+        ServiceSort.popular => const [('popular', SortOrder.desc)],
+        ServiceSort.newest => const [('listedAt', SortOrder.desc)],
+        ServiceSort.priceAsc => const [('price', SortOrder.asc)],
+        ServiceSort.priceDesc => const [('price', SortOrder.desc)],
+        ServiceSort.title => const [('title', SortOrder.asc)],
+        // Only a search has a best match.
+        ServiceSort.relevance => const [],
+      },
+      filters: {..._filters(query), 'currency': currency},
+    ),
+    decodeItem: (json) => object(ServiceDto.fromJson)(json).toDomain(),
+    cancellation: cancellation,
+  );
+
+  @override
+  Future<SearchPage> search(
+    CatalogQuery query, {
+    required String currency,
+    required int page,
+    RequestCancellation? cancellation,
+  }) => _api.get(
+    '/store/v1/search',
+    query: {
+      'q': query.search,
+      'page': page,
+      'perPage': _searchRows,
+      'currency': currency,
+      ..._filters(query),
+      // Best match and best sellers have one direction, so the route takes none for them.
+      ...switch (query.sort) {
+        ServiceSort.popular => const {'sort': 'popular'},
+        ServiceSort.newest => const {'sort': 'listedAt', 'order': 'desc'},
+        ServiceSort.priceAsc => const {'sort': 'price', 'order': 'asc'},
+        ServiceSort.priceDesc => const {'sort': 'price', 'order': 'desc'},
+        ServiceSort.title => const {'sort': 'title', 'order': 'asc'},
+        ServiceSort.relevance || ServiceSort.group => const <String, Object>{},
+      },
+    },
+    decode: (json) => object(SearchDto.fromJson)(json).toDomain(),
+    cancellation: cancellation,
+  );
+
+  /// The filters both lists take.
+  Query _filters(CatalogQuery query) => {
+    'type': [for (final type in query.types) type.wire],
+    'categoryId': [for (final category in query.categories) ?category.id],
+    'brand': query.brands,
+    'network': query.networks,
+    'country': query.countries,
+    if (query.inStockOnly) 'availability': 'in_stock',
+    'minPrice': query.minPrice,
+    'maxPrice': query.maxPrice,
+  };
+
+  @override
+  Future<SuggestAnswer> suggest(String text, {String? currency, RequestCancellation? cancellation}) => _api.get(
+    // The route requires `q` also when it is empty, and a query leaves empty values out.
+    text.isEmpty ? '/store/v1/search/suggest?q=' : '/store/v1/search/suggest',
+    query: {'q': text, 'currency': currency},
+    decode: (json) => object(SuggestDto.fromJson)(json).toDomain(),
+    cancellation: cancellation,
+  );
+
+  @override
+  CachedResource<List<CatalogCategory>> categories() => CachedResource(
+    store: _store,
+    key: 'catalog.categories',
+    load: () => _api.get('/store/v1/categories', decode: (json) => json),
+    decode: (json) => object(CategoriesDto.fromJson)(json).toDomain(),
+    now: _now,
+  );
+
+  @override
+  CachedResource<List<HomePicture>> banners() => CachedResource(
+    store: _store,
+    key: 'catalog.banners',
+    load: () => _api.get('/store/v1/home-banners', decode: (json) => json),
+    decode: (json) => object(HomeBannersDto.fromJson)(json).toDomain(_links),
+    now: _now,
+  );
+
+  @override
+  CachedResource<List<HomeSection>> homeSections({required String currency}) => CachedResource(
+    store: _store,
+    key: 'catalog.home.$currency',
+    load: () => _api.get('/store/v1/home-sections', query: {'currency': currency}, decode: (json) => json),
+    decode: (json) => object(HomeSectionsDto.fromJson)(json).toDomain(_links),
+    now: _now,
+  );
+
+  @override
+  CachedResource<CatalogOverview> overview({required String currency}) => CachedResource(
+    store: _store,
+    key: 'catalog.overview.$currency',
+    load: () => _countCatalog(currency),
+    decode: _decodeOverview,
+    now: _now,
+  );
+
+  /// Reads the list and keeps only its numbers, so the rows are never stored.
+  Future<Json> _countCatalog(String currency) async {
+    final rows = <Service>[];
+    var total = 0;
+    for (var start = 0; start < _mostRows; start += _pageRows) {
+      final page = await _api.list(
+        '/store/v1/services',
+        query: listQuery(start: start, limit: _pageRows, filters: {'currency': currency}),
+        decodeItem: (json) => object(ServiceDto.fromJson)(json).toDomain(),
+      );
+      rows.addAll(page.items);
+      total = page.total;
+      if (page.items.isEmpty || rows.length >= total) break;
+    }
+    final overview = catalogOverview(rows, total: total);
+    List<List<Object>> pairs(List<NameCount> counts) => [
+      for (final entry in counts) [entry.name, entry.count],
+    ];
+    return {
+      'serviceCount': overview.serviceCount,
+      'brands': pairs(overview.brands),
+      'networks': pairs(overview.networks),
+      if (overview.lowestPrice case final price?) 'lowestPrice': [price.amount, price.currency],
+    };
+  }
+
+  static CatalogOverview _decodeOverview(Object? json) {
+    final map = json! as Json;
+    List<NameCount> counts(String key) => [
+      for (final pair in (map[key] as List<dynamic>).cast<List<dynamic>>())
+        (name: pair[0] as String, count: pair[1] as int),
+    ];
+    final price = map['lowestPrice'] as List<dynamic>?;
+    return CatalogOverview(
+      serviceCount: map['serviceCount'] as int,
+      brands: counts('brands'),
+      networks: counts('networks'),
+      lowestPrice: price == null ? null : Money.parse(price[0] as String, price[1] as String),
+    );
+  }
+
+  @override
+  Future<Page<MerchantService>> merchantServices(
+    MerchantPriceQuery query, {
+    required int start,
+    required int limit,
+    RequestCancellation? cancellation,
+  }) => _api.list(
+    '/client/services',
+    query: listQuery(
+      start: start,
+      limit: limit,
+      sort: switch (query.sort) {
+        PriceListSort.category => const [('category', SortOrder.asc), ('name', SortOrder.asc)],
+        PriceListSort.name => const [('name', SortOrder.asc)],
+        PriceListSort.type => const [('type', SortOrder.asc), ('name', SortOrder.asc)],
+      },
+      search: query.search,
+      filters: {'type': query.type?.wire, 'categoryId': query.categoryId},
+    ),
+    decodeItem: (json) => object(MerchantServiceDto.fromJson)(json).toDomain(),
+    cancellation: cancellation,
+  );
+
+  @override
+  Future<DownloadedFile> exportPrices(MerchantPriceQuery query) => _api.download(
+    '/client/prices/export',
+    fallbackName: 'prices.csv',
+    query: {'type': query.type?.wire, 'categoryId': query.categoryId},
+  );
+
+  @override
+  Future<Map<int, Money>> ownPrices(List<int> ids, {RequestCancellation? cancellation}) async {
+    final page = await _api.list(
+      '/client/services',
+      query: listQuery(start: 0, limit: ids.length, filters: {'ids': ids.join(',')}),
+      decodeItem: object(MerchantServiceDto.fromJson),
+      cancellation: cancellation,
+    );
+    // A row without a usable price is a service this account cannot buy.
+    return {
+      for (final row in page.items)
+        if (Money.tryParse(row.price, row.currency) case final price? when price.units >= 0 && row.currency.isNotEmpty)
+          row.id: price,
+    };
+  }
+
+  @override
+  Future<List<String>> recentSearches() async => readRecentSearches(await _store.read(_recentKey));
+
+  @override
+  Future<void> saveRecentSearches(List<String> searches) =>
+      searches.isEmpty ? _store.delete(_recentKey) : _store.write(_recentKey, searches);
 }

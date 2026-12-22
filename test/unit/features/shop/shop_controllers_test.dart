@@ -3,6 +3,7 @@ import 'package:imei_hub/core/format/phone/country.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
+import 'package:imei_hub/features/shop/domain/shop_menu.dart';
 
 import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
@@ -79,6 +80,16 @@ void main() {
     await app.container.read(shopConfigProvider.notifier).refresh();
     final offered = await app.container.read(offeredCountriesProvider.future);
     expect(offered.map((country) => country.code), ['EG', 'JO']);
+  });
+
+  test('the menu is staff\'s, and the shop\'s own row while the settings cannot be read', () async {
+    final menu = await app.container.read(shopMenuProvider.future);
+    expect(menu.map((item) => item.kind), [ShopMenuKind.serviceType, ShopMenuKind.link, ShopMenuKind.support]);
+
+    app = TestApp()..api.problem('GET', '/store/v1/config', 500, 'INTERNAL_ERROR');
+    final own = await app.container.read(shopMenuProvider.future);
+    expect(own.map((item) => item.serviceType).nonNulls, defaultServiceTypes);
+    expect(own.map((item) => item.kind).skip(4), [ShopMenuKind.orders, ShopMenuKind.help, ShopMenuKind.support]);
   });
 
   test('shows the stored settings without a network and refreshes them later', () async {

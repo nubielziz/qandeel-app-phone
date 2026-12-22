@@ -10,6 +10,7 @@ import 'package:imei_hub/core/network/dio_api_client.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 
+import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
 
@@ -215,8 +216,19 @@ void main() {
   });
 
   test('the log never holds ids or tokens', () {
-    expect(redactPath('/store/v1/orders/Tq8Zr3LmV1xN7cHk2YwB5dFa9PsJ4uE6/receipt'), '/store/v1/orders/:x/receipt');
+    expect(redactPath('/store/v1/orders/Tq8Zr3LmV1xN7cHk2YwB5d/receipt'), '/store/v1/orders/:x/receipt');
     expect(redactPath('/client/orders/42'), '/client/orders/:x');
+    expect(redactPath('/client/notification-preferences'), '/client/notification-preferences');
+    // The shortest token the contract allows, on every route that takes one.
+    const token = 'Tq8Zr3LmV1xN7cHk';
+    final paths = [
+      for (final route in contractRoutes)
+        if (route.path.contains('{token}')) route.path.replaceFirst('{token}', token),
+    ];
+    expect(paths, hasLength(12));
+    for (final path in paths) {
+      expect(redactPath(path), isNot(contains(token)), reason: path);
+    }
   });
 }
 

@@ -16,6 +16,9 @@ final class _Account extends Notifier<String?> {
 
 final _accountProvider = NotifierProvider<_Account, String?>(_Account.new);
 
+/// What the app's controllers watch is worked out from the session too: they follow a change when they run again, not at once.
+final _nameProvider = Provider<String?>((ref) => ref.watch(_accountProvider));
+
 final class _Balance extends RefreshableNotifier<String> {
   _Balance(this.ask);
 
@@ -23,7 +26,7 @@ final class _Balance extends RefreshableNotifier<String> {
 
   @override
   Read<String> source() {
-    final account = ref.watch(_accountProvider);
+    final account = ref.watch(_nameProvider);
     if (account == null) throw const ApiFailure(status: 401, code: ApiCodes.unauthorized);
     return (cancellation) => ask(account, cancellation);
   }
@@ -136,6 +139,19 @@ void main() {
     reads.last.answer.complete('77');
     await pumpEventQueue();
     expect(state(), const AsyncData('77'));
+  });
+
+  test('an answer that comes before the change of the account was followed belongs to nobody', () async {
+    // Both happen in one turn: `build` has not run again when the answer is there.
+    signedIn('b');
+    reads.first.answer.completeError(const NetworkFailure());
+    await pumpEventQueue();
+    expect(state(), const AsyncLoading<String>());
+    reads.last.answer.complete('77');
+    signedIn('c');
+    await pumpEventQueue();
+    expect(state(), const AsyncLoading<String>());
+    expect(seen.where((state) => state.hasError || state.hasValue), isEmpty);
   });
 
   test('a sign-out leaves nothing of the account behind', () async {
