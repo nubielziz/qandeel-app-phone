@@ -1,15 +1,4 @@
-import 'dart:async';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:imei_hub/app/ui/app.dart';
-import 'package:imei_hub/app/ui/common/media_image.dart';
-import 'package:imei_hub/app/ui/common/security_check.dart';
-import 'package:imei_hub/app/ui/device/file_choice.dart';
-import 'package:imei_hub/app/ui/device/owner_check.dart';
-import 'package:imei_hub/app/ui/device/phone_channel.dart';
-import 'package:imei_hub/app/ui/navigation/app_routes.dart';
-import 'package:imei_hub/app/ui/navigation/app_stage.dart';
 import 'package:imei_hub/app/ui/navigation/navigation_bar.dart';
 import 'package:imei_hub/app/ui/navigation/site_address.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
@@ -26,13 +15,10 @@ import 'package:imei_hub/features/invoices/presentation/invoices_page.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
 import 'package:imei_hub/features/session/presentation/welcome_page.dart';
-import 'package:material_ui/material_ui.dart';
 
-import '../support/contract.dart';
 import '../support/fake_api.dart';
-import '../support/test_app.dart';
-import 'support/live.dart';
 import 'support/pump.dart';
+import 'support/whole_app.dart';
 
 const _shop = 'https://shop.example';
 
@@ -105,152 +91,83 @@ void main() {
     );
   });
 
-  late TestApp app;
-  late AppRouter router;
-  setUp(() {
-    app = TestApp(
-      clock: () => testNow,
-      overrides: [
-        mediaPicturesProvider.overrideWithValue((_) => const AssetImage('assets/images/brands/apple.webp')),
-        phoneProvider.overrideWithValue(FakePhone()),
-        ownerCheckProvider.overrideWithValue(FakeOwnerCheck()),
-        fileChoiceProvider.overrideWithValue(FakeFileChoice()),
-        securityWidgetProvider.overrideWithValue(FakeSecurityWidget()),
-      ],
-    );
-    // Whatever a page reads is answered with the contract's own example. The account itself comes with the sign-in.
-    for (final route in contractRoutes) {
-      if (route.method == 'GET' && route.example != null && !route.path.endsWith('/me')) {
-        app.api.example(route.method, route.path);
-      }
-    }
-  });
-
-  Future<void> pass(WidgetTester tester, [int milliseconds = 700]) async {
-    await tester.runAsync(pumpEventQueue);
-    for (var i = 0; i < milliseconds; i += 50) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-  }
-
-  Future<void> open(WidgetTester tester, {AccountFamily? family}) async {
-    usePhone(tester);
-    app.container.read(sessionControllerProvider);
-    await tester.pumpWidget(UncontrolledProviderScope(container: app.container, child: const ImeiHubApp()));
-    router = app.container.read(appRouterProvider);
-    if (family != null) await tester.runAsync(() => app.signIn(family));
-    await pass(tester, 1400);
-  }
-
-  Future<void> close(WidgetTester tester) async {
-    await tester.pumpWidget(const SizedBox());
-    app.container.dispose();
-    await tester.pump(const Duration(seconds: 1));
-  }
-
-  Future<void> go(WidgetTester tester, AppDestination destination) async {
-    router.to(destination);
-    await pass(tester);
-  }
-
-  Future<void> signIn(WidgetTester tester, AccountFamily family) async {
-    await tester.runAsync(() => app.signIn(family));
-    await pass(tester);
-  }
-
-  AppTab tab(WidgetTester tester) => tester.widget<AppNavigationBar>(find.byType(AppNavigationBar)).tab;
-
   for (final family in [null, ...AccountFamily.values]) {
-    testWidgets('every destination opens for ${family?.name ?? 'a visitor'} and leads back', (tester) async {
-      await open(tester, family: family);
-      if (family == null) app.container.read(entranceProvider.notifier).browse();
-      await pass(tester);
+    wholeAppTest('every destination opens for ${family?.name ?? 'a visitor'} and leads back', (app) async {
+      family == null ? await app.browse() : await app.open(family: family);
       for (final destination in _destinations) {
-        await go(tester, destination);
-        expect(tester.takeException(), isNull, reason: '$destination');
-        await go(tester, const AppDestination.home());
-        expect(tab(tester), AppTab.home, reason: '$destination');
+        await app.go(destination);
+        expect(app.tester.takeException(), isNull, reason: '$destination');
+        await app.go(const AppDestination.home());
+        expect(app.tab, AppTab.home, reason: '$destination');
       }
-      await close(tester);
     });
   }
 
-  testWidgets('a visitor signs in on the way to a page of the account, and then is there', (tester) async {
-    await open(tester);
+  wholeAppTest('a visitor signs in on the way to a page of the account, and then is there', (app) async {
+    await app.open();
     expect(find.byType(WelcomePage), findsOneWidget);
-    await go(tester, const AppDestination.settings());
+    await app.go(const AppDestination.settings());
     expect(find.byType(SignInPage), findsOneWidget);
-    await signIn(tester, AccountFamily.store);
+    await app.signIn(AccountFamily.store);
     expect(find.byType(SignInPage), findsNothing);
     expect(find.byType(ProfilePage), findsOneWidget);
-    await close(tester);
   });
 
-  testWidgets('a sign-in that was closed forgets where it was to lead', (tester) async {
-    await open(tester);
-    app.container.read(entranceProvider.notifier).browse();
-    await pass(tester);
-    await go(tester, const AppDestination.settings());
-    unawaited(tester.state<NavigatorState>(find.byType(Navigator)).maybePop());
-    await pass(tester);
+  wholeAppTest('a sign-in that was closed forgets where it was to lead', (app) async {
+    await app.browse();
+    await app.go(const AppDestination.settings());
+    await app.back();
     expect(find.byType(SignInPage), findsNothing);
-    await signIn(tester, AccountFamily.store);
+    await app.signIn(AccountFamily.store);
     expect(find.byType(ProfilePage), findsNothing);
-    await close(tester);
   });
 
-  testWidgets('going over to the sign-up and back stays one sign-in', (tester) async {
-    await open(tester);
-    app.container.read(entranceProvider.notifier).browse();
-    await pass(tester);
-    await go(tester, const AppDestination.settings());
-    router.to(const AppDestination.signUp(), replace: true);
-    await pass(tester);
+  wholeAppTest('going over to the sign-up and back stays one sign-in', (app) async {
+    await app.browse();
+    await app.go(const AppDestination.settings());
+    app.router.to(const AppDestination.signUp(), replace: true);
+    await app.pass();
     expect(find.byType(SignUpPage), findsOneWidget);
-    await signIn(tester, AccountFamily.store);
+    await app.signIn(AccountFamily.store);
     expect(find.byType(SignUpPage), findsNothing);
     expect(find.byType(ProfilePage), findsOneWidget);
-    await close(tester);
   });
 
-  testWidgets('the page of a link stays when its session begins, and what led to it is gone', (tester) async {
-    await open(tester);
-    await go(tester, const AppDestination.signIn());
-    await go(tester, const AppDestination.signInLink('link-token'));
+  wholeAppTest('the page of a link stays when its session begins, and what led to it is gone', (app) async {
+    await app.open();
+    await app.go(const AppDestination.signIn());
+    await app.go(const AppDestination.signInLink('link-token'));
     expect(find.byType(SignInLinkPage), findsOneWidget);
     expect(find.byType(SignInPage, skipOffstage: false), findsNothing);
-    await signIn(tester, AccountFamily.store);
+    await app.signIn(AccountFamily.store);
     expect(find.byType(SignInLinkPage), findsOneWidget);
-    await close(tester);
   });
 
-  testWidgets('the page of a sign-in step comes and goes with the session', (tester) async {
-    await open(tester);
-    await go(tester, const AppDestination.settings());
-    final session = app.container.read(sessionControllerProvider.notifier)..pending(SignInStep.code);
-    await pass(tester);
+  wholeAppTest('the page of a sign-in step comes and goes with the session', (app) async {
+    await app.open();
+    await app.go(const AppDestination.settings());
+    final session = app.session..pending(SignInStep.code);
+    await app.pass();
     expect(find.byType(TwoStepPage), findsOneWidget);
 
     app.api.on('POST', '/client/auth/logout', (_) => FakeReply(204, null));
-    await tester.runAsync(session.signOut);
-    await pass(tester);
+    await app.tester.runAsync(session.signOut);
+    await app.pass();
     expect(find.byType(TwoStepPage), findsNothing);
     expect(find.byType(SignInPage), findsOneWidget);
 
     session.pending(SignInStep.newPassword);
-    await pass(tester);
+    await app.pass();
     expect(find.byType(NewPasswordPage), findsOneWidget);
-    await signIn(tester, AccountFamily.store);
+    await app.signIn(AccountFamily.store);
     expect(find.byType(NewPasswordPage), findsNothing);
     expect(find.byType(SignInPage), findsNothing);
     expect(find.byType(ProfilePage), findsOneWidget);
-    await close(tester);
   });
 
-  testWidgets('a temporary password comes before every page of the account, and only before those', (tester) async {
-    await open(tester);
-    await tester.runAsync(() => app.signIn(AccountFamily.client, account: {'mustChangePassword': true}));
-    await pass(tester);
+  wholeAppTest('a temporary password comes before every page of the account, and only before those', (app) async {
+    await app.open();
+    await app.signIn(AccountFamily.client, account: {'mustChangePassword': true});
     for (final (destination, asks) in const [
       (AppDestination.invoices(), true),
       (AppDestination.security(), true),
@@ -258,39 +175,34 @@ void main() {
       (AppDestination.account(), false),
       (AppDestination.support(), false),
     ]) {
-      await go(tester, destination);
+      await app.go(destination);
       expect(find.byType(PasswordPage), asks ? findsOneWidget : findsNothing, reason: '$destination');
-      await go(tester, const AppDestination.home());
+      await app.go(const AppDestination.home());
     }
-    await go(tester, const AppDestination.wallet());
-    await tester.tap(find.text('Set your password'));
-    await pass(tester);
+    await app.go(const AppDestination.wallet());
+    await app.tap(find.text('Set your password'));
     expect(find.byType(PasswordPage), findsOneWidget);
-    await close(tester);
   });
 
-  testWidgets('an account that signs out leaves every page behind', (tester) async {
-    await open(tester, family: AccountFamily.client);
-    await go(tester, const AppDestination.invoices());
+  wholeAppTest('an account that signs out leaves every page behind', (app) async {
+    await app.open(family: AccountFamily.client);
+    await app.go(const AppDestination.invoices());
     expect(find.byType(InvoicesPage), findsOneWidget);
     app.api.reply('POST', '/client/auth/logout', null);
-    await tester.runAsync(() => app.container.read(sessionControllerProvider.notifier).signOut());
-    await pass(tester);
+    await app.tester.runAsync(() => app.session.signOut());
+    await app.pass();
     expect(app.container.read(sessionControllerProvider), isA<SignedOut>());
     expect(find.byType(InvoicesPage), findsNothing);
     expect(find.byType(WelcomePage), findsOneWidget);
-    await close(tester);
   });
 
-  testWidgets('a second tap does not open the page twice', (tester) async {
-    await open(tester, family: AccountFamily.client);
-    router
+  wholeAppTest('a second tap does not open the page twice', (app) async {
+    await app.open(family: AccountFamily.client);
+    app.router
       ..to(const AppDestination.invoices())
       ..to(const AppDestination.invoices());
-    await pass(tester);
-    unawaited(tester.state<NavigatorState>(find.byType(Navigator)).maybePop());
-    await pass(tester);
+    await app.pass();
+    await app.back();
     expect(find.byType(InvoicesPage), findsNothing);
-    await close(tester);
   });
 }

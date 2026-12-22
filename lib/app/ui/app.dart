@@ -12,6 +12,7 @@ import 'package:imei_hub/app/ui/navigation/shell.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/theme_choice.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/account/presentation/own_password_gate.dart';
@@ -72,8 +73,8 @@ class _StageViewState extends ConsumerState<_StageView> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(sessionControllerProvider, (_, session) {
-      if (session case SignedOut(:final endedBy?)) NoticeHost.of(context).problem(failureText(endedBy));
+    ref.listen(sessionControllerProvider, (before, session) {
+      if (session case SignedOut(:final endedBy?)) NoticeHost.of(context).problem(_whyEnded(before, endedBy));
     });
     final entrance = ref.read(entranceProvider.notifier);
     final stage = ref.watch(appStageProvider);
@@ -109,6 +110,13 @@ class _StageViewState extends ConsumerState<_StageView> {
       ),
     );
   }
+
+  /// The API answers an old session and half a sign-in that took too long with the same code.
+  static String _whyEnded(SessionState? before, Failure reason) => switch (reason.code) {
+    ApiCodes.unauthorized when before is SignInPending => 'Your sign-in expired. Start again.',
+    ApiCodes.unauthorized => 'You were signed out. Sign in again to continue.',
+    _ => failureText(reason),
+  };
 
   static Widget _pageOf(AppTab tab) => switch (tab) {
     AppTab.home => const HomePage(),
