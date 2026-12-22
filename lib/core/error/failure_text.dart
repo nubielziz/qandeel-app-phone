@@ -45,6 +45,7 @@ const _codeSentences = {
   'INTERNAL_ERROR': 'Something went wrong on our side. Try again in a moment.',
   'NETWORK_ERROR': 'Could not reach the server. Check your connection and try again.',
   'INVALID_RESPONSE': 'The server sent an unexpected answer. Try again in a moment.',
+  'STORAGE_ERROR': 'The secure storage of this device cannot be opened. Unlock the device and try again.',
   'CANCELLED': 'The request was cancelled.',
   'TICKET_RESOLVED': 'This ticket is closed. Open a new ticket if you still need help.',
   'TICKET_LIMIT': 'You have sent several tickets in the last hour. Please wait before sending another.',
