@@ -25,6 +25,7 @@ import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/wallet.dart';
 import 'package:imei_hub/features/wallet/domain/wallet_rules.dart';
+import 'package:imei_hub/features/wallet/presentation/wallet_rows.dart';
 
 /// Whether "Hide my balance" covers every amount that tells the balance; also until the setting is read.
 bool hidesBalance(WidgetRef ref) =>
@@ -303,7 +304,7 @@ class _Figure extends ConsumerWidget {
         fit: BoxFit.scaleDown,
         child: hidesBalance(ref)
             ? const Text('••••', semanticsLabel: 'Hidden', style: AppType.bodyStrong)
-            : Text(moneyText(ref, amount), style: AppType.bodyStrong.tabular),
+            : Text(walletAmount(ref, amount), style: AppType.bodyStrong.tabular),
       ),
     ),
   );
@@ -347,7 +348,7 @@ class _Mark extends StatelessWidget {
   final LucideIcon icon;
 
   @override
-  Widget build(BuildContext context) => AppIcon(icon, size: 11, stroke: 2.2, color: context.colors.stageInkSoft);
+  Widget build(BuildContext context) => AppIcon(icon, size: 11, color: context.colors.stageInkSoft);
 }
 
 /// Two buttons beside each other; under each other when the text is large.

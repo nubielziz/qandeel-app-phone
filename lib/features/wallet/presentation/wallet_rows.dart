@@ -1,4 +1,6 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -9,6 +11,11 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
+import 'package:imei_hub/core/money/money.dart';
+
+/// An amount with a minus as wide as a digit. With [signed] a plus stands before one that came in.
+String walletAmount(WidgetRef ref, Money amount, {bool signed = false}) =>
+    '${signed && amount.isPositive ? '+' : ''}${moneyText(ref, amount)}'.replaceFirst('-', '\u2212');
 
 /// The title above a part of the wallet, with what can be done with that part.
 class WalletSectionTitle extends StatelessWidget {
@@ -185,24 +192,43 @@ class MoneyRow extends StatelessWidget {
 
 /// Nothing to list yet, or why a part of the wallet could not be read. The rest of the page stays.
 class WalletPartMessage extends StatelessWidget {
-  const WalletPartMessage({required this.icon, required this.title, required this.text, super.key, this.action});
+  const WalletPartMessage({required this.icon, required this.title, required this.text, super.key})
+    : reference = null,
+      onRetry = null;
 
   /// The part could not be read; [onRetry] reads it again.
-  WalletPartMessage.failure(Object failure, {required this.title, required VoidCallback onRetry, super.key})
-    : icon = failure is NetworkFailure ? LucideIcons.wifiOff : LucideIcons.triangleAlert,
-      text = failureText(failure is Failure ? failure : const InvalidResponseFailure()),
-      action = (label: 'Try again', onTap: onRetry);
+  factory WalletPartMessage.failure(Object error, {required String title, required VoidCallback onRetry}) {
+    final failure = error is Failure ? error : const InvalidResponseFailure();
+    return WalletPartMessage._(
+      icon: failure is NetworkFailure ? LucideIcons.wifiOff : LucideIcons.triangleAlert,
+      title: title,
+      text: failureText(failure),
+      reference: failureReference(failure),
+      onRetry: onRetry,
+    );
+  }
+
+  const WalletPartMessage._({
+    required this.icon,
+    required this.title,
+    required this.text,
+    required this.reference,
+    required this.onRetry,
+  });
 
   final LucideIcon icon;
   final String title;
   final String text;
-  final ({String label, VoidCallback onTap})? action;
+
+  /// The small print for the support, when the shop gave one.
+  final String? reference;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(AppPage.side, 2, AppPage.side, 0),
     child: Surface(
-      padding: EdgeInsets.fromLTRB(20, 22, 20, action == null ? 22 : 8),
+      padding: EdgeInsets.fromLTRB(20, 22, 20, onRetry == null ? 22 : 8),
       child: SizedBox(
         width: double.infinity,
         child: Column(
@@ -216,7 +242,15 @@ class WalletPartMessage extends StatelessWidget {
               textAlign: TextAlign.center,
               style: AppType.small.copyWith(color: context.colors.inkSoft),
             ),
-            if (action case (:final label, :final onTap)) LinkButton(label, onTap: onTap),
+            if (reference case final reference?) ...[
+              const SizedBox(height: 4),
+              Text(
+                reference,
+                textAlign: TextAlign.center,
+                style: AppType.caption.copyWith(color: context.colors.inkFaint),
+              ),
+            ],
+            if (onRetry case final onRetry?) LinkButton('Try again', onTap: onRetry),
           ],
         ),
       ),

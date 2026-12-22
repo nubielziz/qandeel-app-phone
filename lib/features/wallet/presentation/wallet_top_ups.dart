@@ -77,7 +77,9 @@ class LatestTopUps extends ConsumerWidget {
                 )
               : Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppPage.side),
-                  child: RowGroup(children: [for (final topUp in topUps.take(_shown)) _TopUpRow(topUp)]),
+                  child: RowGroup(
+                    children: [for (final topUp in topUps.take(_shown)) _TopUpRow(topUp, key: ValueKey(topUp.id))],
+                  ),
                 ),
         ),
       ],
@@ -99,7 +101,8 @@ class WalletTopUpsPage extends ConsumerWidget {
       child: PullToRefresh(
         onRefresh: () => refreshOrTell(context, controller.refresh),
         child: LoadsMore(
-          onMore: more,
+          // After a failure the button at the end asks again, and not every move of the list.
+          onMore: topUps.value?.loadMoreFailure == null ? more : () {},
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -170,7 +173,7 @@ class _NoTopUps extends ConsumerWidget {
 }
 
 class _TopUpRow extends ConsumerWidget {
-  const _TopUpRow(this.topUp);
+  const _TopUpRow(this.topUp, {super.key});
 
   final TopUp topUp;
 
