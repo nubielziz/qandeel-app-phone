@@ -15,6 +15,7 @@ import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
+import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
 import 'orders_fixtures.dart';
@@ -161,6 +162,72 @@ void main() {
     });
   });
 
+  group('a status that the lists do not show yet', () {
+    FakeReply listed(String status) => FakeReply(200, [orderRow(status: status)], {'x-total-count': '1'});
+
+    /// The list and the wallet on screen, read, before the order is opened.
+    void behind(FakeAsync time, TestApp app) {
+      app.api
+        ..on('GET', '/client/orders', (_) => listed('processing'))
+        ..reply('GET', '/client/wallet', merchantWallet('10.0000'));
+      app
+        ..watch(merchantOrdersProvider)
+        ..watch(walletProvider);
+      time.elapse(Duration.zero);
+    }
+
+    List<int> readsBehind(TestApp app) => [
+      app.api.sent('GET', '/client/orders').length,
+      app.api.sent('GET', '/client/wallet').length,
+    ];
+
+    test('is told when the first read finds it, once', () {
+      run((time, app) {
+        behind(time, app);
+        open(time, app, orderAnswer(status: 'rejected'));
+        time.elapse(half);
+        expect(readsBehind(app), [2, 2]);
+      });
+    });
+
+    test('is told when the dashboard shows the order', () {
+      run((time, app) {
+        app.api.reply('GET', '/client/dashboard', {
+          ...contractRoute('GET', '/client/dashboard').example! as Map<String, dynamic>,
+          'latestOrders': [orderRow()],
+        });
+        app.watch(orderDashboardProvider);
+        time.elapse(Duration.zero);
+        open(time, app, orderAnswer(status: 'completed'));
+        time.elapse(half);
+        expect(app.api.sent('GET', '/client/dashboard'), hasLength(2));
+      });
+    });
+
+    test('is told when a pull to refresh finds it, once', () {
+      run((time, app) {
+        behind(time, app);
+        open(time, app, orderAnswer());
+        time.elapse(second);
+        expect(readsBehind(app), [1, 1]);
+        app.api.reply('GET', _route, orderAnswer(status: 'rejected'));
+        controller(app).refresh().ignore();
+        time.elapse(half);
+        expect(readsBehind(app), [2, 2]);
+      });
+    });
+
+    test('makes no loop while the list cannot be read', () {
+      run((time, app) {
+        behind(time, app);
+        app.api.problem('GET', '/client/orders', 500, 'INTERNAL_ERROR');
+        open(time, app, orderAnswer(status: 'rejected'));
+        time.elapse(half * 2);
+        expect([reads(app), ...readsBehind(app)], [2, 2, 2]);
+      });
+    });
+  });
+
   group('cancel and verify', () {
     /// The page of the order with the lists, the dashboard and the wallet behind it.
     void openAll(FakeAsync time, TestApp app) {
@@ -257,12 +324,43 @@ void main() {
     test('another failure reads nothing again and sends nothing twice', () {
       run((time, app) {
         openAll(time, app);
-        app.api.problem('POST', '$_route/verify', 500, 'INTERNAL_ERROR');
+        app.api.problem('POST', '$_route/verify', 429, ApiCodes.rateLimited);
         action(app).verify().ignore();
         time.elapse(second);
         expect(app.container.read(orderActionProvider(7)), isA<ActionFailed<void>>());
         expect(readsOfAll(app), [1, 1, 1, 1]);
         expect(app.api.sent('POST', '$_route/verify'), hasLength(1));
+      });
+    });
+
+    test('whose answer is lost reads the order, the lists, the dashboard and the wallet again', () {
+      run((time, app) {
+        openAll(time, app);
+        app.api.on('POST', '$_route/verify', (_) => FakeReply.unreachable());
+        action(app).verify().ignore();
+        time.elapse(second);
+        expect(app.container.read(orderActionProvider(7)), isA<ActionFailed<void>>());
+        expect(readsOfAll(app), [2, 2, 2, 2]);
+      });
+    });
+
+    test('whose answer is lost after the order was closed still reads the list again', () {
+      run((time, app) {
+        final answer = Completer<FakeReply>();
+        app.api
+          ..example('GET', '/client/orders')
+          ..reply('GET', _route, orderAnswer())
+          ..on('POST', '$_route/cancel', (_) => answer.future);
+        app.watch(merchantOrdersProvider);
+        final page = app.container.listen(merchantOrderProvider(7), (_, _) {});
+        time.elapse(Duration.zero);
+        action(app).cancel().ignore();
+        time.elapse(Duration.zero);
+        page.close();
+        time.elapse(Duration.zero);
+        answer.complete(FakeReply.unreachable());
+        time.elapse(half * 2);
+        expect(app.api.sent('GET', '/client/orders'), hasLength(2));
       });
     });
 

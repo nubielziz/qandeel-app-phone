@@ -5,6 +5,7 @@ import 'package:imei_hub/core/network/api_client.dart';
 import 'package:imei_hub/core/network/query.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
 import 'package:imei_hub/core/paging/page.dart';
+import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/orders/data/buyer_order_dto.dart';
 import 'package:imei_hub/features/orders/data/merchant_order_dto.dart';
 import 'package:imei_hub/features/orders/domain/merchant_order.dart';
@@ -26,6 +27,27 @@ final class ApiOrdersRepository implements OrdersRepository {
     decode: (json) => object(OrderDashboardDto.fromJson)(json).toDomain(),
     cancellation: cancellation,
   );
+
+  @override
+  Future<int> ordersInProgress(AccountFamily family, {RequestCancellation? cancellation}) async {
+    final page = await _api.list(
+      switch (family) {
+        AccountFamily.client => '/client/orders',
+        AccountFamily.store => '/store/v1/me/orders',
+      },
+      // Only the total counts: the one row asked for is not read.
+      decodeItem: (_) {},
+      query: listQuery(
+        start: 0,
+        limit: 1,
+        filters: {
+          'status': [OrderStatus.pending.wire, OrderStatus.processing.wire],
+        },
+      ),
+      cancellation: cancellation,
+    );
+    return page.total;
+  }
 
   @override
   Future<Page<MerchantOrder>> merchantOrders(

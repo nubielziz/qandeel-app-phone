@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/money/money.dart';
@@ -90,6 +91,67 @@ void main() {
     app.container.read(retailOrderStatusProvider.notifier).choose(OrderStatus.rejected);
     await pumpEventQueue();
     expect(app.api.sent('GET', '/store/v1/me/orders').last.query['status'], ['rejected']);
+  });
+
+  for (final (family, route) in [
+    (AccountFamily.client, '/client/orders'),
+    (AccountFamily.store, '/store/v1/me/orders'),
+  ]) {
+    test('the orders in progress of a ${family.name} account are the total of one row, kept when a read fails', () {
+      fakeAsync((time) {
+        app.api.on('GET', route, (_) => FakeReply(200, <Object>[], {'x-total-count': '4'}));
+        app.signIn(family).ignore();
+        time.elapse(Duration.zero);
+        app.watch(ordersInProgressProvider);
+        time.elapse(Duration.zero);
+        expect(app.container.read(ordersInProgressProvider).requireValue, 4);
+        expect(app.api.sent('GET', route).single.query, {
+          '_start': ['0'],
+          '_end': ['1'],
+          'status': ['pending', 'processing'],
+        });
+
+        app.api.problem('GET', route, 500, 'INTERNAL_ERROR');
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 1));
+        expect(app.api.sent('GET', route), hasLength(2));
+        expect(app.container.read(ordersInProgressProvider).requireValue, 4);
+      });
+    });
+  }
+
+  test('the latest orders of a customer are five, whatever the list is narrowed to, and follow order events', () {
+    fakeAsync((time) {
+      app.api.example('GET', '/store/v1/me/orders', total: 9);
+      app.signIn(AccountFamily.store).ignore();
+      time.elapse(Duration.zero);
+      app.watch(retailOrderStatusProvider);
+      app.container.read(retailOrderStatusProvider.notifier).choose(OrderStatus.rejected);
+      app.watch(latestRetailOrdersProvider);
+      time.elapse(Duration.zero);
+      expect(app.api.sent('GET', '/store/v1/me/orders').single.query, {
+        '_start': ['0'],
+        '_end': ['5'],
+      });
+      expect(app.container.read(latestRetailOrdersProvider).requireValue.total, 9);
+      expect(app.container.read(latestRetailOrdersProvider).requireValue.items.single.number, 'SF-4021');
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+      time.elapse(const Duration(seconds: 1));
+      expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(2));
+    });
+  });
+
+  test('the number and the latest orders are gone after a sign-out', () async {
+    app.api.example('GET', '/store/v1/me/orders', total: 9);
+    await app.signIn(AccountFamily.store);
+    app
+      ..watch(ordersInProgressProvider)
+      ..watch(latestRetailOrdersProvider);
+    await pumpEventQueue();
+    app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+    await pumpEventQueue();
+    expect(app.container.read(ordersInProgressProvider).value, isNull);
+    expect(app.container.read(latestRetailOrdersProvider).value, isNull);
   });
 
   test('a retail account never calls the merchant routes', () async {

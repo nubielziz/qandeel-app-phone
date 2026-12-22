@@ -158,9 +158,11 @@ final class TopUpFormController extends AccountActionNotifier<TopUpStart> {
             [typed.amount, method.id],
             (key) => ref.read(topUpRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key),
           );
-        } on ApiFailure catch (failure) {
-          // Such a refusal can mean that the wallet changed since it was read.
-          if (failure.status == 409 || failure.status == 422) views.refresh();
+        } on Failure catch (failure) {
+          // The top-up may exist all the same, or the refusal means that the wallet changed since it was read.
+          if (failure.isOutcomeUnknown || (failure is ApiFailure && (failure.status == 409 || failure.status == 422))) {
+            views.refresh();
+          }
           rethrow;
         }
         views.refresh();
@@ -217,7 +219,7 @@ abstract class _TopUpActionController extends AccountActionNotifier<TopUp> {
       views.refresh();
       return topUp;
     } on Failure catch (failure) {
-      if (hasMovedOn(failure)) views.refresh(topUp: id);
+      if (failure.isOutcomeUnknown || hasMovedOn(failure)) views.refresh(topUp: id);
       rethrow;
     }
   }

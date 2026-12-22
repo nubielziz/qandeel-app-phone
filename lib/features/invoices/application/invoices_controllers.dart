@@ -134,9 +134,12 @@ final class _InvoiceViews {
 
   final Ref _ref;
 
-  /// Reads the invoice, the lists, the counts, the wallet and its statement again, as far as they are on screen.
-  void refresh(int invoice) {
-    if (_ref.read(invoiceProvider(invoice).exists)) unawaited(_ref.read(invoiceProvider(invoice).notifier).refresh());
+  /// Reads the invoice with this id, the lists, the counts, the wallet and its statement again, as far as they are on
+  /// screen.
+  void refresh([int? invoice]) {
+    if (invoice != null && _ref.read(invoiceProvider(invoice).exists)) {
+      unawaited(_ref.read(invoiceProvider(invoice).notifier).refresh());
+    }
     if (_ref.read(invoicesProvider.exists)) unawaited(_ref.read(invoicesProvider.notifier).refresh());
     if (_ref.read(invoiceCountsProvider.exists)) unawaited(_ref.read(invoiceCountsProvider.notifier).refresh());
     if (_ref.read(walletProvider.exists)) unawaited(_ref.read(walletProvider.notifier).refresh());
@@ -192,10 +195,17 @@ final class InvoiceFormController extends AccountActionNotifier<InvoiceStart> {
       ]);
     }
     final views = ref.read(_invoiceViewsProvider);
-    final detail = await _keys.guard([
-      typed.amount,
-      method.id,
-    ], (key) => ref.read(invoicesRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key));
+    final InvoiceDetail detail;
+    try {
+      detail = await _keys.guard([
+        typed.amount,
+        method.id,
+      ], (key) => ref.read(invoicesRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key));
+    } on Failure catch (failure) {
+      // The invoice may exist all the same.
+      if (failure.isOutcomeUnknown) views.refresh();
+      rethrow;
+    }
     views.refresh(detail.invoice.id);
     // The form was closed or the account signed out on the way: nothing is opened for whoever is here now.
     if (isOver(ref)) throw const CancelledFailure();
@@ -237,9 +247,9 @@ final class InvoiceReceiptController extends AccountActionNotifier<InvoicePaymen
               .sendReceipt(id, fileId: fileId!, reference: note, methodId: needsMethod ? methodId : null);
           views.refresh(id);
           return payment;
-        } on ApiFailure catch (failure) {
-          // The invoice moved on: what is on screen is old.
-          if (failure.code == ApiCodes.conflict) views.refresh(id);
+        } on Failure catch (failure) {
+          // The receipt may have arrived all the same, or the invoice moved on: what is on screen is old.
+          if (failure.isOutcomeUnknown || failure.code == ApiCodes.conflict) views.refresh(id);
           rethrow;
         }
       });

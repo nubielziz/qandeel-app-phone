@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/files/file_types.dart';
+import 'package:imei_hub/core/paging/page.dart';
 import 'package:imei_hub/core/paging/paged_notifier.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
@@ -113,4 +114,34 @@ final class OrderDashboardController extends RefreshableNotifier<OrderDashboard>
 
 final orderDashboardProvider = NotifierProvider.autoDispose<OrderDashboardController, AsyncValue<OrderDashboard>>(
   OrderDashboardController.new,
+);
+
+/// The five newest orders of a retail account with their total, for its front page, whatever the list is narrowed to.
+final class LatestRetailOrdersController extends RefreshableNotifier<Page<RetailOrder>> {
+  @override
+  Read<Page<RetailOrder>> source() {
+    final repository = watchOrdersOf(ref, AccountFamily.store);
+    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
+    return (cancellation) => repository.retailOrders(null, start: 0, limit: 5, cancellation: cancellation);
+  }
+}
+
+final latestRetailOrdersProvider =
+    NotifierProvider.autoDispose<LatestRetailOrdersController, AsyncValue<Page<RetailOrder>>>(
+      LatestRetailOrdersController.new,
+    );
+
+/// How many orders of the signed-in account are pending or processing.
+final class OrdersInProgressController extends RefreshableNotifier<int> {
+  @override
+  Read<int> source() {
+    final family = ref.watchAccountScope().family;
+    final repository = ref.watch(ordersRepositoryProvider);
+    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
+    return (cancellation) => repository.ordersInProgress(family, cancellation: cancellation);
+  }
+}
+
+final ordersInProgressProvider = NotifierProvider.autoDispose<OrdersInProgressController, AsyncValue<int>>(
+  OrdersInProgressController.new,
 );

@@ -2,15 +2,19 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/notifications/domain/live_event.dart';
 import 'package:imei_hub/features/orders/application/order_form_controller.dart';
 import 'package:imei_hub/features/orders/application/order_form_state.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
 import 'package:imei_hub/features/orders/domain/order_draft.dart';
 import 'package:imei_hub/features/orders/domain/order_refusal.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
@@ -240,6 +244,7 @@ void main() {
       final [first, again, changed] = keys();
       expect(again, first);
       expect(changed, isNot(first));
+      expect(serviceReads(), 4);
     });
 
     formTest('takes a new key after the API says the key was used', () {
@@ -368,13 +373,14 @@ void main() {
         expect(open().refusal?.failure.code, code);
         expect(open().step, OrderStep.review);
         expect(open().isSending, isFalse);
-        expect(serviceReads(), 1);
+        expect(serviceReads(), 2);
       });
     }
 
     formTest('at a moved price shows both and reads the service again before the next send', () {
       reachReview();
       app.api
+        ..reply('GET', _serviceRoute, serviceAnswer())
         ..reply('GET', _serviceRoute, serviceAnswer(price: '3.5000'))
         ..problem(
           'POST',
@@ -386,24 +392,25 @@ void main() {
       place();
       expect(open().refusal, isA<PriceChanged>().having((r) => r.current.amount, 'current', '3.5000'));
       expect(open().step, OrderStep.review);
-      expect(serviceReads(), 2);
+      expect(serviceReads(), 3);
       expect(open().draft.total, Money.parse('3.5', 'USD'));
       expect(open().draft.values, {'imei': imei});
       app.api.on('POST', _orders, _placed);
       place();
       expect(open().placedOrderId, 901);
-      expect(serviceReads(), 2);
+      expect(serviceReads(), 4);
     });
 
     formTest('at a moved price sends nothing while the new price could not be read', () {
       reachReview();
       app.api
+        ..reply('GET', _serviceRoute, serviceAnswer())
         ..problem('GET', _serviceRoute, 500, 'INTERNAL_ERROR')
         ..problem('POST', _orders, 409, ApiCodes.priceChanged);
       place();
       place();
       expect(sends(), hasLength(1));
-      expect(serviceReads(), 3);
+      expect(serviceReads(), 4);
       expect(open().isReloading, isFalse);
       expect(open().reloadFailure?.code, 'INTERNAL_ERROR');
       app.api.reply('GET', _serviceRoute, serviceAnswer(price: '3.5000'));
@@ -415,22 +422,28 @@ void main() {
       expect(open().placedOrderId, 901);
     });
 
-    formTest('at a moved price shows that the service is being read, and reads it once for two taps', () {
+    formTest('at a moved price shows that the service is being read, and a tap then reads it itself, once', () {
       reachReview();
+      final dropped = Completer<FakeReply>();
       final answer = Completer<FakeReply>();
       app.api
+        ..reply('GET', _serviceRoute, serviceAnswer())
+        ..on('GET', _serviceRoute, (_) => dropped.future)
         ..on('GET', _serviceRoute, (_) => answer.future)
         ..problem('POST', _orders, 409, ApiCodes.priceChanged);
       place();
       expect(open().isReloading, isTrue);
       place();
       place();
-      expect(serviceReads(), 2);
+      expect(serviceReads(), 4);
+      expect(open().isSending, isTrue);
       expect(sends(), hasLength(1));
       answer.complete(FakeReply(200, serviceAnswer(price: '3.5000')));
       settle();
+      expect(open().isSending, isFalse);
       expect(open().isReloading, isFalse);
       expect(open().draft.total, Money.parse('3.5', 'USD'));
+      expect(sends(), hasLength(1));
     });
 
     for (final (newer, price) in [('answered', '3.5000'), ('failed', null)]) {
@@ -459,35 +472,6 @@ void main() {
       });
     }
 
-    formTest('for its quantity sends nothing while the service is still being read', () {
-      openForm(serviceAnswer(min: 2, max: 50, fields: []));
-      form().setQuantity('40');
-      form().proceed();
-      final answer = Completer<FakeReply>();
-      app.api
-        ..on('GET', _serviceRoute, (_) => answer.future)
-        ..problem(
-          'POST',
-          _orders,
-          422,
-          ApiCodes.validationFailed,
-          errors: [(field: 'quantity', code: 'invalid_quantity')],
-        );
-      place();
-      form().setQuantity('10');
-      expect(form().proceed(), isNull);
-      place();
-      expect(sends(), hasLength(1));
-      expect(serviceReads(), 2);
-      expect(open().isReloading, isTrue);
-      answer.complete(FakeReply(200, serviceAnswer(price: '9.0000', min: 2, max: 50, fields: [])));
-      settle();
-      expect(open().draft.total, Money.parse('90', 'USD'));
-      app.api.on('POST', _orders, _placed);
-      place();
-      expect(open().placedOrderId, 901);
-    });
-
     formTest('on a box goes back to the details and says why there, until the box is typed in', () {
       openForm(serviceAnswer(fields: [imeiField, field('note')]));
       form()
@@ -510,7 +494,7 @@ void main() {
       expect(form().proceed(), isNull);
       expect(open().messages, isEmpty);
       expect(open().refusal, isNull);
-      expect(serviceReads(), 1);
+      expect(serviceReads(), 2);
     });
 
     formTest('for its quantity reads the service again and words the message by the new rule', () {
@@ -518,6 +502,7 @@ void main() {
       form().setQuantity('40');
       form().proceed();
       app.api
+        ..reply('GET', _serviceRoute, serviceAnswer(min: 2, max: 50, fields: []))
         ..reply('GET', _serviceRoute, serviceAnswer(min: 2, max: 20, fields: []))
         ..problem(
           'POST',
@@ -527,7 +512,7 @@ void main() {
           errors: [(field: 'quantity', code: 'invalid_quantity')],
         );
       place();
-      expect(serviceReads(), 2);
+      expect(serviceReads(), 3);
       expect(open().step, OrderStep.details);
       expect(open().draft.quantityText, '2');
       expect(open().messages[quantityBox], 'Enter a quantity from 2 to 20.');
@@ -549,30 +534,215 @@ void main() {
     });
   });
 
-  formTest('nothing is sent while the service is read again, nor after that read failed until it is read', () {
-    reachReview();
-    final answer = Completer<FakeReply>();
-    app.api.on('GET', _serviceRoute, (_) => answer.future);
-    form().reload().ignore();
-    settle();
-    place();
-    expect(sends(), isEmpty);
-    expect(serviceReads(), 2);
-    app.api.problem('GET', _serviceRoute, 500, 'INTERNAL_ERROR');
-    answer.complete(problemReply(500, 'INTERNAL_ERROR'));
-    settle();
-    expect(open().reloadFailure?.code, 'INTERNAL_ERROR');
-    place();
-    expect(sends(), isEmpty);
-    expect(serviceReads(), 3);
-    app.api.reply('GET', _serviceRoute, serviceAnswer(price: '9.0000'));
-    place();
-    expect(sends(), isEmpty);
-    expect(open().reloadFailure, isNull);
-    expect(open().draft.total, Money.parse('9', 'USD'));
-    app.api.on('POST', _orders, _placed);
-    place();
-    expect(open().placedOrderId, 901);
+  group('the read before the send', () {
+    /// What the next read of the service answers, and a POST that would be accepted.
+    void serviceNow(Map<String, Object?> answer) => app.api
+      ..reply('GET', _serviceRoute, answer)
+      ..on('POST', _orders, _placed);
+
+    formTest('sends nothing at a higher price than the one on screen, and the next tap sends at it', () {
+      reachReview();
+      serviceNow(serviceAnswer(price: '3.5000'));
+      place();
+      expect(sends(), isEmpty);
+      final refusal = open().refusal! as PriceChanged;
+      expect(refusal.listed, Money.parse('3.2', 'USD'));
+      expect(refusal.current, Money.parse('3.5', 'USD'));
+      expect(refusal.failure, isA<ApiFailure>().having((f) => (f.status, f.code), 'refusal', (409, 'PRICE_CHANGED')));
+      expect(open().isSending, isFalse);
+      expect(open().step, OrderStep.review);
+      expect(open().draft.total, Money.parse('3.5', 'USD'));
+      place();
+      expect(sends(), hasLength(1));
+      expect(open().placedOrderId, 901);
+    });
+
+    for (final price in ['3.2000', '3.0000']) {
+      formTest('sends at once at $price', () {
+        reachReview();
+        serviceNow(serviceAnswer(price: price));
+        place();
+        expect(serviceReads(), 2);
+        expect(sends(), hasLength(1));
+        expect(open().placedOrderId, 901);
+      });
+    }
+
+    formTest('that fails sends nothing and says why', () {
+      reachReview();
+      app.api
+        ..problem('GET', _serviceRoute, 500, 'INTERNAL_ERROR')
+        ..on('POST', _orders, _placed);
+      place();
+      expect(sends(), isEmpty);
+      expect(open().isSending, isFalse);
+      expect(open().reloadFailure?.code, 'INTERNAL_ERROR');
+      app.api.reply('GET', _serviceRoute, serviceAnswer());
+      place();
+      expect(open().reloadFailure, isNull);
+      expect(open().placedOrderId, 901);
+    });
+
+    formTest('of a service that is gone leaves no form', () {
+      reachReview();
+      app.api.problem('GET', _serviceRoute, 404, ApiCodes.notFound);
+      place();
+      expect(state(), isA<OrderFormUnavailable>());
+      expect(sends(), isEmpty);
+    });
+
+    formTest('shows the details when the quantity had to change', () {
+      openForm(serviceAnswer(min: 1, max: 50, fields: []));
+      form().setQuantity('30');
+      form().proceed();
+      serviceNow(serviceAnswer(min: 5, max: 10, fields: []));
+      place();
+      expect(sends(), isEmpty);
+      expect(open().isSending, isFalse);
+      expect(open().step, OrderStep.details);
+      expect(open().draft.quantityText, '5');
+    });
+
+    formTest('shows the details with the message when its checks find a problem', () {
+      reachReview();
+      serviceNow(serviceAnswer(fields: [imeiField, field('note')]));
+      place();
+      expect(sends(), isEmpty);
+      expect(open().isSending, isFalse);
+      expect(open().step, OrderStep.details);
+      expect(open().messages[inputBox('note')], 'This field is required.');
+    });
+
+    formTest('runs once for two taps, holds the form and drops a read that was running', () {
+      reachReview();
+      final dropped = Completer<FakeReply>();
+      final answer = Completer<FakeReply>();
+      app.api
+        ..on('GET', _serviceRoute, (_) => dropped.future)
+        ..on('GET', _serviceRoute, (_) => answer.future)
+        ..on('POST', _orders, _placed);
+      form().reload().ignore();
+      settle();
+      place();
+      place();
+      form().setField('imei', otherImei);
+      form().editDetails();
+      form().reload().ignore();
+      settle();
+      expect(serviceReads(), 3);
+      expect(open().isSending, isTrue);
+      expect(open().isReloading, isFalse);
+      expect(open().step, OrderStep.review);
+      expect(open().draft.values, {'imei': imei});
+      answer.complete(FakeReply(200, serviceAnswer()));
+      settle();
+      dropped.complete(FakeReply(200, serviceAnswer(price: '9.0000')));
+      settle();
+      expect(sends(), hasLength(1));
+      expect(open().placedOrderId, 901);
+      expect(open().draft.total, Money.parse('3.2', 'USD'));
+    });
+
+    formTest('that a sign-out interrupts sends nothing', () {
+      reachReview();
+      final answer = Completer<FakeReply>();
+      app.api
+        ..on('GET', _serviceRoute, (_) => answer.future)
+        ..on('POST', _orders, _placed);
+      place();
+      app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+      answer.complete(FakeReply(200, serviceAnswer()));
+      settle();
+      expect(state(), isA<OrderFormUnavailable>());
+      expect(sends(), isEmpty);
+    });
+  });
+
+  group('a price event', () {
+    void priceEvent() {
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'price'));
+      time.elapse(second);
+    }
+
+    formTest('reads the service again while the form can be edited, and keeps what was typed', () {
+      openForm(serviceAnswer(min: 1, max: 50));
+      form()
+        ..setQuantity('3')
+        ..setField('imei', imei);
+      app.api.reply('GET', _serviceRoute, serviceAnswer(price: '3.5000', min: 1, max: 50));
+      priceEvent();
+      expect(serviceReads(), 2);
+      expect(open().draft.total, Money.parse('10.5', 'USD'));
+      expect(open().draft.quantityText, '3');
+      expect(open().draft.values, {'imei': imei});
+      expect(open().step, OrderStep.details);
+    });
+
+    formTest('reads nothing while the order is sent, nor after it was placed', () {
+      reachReview();
+      final answer = Completer<FakeReply>();
+      app.api.on('POST', _orders, (_) => answer.future);
+      place();
+      priceEvent();
+      expect(serviceReads(), 2);
+      answer.complete(_placed(sends().first));
+      settle();
+      time.elapse(second * 5);
+      priceEvent();
+      expect(serviceReads(), 2);
+    });
+  });
+
+  group('a send whose outcome is unknown', () {
+    /// The merchant's list and wallet on screen behind the form on its review.
+    void behind() {
+      app.api.example('GET', _orders);
+      app
+        ..watch(merchantOrdersProvider)
+        ..watch(walletProvider);
+    }
+
+    List<int> readsBehind() => [app.api.sent('GET', _orders).length, app.api.sent('GET', _walletRoute).length];
+
+    formTest('reads the lists and the wallet again', () {
+      behind();
+      reachReview();
+      app.api.on('POST', _orders, (_) => FakeReply.unreachable());
+      place();
+      time.elapse(second);
+      expect(readsBehind(), [2, 2]);
+    });
+
+    formTest('reads them again also when the form was closed', () {
+      behind();
+      app.api.reply('GET', _serviceRoute, serviceAnswer(fields: []));
+      final page = app.container.listen(orderFormProvider(42), (_, _) {});
+      settle();
+      form().proceed();
+      final answer = Completer<FakeReply>();
+      app.api.on('POST', _orders, (_) => answer.future);
+      place();
+      page.close();
+      settle();
+      answer.complete(FakeReply.unreachable());
+      time.elapse(second);
+      expect(readsBehind(), [2, 2]);
+    });
+
+    formTest('is not an ordinary refusal, which reads nothing', () {
+      behind();
+      reachReview();
+      app.api.problem(
+        'POST',
+        _orders,
+        422,
+        ApiCodes.validationFailed,
+        errors: [(field: 'serviceId', code: 'required')],
+      );
+      place();
+      time.elapse(second);
+      expect(readsBehind(), [1, 1]);
+    });
   });
 
   formTest('a service read again with another rule opens the details at the new default', () {

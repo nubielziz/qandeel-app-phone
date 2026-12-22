@@ -149,6 +149,15 @@ void main() {
       expect(shown().status, TopUpStatus.awaitingPayment);
     });
 
+    test('whose answer is lost reads the top-up and the wallet again', () async {
+      await open();
+      app.api.on('POST', cancelRoute, (_) => FakeReply.unreachable());
+      await cancel();
+      await pumpEventQueue();
+      expect(app.api.sent('GET', topUpRoute), hasLength(2));
+      expect(app.api.sent('GET', walletRoute), hasLength(2));
+    });
+
     test('a top-up that moved on is read again', () async {
       await open();
       app.api.problem('POST', cancelRoute, 409, 'CONFLICT');
