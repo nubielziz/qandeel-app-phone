@@ -125,6 +125,12 @@ final class PhoneNetwork implements HttpClientAdapter {
   /// The path of every request that left the phone.
   final List<String> paths = [];
 
+  /// No connection: nothing leaves the phone.
+  bool offline = false;
+
+  /// How long every request is on its way first, as on a real network.
+  Duration delay = Duration.zero;
+
   /// Loses the next answer to a [method] on a path that ends with [path]: the server does its work, the app sees a broken
   /// connection.
   void loseNextAnswer(String method, String path) => _lost = (method: method, path: path);
@@ -138,6 +144,8 @@ final class PhoneNetwork implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (offline) throw DioException.connectionError(requestOptions: options, reason: 'no connection');
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
     paths.add(options.uri.path);
     options.headers['x-forwarded-for'] = _address;
     final answer = await _network.fetch(options, requestStream, cancelFuture);

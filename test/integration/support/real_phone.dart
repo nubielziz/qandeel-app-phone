@@ -11,6 +11,7 @@ import 'package:imei_hub/app/ui/device/file_choice.dart';
 import 'package:imei_hub/app/ui/device/owner_check.dart';
 import 'package:imei_hub/app/ui/device/phone_channel.dart';
 import 'package:imei_hub/app/ui/navigation/app_routes.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/storage/json_store.dart';
@@ -79,7 +80,7 @@ final class RealPhone {
   Future<void> look([int milliseconds = 500]) => tester.pump(Duration(milliseconds: milliseconds));
 
   /// Waits until [what] (a text or a finder) is on screen, and fails with everything that is there instead.
-  Future<Finder> sees(Object what, {Duration within = const Duration(seconds: 15)}) async {
+  Future<Finder> sees(Object what, {Duration within = const Duration(seconds: 10)}) async {
     final finder = _finderOf(what);
     final watch = Stopwatch()..start();
     while (finder.evaluate().isEmpty) {
@@ -90,7 +91,7 @@ final class RealPhone {
   }
 
   /// Waits until [what] is gone.
-  Future<void> seesNoMore(Object what, {Duration within = const Duration(seconds: 15)}) async {
+  Future<void> seesNoMore(Object what, {Duration within = const Duration(seconds: 10)}) async {
     final finder = _finderOf(what);
     final watch = Stopwatch()..start();
     while (finder.evaluate().isNotEmpty) {
@@ -113,6 +114,18 @@ final class RealPhone {
     await tester.ensureVisible(finder);
     await _stands(finder);
     await tester.tap(finder);
+    await look(400);
+  }
+
+  /// An impatient finger: two taps on the same place, [between] apart, whatever is there by then.
+  Future<void> tapTwice(Object what, {Duration between = const Duration(milliseconds: 250)}) async {
+    final finder = (await sees(what)).first;
+    await tester.ensureVisible(finder);
+    await _stands(finder);
+    final place = tester.getCenter(finder);
+    await tester.tapAt(place);
+    await tester.pump(between);
+    await tester.tapAt(place);
     await look(400);
   }
 
@@ -148,6 +161,9 @@ final class RealPhone {
     container.read(appRouterProvider).to(destination);
     await look();
   }
+
+  /// Opens a link of a mail of the shop.
+  Future<void> openMailed(String link) => follow(container.read(appLinksProvider).fromEmailedLink(link)!);
 
   /// The person goes to another app, for example the payment page, and comes back after [away].
   Future<void> leaveAndReturn({Duration away = const Duration(milliseconds: 300)}) async {
