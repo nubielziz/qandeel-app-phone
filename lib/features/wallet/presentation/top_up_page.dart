@@ -210,6 +210,8 @@ class _TopUpPageState extends ConsumerState<TopUpPage> {
               line: methodLine(topUp.method.name, topUp.method.kind),
               badge: _badgeOf(stage!),
               stage: stage.ring,
+              // The customer cancelled it: nobody refused anything.
+              mark: stage != _Stage.cancelled,
               methodId: topUp.method.id,
               code: topUp.method.code,
               type: topUp.method.type,

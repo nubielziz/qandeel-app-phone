@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
+import 'package:imei_hub/app/ui/parts/steps.dart';
+import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/checkout/presentation/placed_page.dart';
@@ -163,6 +165,14 @@ void main() {
       expect(_ring(screen).stage, OrbitStage.rejected);
     });
 
+    testScreen('writes "Rejected" in the quiet ink, not in the gold of what goes well', (screen) async {
+      await _merchant(screen, orderAnswer(status: 'rejected', events: ['rejected', 'release']));
+      await screen.show(const PlacedPage(_merchantOrder));
+      final words = screen.tester.widgetList<Text>(find.text('Rejected'));
+      expect(words, hasLength(2));
+      expect([for (final word in words) word.style?.color], isNot(contains(AppColors.gold)));
+    });
+
     testScreen('keeps the work of an order that was rejected after it began', (screen) async {
       await _merchant(screen, orderAnswer(status: 'rejected', events: ['accepted', 'rejected', 'release']));
       await screen.show(const PlacedPage(_merchantOrder));
@@ -235,10 +245,46 @@ void main() {
       expect(felt, hasLength(1));
     });
 
-    testScreen('needs no button to come from', (screen) async {
+    testScreen('needs no button to come from, and goes on from the paid stage of the page before', (screen) async {
       await _merchant(screen, orderAnswer());
       await screen.show(const PlacedPage(_merchantOrder));
       expect(_ring(screen).play, isTrue);
+      expect(_ring(screen).from, OrbitStage.paid.travelled);
+    });
+
+    testScreen('starts the ring at nothing when the button hands over to it', (screen) async {
+      await _merchant(screen, orderAnswer());
+      await screen.show(const PlacedPage(_merchantOrder, from: Rect.fromLTWH(16, 800, 380, 56)));
+      expect(_ring(screen).from, 0);
+    });
+
+    testScreen('fills the lines of the steps only once the list has arrived', (screen) async {
+      await _merchant(screen, orderAnswer());
+      final open = ValueNotifier(false);
+      addTearDown(open.dispose);
+      await screen.show(
+        ValueListenableBuilder(
+          valueListenable: open,
+          builder: (_, open, _) => open ? const PlacedPage(_merchantOrder) : const SizedBox(),
+        ),
+      );
+      bool filled() {
+        final lines = screen.tester.renderObjectList<RenderBox>(
+          find.descendant(of: find.byType(StepList), matching: find.byType(CustomPaint)),
+        );
+        final canvas = TestRecordingCanvas();
+        lines.firstWhere((line) => line.size.width == 2).paint(TestRecordingPaintingContext(canvas), Offset.zero);
+        return canvas.invocations.where((call) => call.invocation.memberName == #drawRect).length > 1;
+      }
+
+      open.value = true;
+      await screen.tester.pump();
+      for (var i = 0; i < 5; i++) {
+        await screen.tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(filled(), isFalse);
+      await screen.pass(1500);
+      expect(filled(), isTrue);
     });
   });
 }

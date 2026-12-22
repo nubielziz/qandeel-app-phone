@@ -115,20 +115,67 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse, reason: 'nothing waits any more');
     });
 
-    testWidgets('closes in gold for a refused order and then fades to grey, without light or haptic', (tester) async {
+    testWidgets('turns grey while it closes for a refused order, without light or haptic', (tester) async {
       final felt = _haptics(tester);
       var told = 0;
       await tester.pumpWidget(_order(OrbitStage.paid));
       await tester.pumpWidget(_order(OrbitStage.rejected, onOver: () => told++));
-      await tester.pump(const Duration(milliseconds: 900));
-      expect(_onScreen(tester), const OrbitValue(360));
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(_onScreen(tester).travelled, lessThan(360));
+      expect(_onScreen(tester).spent, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(_onScreen(tester), const OrbitValue(360, spent: 1));
       for (var i = 0; i < 40; i++) {
         await tester.pump(const Duration(milliseconds: 20));
-        expect(_onScreen(tester).light, 0);
+        expect(_onScreen(tester), const OrbitValue(360, spent: 1));
       }
-      expect(_onScreen(tester), const OrbitValue(360, spent: 1));
       expect(told, 1);
       expect(felt, isEmpty);
+    });
+
+    testWidgets('draws a way that begins again from its start, and never runs backwards', (tester) async {
+      for (final (from, to) in [
+        (OrbitStage.processing, OrbitStage.pending),
+        (OrbitStage.completed, OrbitStage.processing),
+      ]) {
+        await tester.pumpWidget(_order(from, key: ValueKey(from)));
+        await tester.pumpWidget(_order(to, key: ValueKey(from)));
+        var before = _onScreen(tester).travelled;
+        expect(before, 0, reason: '$from to $to');
+        for (var i = 0; i < 9; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(_onScreen(tester).travelled, greaterThan(before), reason: '$from to $to');
+          before = _onScreen(tester).travelled;
+        }
+        expect(before, to.travelled);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('shows the end at once when animations are turned off while it moves', (tester) async {
+      final felt = _haptics(tester);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      // On its way, and already closed with its news on the way.
+      for (final into in [300, 1000]) {
+        tester.platformDispatcher.clearAllTestValues();
+        felt.clear();
+        var told = 0;
+        Widget order(OrbitStage stage) => _order(stage, key: ValueKey(into), mark: true, onOver: () => told++);
+        await tester.pumpWidget(order(OrbitStage.processing));
+        await tester.pumpWidget(order(OrbitStage.completed));
+        for (var i = 0; i < into; i += 100) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+          disableAnimations: true,
+        );
+        await tester.pump();
+        expect(_onScreen(tester), const OrbitValue(360), reason: 'after $into ms');
+        expect(tester.widget<AppIcon>(find.byType(AppIcon)).progress!.value, 1);
+        await tester.pump(const Duration(seconds: 2));
+        expect((told, felt.length), (1, 1), reason: 'after $into ms');
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      }
     });
 
     testWidgets('tells only the last news when the order changes while the ring closes', (tester) async {

@@ -85,11 +85,17 @@ class _OrderFrameState extends State<OrderFrame> {
   late bool _wasOver = widget.headline.isOver;
   late bool _told = _wasOver;
 
+  /// The cards as they were while the order ran: no row is taken out under the eye while the ring closes.
+  late List<Widget> _running = widget.running;
+
   @override
   void didUpdateWidget(OrderFrame old) {
     super.didUpdateWidget(old);
     // A finished order can be opened again by the team.
-    if (!widget.headline.isOver) _wasOver = _told = false;
+    if (!widget.headline.isOver) {
+      _wasOver = _told = false;
+      _running = widget.running;
+    }
   }
 
   /// Rises after the ring; on a page that opened with the order over, everything is simply there.
@@ -100,7 +106,7 @@ class _OrderFrameState extends State<OrderFrame> {
     final bottom = _told ? widget.bottom : null;
     // Two large buttons would take half of a small phone away from the page: there they are its last part.
     final apart = bottom != null && !context.largeText;
-    final parts = [...(_told ? widget.over : widget.running), if (bottom != null && !apart) bottom];
+    final parts = [...(_told ? widget.over : _running), if (bottom != null && !apart) bottom];
     return AppPage(
       bottom: apart ? _news(parts.length, BottomBar(child: bottom)) : null,
       // The context inside the page: a lower bar already took the system's own out of the distances.

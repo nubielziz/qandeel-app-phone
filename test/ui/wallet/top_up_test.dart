@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/common/transfer_steps.dart';
+import 'package:imei_hub/app/ui/motion/drawn_icon.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
@@ -178,6 +180,13 @@ void main() {
     });
   }
 
+  for (final (status, mark) in [('cancelled', false), ('rejected', true)]) {
+    testScreen('the ring of a $status top-up ${mark ? 'carries' : 'has no'} mark of a refusal', (screen) async {
+      await _open(screen, _closed(status));
+      expect(screen.tester.widget<OrderOrbit>(find.byType(OrderOrbit)).mark, mark);
+    });
+  }
+
   testScreen('cancels after a question', (screen) async {
     await _open(screen, _topUp());
     await screen.tap(find.text('Cancel top-up'));
@@ -304,6 +313,8 @@ void main() {
     await screen.settle();
     expect(find.text('Credited'), findsOneWidget);
     expect(felt, isEmpty);
+    // The ring with its mark tells it: the card does not draw it as news either.
+    expect(find.descendant(of: find.byType(StateCard), matching: find.byType(DrawnIcon)), findsNothing);
   });
 
   testScreen('does not ask to pay again between the news and the top-up itself', (screen) async {

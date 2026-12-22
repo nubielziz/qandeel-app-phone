@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
-import 'package:imei_hub/app/ui/parts/steps.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -126,9 +125,11 @@ void main() {
       await screen.pass(300);
       expect(find.text(r'+$20.55'), findsNothing);
       expect(find.text('Choose another service'), findsNothing);
-      // The steps check nothing off that did not happen.
-      final ended = find.descendant(of: find.byType(OrderSteps), matching: find.text('Rejected'));
-      expect(screen.tester.getSemantics(ended), isSemantics(value: StepPhase.refused.spoken));
+      // The list keeps its rows while the ring travels: nothing under it jumps.
+      Finder step(String title) => find.descendant(of: find.byType(OrderSteps), matching: find.text(title));
+      expect(step('Processing'), findsOneWidget);
+      expect(step('Completed'), findsOneWidget);
+      expect(step('Rejected'), findsNothing);
       await screen.pass(3000);
       expect(find.text(r'+$20.55'), findsOneWidget);
       expect(find.text('This device is not supported by the service.'), findsOneWidget);

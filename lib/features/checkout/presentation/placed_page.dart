@@ -40,7 +40,8 @@ class PlacedPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PayHandover(
     from: from,
-    builder: (context, ringKey, {required landed}) => _Placed(order, ringKey: ringKey, landed: landed),
+    builder: (context, ringKey, {required landed}) =>
+        _Placed(order, ringKey: ringKey, handedOver: from != null, landed: landed),
   );
 }
 
@@ -103,10 +104,13 @@ final class _Progress {
 }
 
 class _Placed extends ConsumerStatefulWidget {
-  const _Placed(this.order, {required this.ringKey, required this.landed});
+  const _Placed(this.order, {required this.ringKey, required this.handedOver, required this.landed});
 
   final PlacedOrder order;
   final GlobalKey ringKey;
+
+  /// Whether the Pay button turns into the ring. Without one the page before showed the ring at its paid stage already.
+  final bool handedOver;
   final bool landed;
 
   @override
@@ -195,7 +199,7 @@ class _PlacedState extends ConsumerState<_Placed> {
                               key: widget.ringKey,
                               size: ring,
                               stage: progress.stage,
-                              from: 0,
+                              from: widget.handedOver ? 0 : OrbitStage.paid.travelled,
                               play: landed,
                               mark: true,
                               fills: art.fills,
@@ -213,7 +217,8 @@ class _PlacedState extends ConsumerState<_Placed> {
                     RiseIn(
                       play: landed,
                       order: 3,
-                      child: StepList(_steps(progress), onStage: true, play: landed),
+                      // The lines fill once the list is there to be seen.
+                      child: StepList(_steps(progress), onStage: true, play: landed, wait: Motion.enter),
                     ),
                     if (read == null && failure != null) _NotRead(failure, onRetry: readAgain),
                   ],
@@ -333,7 +338,10 @@ class _Words extends StatelessWidget {
             Text(
               state,
               textAlign: TextAlign.center,
-              style: AppType.bodyStrong.copyWith(color: AppColors.gold),
+              // Gold says that something goes on or went well.
+              style: AppType.bodyStrong.copyWith(
+                color: status == OrderStatus.rejected ? context.colors.stageInkSoft : AppColors.gold,
+              ),
             ),
             const SizedBox(height: 4),
             Heading(Text(title, textAlign: TextAlign.center, style: AppType.stageTitle), apart: false),

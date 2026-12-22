@@ -7,6 +7,7 @@ import 'package:imei_hub/app/ui/common/order_words.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/calm.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/order_orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -325,40 +326,52 @@ class _Words extends ConsumerWidget {
         Semantics(
           container: true,
           liveRegion: true,
-          child: Column(
-            children: [
-              Heading(
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: AppType.stageTitle,
-                  // Any larger, the longest word breaks on a small phone.
-                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.7),
-                ),
-                apart: false,
-              ),
-              const SizedBox(height: 8),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: MediaQuery.textScalerOf(context).scale(290)),
-                child: Text(text, textAlign: TextAlign.center, style: soft),
-              ),
-              if (reference != null) ...[
-                const SizedBox(height: 6),
-                Text(
-                  'Checkout reference: $reference',
-                  textAlign: TextAlign.center,
-                  style: AppType.smallStrong.copyWith(color: AppColors.onStage),
-                ),
+          child: AnimatedSwitcher(
+            duration: context.motion(Motion.change),
+            // The next words fade in; the ones that leave are no longer read out.
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                for (final words in previous) ExcludeSemantics(child: words),
+                ?current,
               ],
-              if (wait case WaitingForPayment(:final note?)) ...[
-                const SizedBox(height: 10),
-                Text(
-                  note,
-                  textAlign: TextAlign.center,
-                  style: AppType.smallStrong.copyWith(color: AppColors.gold),
+            ),
+            child: Column(
+              key: ValueKey(title),
+              children: [
+                Heading(
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: AppType.stageTitle,
+                    // Any larger, the longest word breaks on a small phone.
+                    textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.7),
+                  ),
+                  apart: false,
                 ),
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: MediaQuery.textScalerOf(context).scale(290)),
+                  child: Text(text, textAlign: TextAlign.center, style: soft),
+                ),
+                if (reference != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Checkout reference: $reference',
+                    textAlign: TextAlign.center,
+                    style: AppType.smallStrong.copyWith(color: AppColors.onStage),
+                  ),
+                ],
+                if (wait case WaitingForPayment(:final note?)) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    note,
+                    textAlign: TextAlign.center,
+                    style: AppType.smallStrong.copyWith(color: AppColors.gold),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],

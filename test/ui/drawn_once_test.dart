@@ -368,6 +368,12 @@ void main() {
       await tester.play(400);
       expect(filled(tester), [1, 1, 1]);
     });
+
+    testWidgets('leave the line into a refusal as it was: it did not go well up to there', (tester) async {
+      await tester.pumpWidget(steps(StepPhase.refused));
+      await tester.play(960);
+      expect(filled(tester), [1, 1, 0]);
+    });
   });
 }
 

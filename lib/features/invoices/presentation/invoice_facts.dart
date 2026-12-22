@@ -55,6 +55,8 @@ class InvoiceHead extends StatelessWidget {
       },
       badge: badge,
       stage: stage,
+      // Voiding an invoice refuses nothing, unless a rejected receipt voided it.
+      mark: invoice.status != InvoiceStatus.voided || lastPaymentOf(detail)?.status == PaymentStatus.rejected,
       methodId: invoice.gatewayId,
       type: lastPaymentOf(detail)?.methodType ?? (kind == MethodKind.manual ? MethodType.bank : MethodType.unknown),
     );
