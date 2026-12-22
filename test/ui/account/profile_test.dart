@@ -100,6 +100,7 @@ void main() {
       final answer = Completer<FakeReply>();
       screen.api.on('PATCH', merchantRoute, (_) => answer.future);
       await screen.show(const ProfilePage());
+      expect(screen.api.sent('GET', '/store/v1/config'), isEmpty, reason: 'only a customer has preferences');
       expect(find.text('No changes to save.'), findsOneWidget);
       expect(_button('Discard'), findsNothing);
 
@@ -160,6 +161,25 @@ void main() {
       expect(find.text('Profile updated'), findsOneWidget);
     });
 
+    testScreen('shows what was changed elsewhere, but never over the typing', (screen) async {
+      await signInMerchant(screen);
+      screen.api.reply('PATCH', merchantRoute, saved(AccountFamily.client, {'name': 'Zain', 'taxId': '7'}));
+      await screen.show(const ProfilePage());
+      final session = screen.container.read(sessionControllerProvider.notifier);
+      final account = screen.container.read(accountProvider)!;
+      session.profileChanged(account.copyWith(company: 'Zain Group'));
+      await screen.pass();
+      expect(_typed(screen.tester, 'Company (optional)'), 'Zain Group');
+
+      await screen.type(_box('Full name'), 'Zain');
+      session.profileChanged(account.copyWith(name: 'Zain Phones', taxId: '7'));
+      await screen.pass();
+      expect(_typed(screen.tester, 'Full name'), 'Zain');
+      await screen.tap(_button('Save changes'));
+      expect(screen.api.sent('PATCH', merchantRoute).single.body, {'name': 'Zain'});
+      expect(_typed(screen.tester, 'Tax ID (optional)'), '7');
+    });
+
     testScreen('takes the changes back', (screen) async {
       await signInMerchant(screen);
       await screen.show(const ProfilePage());
@@ -197,6 +217,7 @@ void main() {
         ..reply('POST', '/client/auth/verify-email/resend', null);
       await screen.show(const ProfilePage());
       expect(find.text('Not verified'), findsOneWidget);
+      expect(find.textContaining('contact support'), findsNothing, reason: 'the button sends a new email');
       await screen.tap(_button('Send the email again'));
       expect(find.text('Too many attempts. Please wait and try again.'), findsOneWidget);
       await screen.tap(_button('Send the email again'));
@@ -262,6 +283,18 @@ void main() {
       expect(find.text('No changes to save.'), findsOneWidget);
     });
 
+    testScreen('chooses a currency after a sign-out in vain', (screen) async {
+      await signInCustomer(screen);
+      screen.api.on('POST', '/store/v1/auth/logout', (_) => FakeReply(204, null));
+      await screen.show(const ProfilePage());
+      await screen.tap(find.text('Currency'));
+      await screen.tester.runAsync(() => screen.container.read(sessionControllerProvider.notifier).signOut());
+      await screen.pass();
+      await screen.tap(find.text('GBP, British pound'));
+      expect(screen.tester.takeException(), isNull);
+      expect(screen.api.sent('PATCH', customerRoute), isEmpty);
+    });
+
     testScreen('reads again what could not be read, and edits the rest meanwhile', (screen) async {
       screen.api.on('GET', '/store/v1/config', (_) => FakeReply.unreachable());
       await screen.signIn(AccountFamily.store, account: customer);
@@ -305,6 +338,46 @@ void main() {
       expect(find.byType(ProfilePage), findsNothing);
     });
 
+    testScreen('lets a save go on, and says why it was refused', (screen) async {
+      await open(screen);
+      final answer = Completer<FakeReply>();
+      screen.api.on('PATCH', merchantRoute, (_) => answer.future);
+      await screen.type(_box('Full name'), 'Zain');
+      await screen.tap(_button('Save changes'));
+      await screen.tester.binding.handlePopRoute();
+      await screen.pass(1000);
+      expect(find.byType(ProfilePage), findsNothing);
+      answer.complete(FakeReply.unreachable());
+      await screen.pass();
+      expect(find.text('Could not reach the server. Check your connection and try again.'), findsOneWidget);
+    });
+
+    testScreen('asks while the preferences wait for the profile', (screen) async {
+      await signInCustomer(screen);
+      final answer = Completer<FakeReply>();
+      screen.api
+        ..on('PATCH', customerRoute, (_) => answer.future)
+        ..reply('PATCH', customerRoute, saved(AccountFamily.store, {'name': 'Lina S.', 'marketingOptIn': false}));
+      await screen.show(const _Before());
+      await screen.tap(_button('Edit profile'));
+      await screen.type(_box('Full name'), 'Lina S.');
+      await screen.tap(find.text('Marketing emails'));
+      await screen.tap(_button('Save profile'));
+      await screen.tester.binding.handlePopRoute();
+      await screen.pass();
+      await screen.tap(_button('Keep editing'));
+      answer.complete(FakeReply(200, saved(AccountFamily.store, {'name': 'Lina S.'})));
+      await screen.pass();
+      expect(
+        [for (final request in screen.api.sent('PATCH', customerRoute)) request.body],
+        [
+          {'name': 'Lina S.'},
+          {'marketingOptIn': false},
+        ],
+      );
+      expect(find.text('Profile saved'), findsOneWidget);
+    });
+
     testScreen('shows nothing of the account after a sign-out', (screen) async {
       await signInMerchant(screen);
       screen.api.reply('POST', '/client/auth/logout', null);
@@ -333,6 +406,20 @@ void main() {
       expect(box.top, greaterThanOrEqualTo(44 + 56), reason: label);
       expect(box.top + 40, lessThanOrEqualTo(screen.tester.getTopLeft(_button('Save changes')).dy), reason: label);
     }
+  });
+
+  testScreen('the sentence of a wrong box is in sight, over the keyboard too', size: smallPhone, (screen) async {
+    await signInMerchant(screen);
+    await screen.show(const ProfilePage());
+    await screen.type(_box('Tax ID (optional)'), '1' * 41);
+    await screen.tap(_button('Save changes'));
+    screen.tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await screen.pass();
+    expect(_hasFocus(screen.tester, 'Tax ID (optional)'), isTrue);
+    expect(
+      screen.tester.getRect(find.text('This value is too long.')).bottom,
+      lessThan(screen.tester.getRect(find.byType(ProfileSaveBar)).top),
+    );
   });
 
   testScreen('a long refusal leaves room for the page on a small phone with large text', size: smallPhone, text: 2, (
