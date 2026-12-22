@@ -185,10 +185,11 @@ class _SecurityCheckCardState extends ConsumerState<SecurityCheckCard> {
           AppIcon(LucideIcons.shieldCheck, size: 20, color: colors.inkFaint),
           const SizedBox(width: 11),
           Expanded(
-            child: Text(
-              state == TurnstileState.needsPerson ? 'Tap the box to show that you are a person' : 'Security check',
-              style: AppType.smallMedium,
-            ),
+            child: Text(switch (state) {
+              TurnstileState.needsPerson => 'Tap the box to show that you are a person',
+              TurnstileState.failed => 'The security check failed',
+              _ => 'Security check',
+            }, style: AppType.smallMedium),
           ),
           const SizedBox(width: 8),
           AnimatedSwitcher(

@@ -54,7 +54,7 @@ class CountryField extends StatelessWidget {
         ? () async {
             FocusManager.instance.primaryFocus?.unfocus();
             final chosen = await showCountrySheet(context, countries: offered!, chosen: country);
-            if (chosen != null) onChanged(chosen);
+            if (chosen != null && context.mounted) onChanged(chosen);
           }
         : null,
   );

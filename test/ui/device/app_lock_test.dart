@@ -14,6 +14,7 @@ import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/session_state.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart' hide LockState;
 
 import '../../support/fake_api.dart';
@@ -33,6 +34,22 @@ final class _OpenQuestion implements OwnerCheck {
 
   @override
   Future<OwnerAnswer> ask(String reason) => (questions..add(Completer())).last.future;
+}
+
+/// The plugin of the phone, which answers or fails as the test says.
+final class _Plugin extends Fake implements LocalAuthentication {
+  _Plugin(this.answer);
+
+  final bool Function() answer;
+
+  @override
+  Future<bool> authenticate({
+    required String localizedReason,
+    Iterable<Object> authMessages = const [],
+    bool biometricOnly = false,
+    bool sensitiveTransaction = true,
+    bool persistAcrossBackgrounding = false,
+  }) async => answer();
 }
 
 const _private = Text('Balance \$1,204.50');
@@ -171,6 +188,14 @@ void main() {
       expect(screen.owner.asked, hasLength(2));
     });
 
+    lockScreen('with a clock that was set back it asks again', (screen) async {
+      await prepare(screen);
+      await start(screen);
+      away(screen, const Duration(hours: -1));
+      await screen.pass();
+      expect(screen.owner.asked, hasLength(2));
+    });
+
     lockScreen('a short one that follows a long one does not count its time again', (screen) async {
       await prepare(screen);
       await start(screen);
@@ -249,6 +274,25 @@ void main() {
     });
   });
 
+  test('every failure of the phone becomes an answer', () async {
+    Future<OwnerAnswer> ask(bool Function() answer) => DeviceOwnerCheck(_Plugin(answer)).ask('Pay');
+    expect(await ask(() => true), OwnerAnswer.confirmed);
+    expect(await ask(() => false), OwnerAnswer.dismissed);
+    expect(await ask(() => throw PlatformException(code: 'channel-error')), OwnerAnswer.failed);
+    const answers = {
+      LocalAuthExceptionCode.userCanceled: OwnerAnswer.dismissed,
+      LocalAuthExceptionCode.systemCanceled: OwnerAnswer.dismissed,
+      LocalAuthExceptionCode.noCredentialsSet: OwnerAnswer.unavailable,
+      LocalAuthExceptionCode.temporaryLockout: OwnerAnswer.locked,
+      LocalAuthExceptionCode.biometricLockout: OwnerAnswer.locked,
+      LocalAuthExceptionCode.deviceError: OwnerAnswer.failed,
+      LocalAuthExceptionCode.uiUnavailable: OwnerAnswer.failed,
+    };
+    for (final MapEntry(key: code, value: answer) in answers.entries) {
+      expect(await ask(() => throw LocalAuthException(code: code)), answer, reason: code.name);
+    }
+  });
+
   group('signing in and out', () {
     lockScreen('whoever signs in is not asked', (screen) async {
       await prepare(screen, signedIn: false);
@@ -325,6 +369,25 @@ void main() {
       await screen.pass();
       expect(taps, 1);
       semantics.dispose();
+    });
+
+    lockScreen('gets every tap from the moment it is open, while the lock still fades', (screen) async {
+      var taps = 0;
+      await prepare(screen);
+      screen.owner.answer = OwnerAnswer.dismissed;
+      await start(
+        screen,
+        home: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => taps++),
+      );
+      final signOut = screen.tester.getCenter(find.text('Sign out'));
+      screen.container.read(appLockProvider.notifier).unlock();
+      await screen.tester.pump();
+      await screen.tester.pump(const Duration(milliseconds: 20));
+      expect(find.byType(LockPage), findsOneWidget, reason: 'it fades');
+      await screen.tester.tapAt(signOut);
+      await screen.pass(1000);
+      expect(taps, 1);
+      expect(screen.container.read(sessionControllerProvider), isA<SignedIn>());
     });
 
     lockScreen('"back" leaves the app, and closes no page that nobody sees', (screen) async {

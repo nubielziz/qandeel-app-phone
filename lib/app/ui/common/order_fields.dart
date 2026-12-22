@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
@@ -91,12 +92,17 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
     });
   }
 
-  /// A form moves the focus to its first wrong box, also when that one shows an IMEI and has nothing to type into.
-  void _comeIntoView(bool focused) {
-    if (focused) {
+  /// Takes the focus for what cannot be typed into: a form moves it to its first wrong box, which then comes into view.
+  Widget _findable(Widget child) => Focus(
+    focusNode: _focus,
+    skipTraversal: true,
+    includeSemantics: false,
+    onFocusChange: (focused) {
+      if (!focused) return;
       context.findRenderObject()!.showOnScreen(duration: context.motion(Motion.change), curve: Motion.enterCurve);
-    }
-  }
+    },
+    child: child,
+  );
 
   Future<void> _choose() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -118,15 +124,19 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
     final label = field.required ? field.label : '${field.label} (optional)';
     // A list without choices takes any text, as the shop's own check does.
     if (field.type == OrderFieldType.select && field.options.isNotEmpty) {
-      return ChoiceField(
-        label: label,
-        value: value.isEmpty ? null : value,
-        error: error,
-        attempt: attempt,
-        onTap: enabled ? _choose : null,
+      return _findable(
+        ChoiceField(
+          label: label,
+          value: value.isEmpty ? null : value,
+          error: error,
+          attempt: attempt,
+          onTap: enabled ? _choose : null,
+        ),
       );
     }
-    if (_isImei && _boxed && isValidImei(value)) return _imei(context, label);
+    if (_isImei && _boxed && isValidImei(value)) {
+      return Shake(signal: error == null ? null : (error, attempt), child: _imei(context));
+    }
     final input = field.input;
     return AppField(
       label: label,
@@ -155,14 +165,14 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
     );
   }
 
-  Widget _imei(BuildContext context, String label) {
+  Widget _imei(BuildContext context) {
     final colors = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Expanded(child: Text(widget.field.label, style: AppType.cardTitle)),
+            Expanded(child: Text(widget.field.label, style: AppType.subheading)),
             const SizedBox(width: 8),
             Text(
               widget.field.required ? 'Required' : 'Optional',
@@ -171,13 +181,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
           ],
         ),
         const SizedBox(height: 11),
-        Focus(
-          focusNode: _focus,
-          skipTraversal: true,
-          includeSemantics: false,
-          onFocusChange: _comeIntoView,
-          child: ImeiBoxes(normalizeImei(widget.value)),
-        ),
+        _findable(ImeiBoxes(normalizeImei(widget.value))),
         Opening(
           child: widget.error == null
               ? Padding(

@@ -290,6 +290,26 @@ void main() {
       expect(find.byType(CountryList), findsNothing);
       expect(find.text('Kuwait'), findsOneWidget);
     });
+
+    testScreen('tells nobody when its form is gone by then', (screen) async {
+      final sent = <String>[];
+      final shown = ValueNotifier(true);
+      await screen.show(
+        partsPage([
+          changing(
+            shown,
+            (on) => on ? CountryField(country: '', offered: _shop, onChanged: sent.add) : const SizedBox(),
+          ),
+        ]),
+      );
+      await screen.tap(find.byType(CountryField));
+      shown.value = false;
+      await screen.pass();
+      await screen.tap(find.text('Kuwait'));
+      await screen.pass();
+      expect(find.byType(CountryList), findsNothing);
+      expect(sent, isEmpty);
+    });
   });
 
   group('the country sheet', () {
