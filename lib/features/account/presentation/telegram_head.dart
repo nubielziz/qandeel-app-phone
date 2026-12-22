@@ -2,6 +2,7 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
+import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -15,14 +16,14 @@ enum TelegramBridge { open, waiting, joined }
 
 /// The head of the Telegram page: the shop, the chat and what is between them, then how the connection stands.
 class TelegramHead extends StatelessWidget {
-  const TelegramHead({required this.bridge, required this.words, super.key});
+  const TelegramHead({required this.bridge, super.key, this.words});
 
   static const title = 'Telegram';
 
   final TelegramBridge bridge;
 
-  /// Usually [TelegramWords]; a new key fades them over.
-  final Widget words;
+  /// Null while the connection is read. Another key fades them over.
+  final TelegramWords? words;
 
   @override
   Widget build(BuildContext context) => AnnotatedRegion(
@@ -39,7 +40,11 @@ class TelegramHead extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
-            child: FadesOver(child: words),
+            child: LoadingSwap(
+              ready: words != null,
+              waiting: const _WordBones(),
+              child: words == null ? const SizedBox.shrink() : FadesOver(child: words!),
+            ),
           ),
         ],
       ),
@@ -72,6 +77,30 @@ class TelegramWords extends StatelessWidget {
           style: AppType.body.copyWith(color: context.colors.stageInkSoft),
         ),
       ],
+    ],
+  );
+}
+
+/// The shape of the words: one line for the title, two for the text.
+class _WordBones extends StatelessWidget {
+  const _WordBones();
+
+  static Widget _line(double width, double height) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(height / 2)),
+  );
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      const SizedBox(height: 5),
+      _line(230, 20),
+      const SizedBox(height: 17),
+      _line(290, 12),
+      const SizedBox(height: 10),
+      _line(170, 12),
+      const SizedBox(height: 5),
     ],
   );
 }

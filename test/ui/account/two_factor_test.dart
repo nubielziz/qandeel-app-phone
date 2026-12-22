@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -236,10 +237,43 @@ void main() {
       await screen.signIn(AccountFamily.store, account: {'twofaEnabled': false, 'emailVerifiedAt': null});
       accountIs(screen, {'twofaEnabled': false, 'emailVerifiedAt': null});
       await _openOver(screen);
-      expect(find.text('Confirm your email address first, then come back here to turn it on.'), findsOneWidget);
+      expect(find.text('Confirm your email address first, then turn it on here.'), findsOneWidget);
       expect(find.text('Turn on'), findsNothing);
       await screen.tap(find.text('Go back'));
       expect(find.byType(TwoFactorPage), findsNothing);
+    });
+
+    for (final (name, blocked) in [
+      ('the address is confirmed', {'twofaEnabled': false, 'emailVerifiedAt': null}),
+      ('there is a password', {'twofaEnabled': false, 'hasPassword': false}),
+    ]) {
+      testScreen('goes on by itself once $name', (screen) async {
+        await screen.signIn(AccountFamily.store, account: blocked);
+        if (blocked.containsKey('emailVerifiedAt')) {
+          screen.api.problem('POST', _setUp, 409, 'CONFLICT');
+          accountIs(screen, blocked);
+        }
+        await screen.show(const TwoFactorPage());
+        expect(find.text('Not possible yet'), findsOneWidget);
+
+        screen.api.reply('POST', _setUp, _setUpAnswer());
+        accountIs(screen, {'twofaEnabled': false});
+        await screen.tester.runAsync(screen.container.read(sessionControllerProvider.notifier).reloadAccount);
+        await screen.settle();
+        expect(find.text('Not possible yet'), findsNothing);
+        expect(find.text('Copy'), findsOneWidget);
+      });
+    }
+
+    testScreen('keeps the secret on screen when the account is read again', (screen) async {
+      screen.api.reply('POST', _setUp, _setUpAnswer());
+      await screen.signIn(AccountFamily.store, account: {'twofaEnabled': false, 'emailVerifiedAt': null});
+      await screen.show(const TwoFactorPage());
+      accountIs(screen, {'twofaEnabled': false});
+      await screen.tester.runAsync(screen.container.read(sessionControllerProvider.notifier).reloadAccount);
+      await screen.settle();
+      expect(screen.container.read(accountProvider)?.isEmailVerified, isTrue);
+      expect(screen.api.sent('POST', _setUp), hasLength(1), reason: 'a new one would end the one in the app');
     });
 
     testScreen('shows that it is on when another device was faster', (screen) async {
@@ -329,17 +363,56 @@ void main() {
     expect(controller.selection, const TextSelection.collapsed(offset: 6));
   });
 
-  testScreen('the code stays in sight over the keyboard of a small phone', size: smallPhone, (screen) async {
-    await _off(screen);
+  testScreen('a long press offers to paste a code', (screen) async {
+    screen.tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => switch (call.method) {
+        'Clipboard.getData' => {'text': 'Your code is 123 456'},
+        'Clipboard.hasStrings' => {'value': true},
+        _ => null,
+      },
+    );
+    await _on(screen);
     await screen.show(const TwoFactorPage());
-    await screen.tester.ensureVisible(_field);
-    screen.tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-    await screen.tester.showKeyboard(_field);
-    await screen.settle();
-    final button = screen.tester.getRect(find.widgetWithText(AppButton, 'Turn on'));
-    expect(button.bottom, lessThanOrEqualTo(smallPhone.height - 280));
-    expect(screen.tester.getRect(find.text(_changes)).bottom, lessThan(button.top));
+    await screen.tester.longPress(_field);
+    await screen.pass();
+    await screen.tap(find.text('Paste'));
+    expect(_typed(screen.tester), '123456');
+    expect(_button(screen.tester, 'Turn off').onTap, isNotNull);
   });
+
+  testScreen('a screen reader hears one field with its name and what is wrong with it', (screen) async {
+    final semantics = screen.tester.ensureSemantics();
+    await _on(screen);
+    screen.api.problem('POST', _disable, 422, 'VALIDATION_FAILED', errors: [(field: 'code', code: 'invalid')]);
+    await screen.show(const TwoFactorPage());
+    await screen.type(_field, '654321');
+    expect(screen.tester.getSemantics(_field), isSemantics(label: '6-digit code', value: '654321', isTextField: true));
+    await screen.tap(find.text('Turn off'));
+    await screen.settle();
+    expect(screen.tester.getSemantics(_field), isSemantics(label: '6-digit code, $_refused', isTextField: true));
+    semantics.dispose();
+  });
+
+  for (final (text, lowest) in [(1.0, find.text(_changes)), (2.0, find.byType(TextField))]) {
+    testScreen('the code stays in sight over the keyboard of a small phone, text $text', size: smallPhone, text: text, (
+      screen,
+    ) async {
+      await _off(screen);
+      await screen.show(const TwoFactorPage());
+      await screen.tester.ensureVisible(_field);
+      screen.tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await screen.tester.showKeyboard(_field);
+      await screen.settle();
+      final button = screen.tester.getRect(find.widgetWithText(AppButton, 'Turn on'));
+      expect(button.bottom, lessThanOrEqualTo(smallPhone.height - 280));
+      expect(screen.tester.getRect(lowest).bottom, lessThan(button.top));
+      expect(
+        screen.tester.getRect(_field).top,
+        greaterThan(screen.tester.getRect(find.text('Two-step verification')).bottom),
+      );
+    });
+  }
 
   group('QR picture', () {
     test('is read from the format of the API', () => expect(QrCode.read(qrSvg), isNotNull));

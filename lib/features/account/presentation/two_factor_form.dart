@@ -27,6 +27,9 @@ class TwoFactorForm extends StatefulWidget {
     this.hasButton = true,
   });
 
+  /// The name of the page, whether it is on or off.
+  static const title = 'Two-step verification';
+
   final Widget? bar;
 
   /// The words of the button that sends the code.
@@ -94,41 +97,47 @@ class _TwoFactorFormState extends State<TwoFactorForm> {
   }
 
   @override
-  Widget build(BuildContext context) => AppPage(
-    bar: widget.bar,
-    bottom: widget.hasButton
-        ? BottomBar(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Refusal.of(
-                  _aboutCode(widget.failure) == null ? widget.failure : null,
-                  padding: const EdgeInsets.only(bottom: 12),
-                ),
-                AppButton(widget.button, kind: widget.kind, busy: widget.busy, onTap: _isWhole ? _send : null),
-                const SizedBox(height: 9),
-                Text(
-                  widget.note,
-                  textAlign: TextAlign.center,
-                  style: AppType.caption.copyWith(color: context.colors.inkFaint),
-                ),
-              ],
-            ),
-          )
-        : null,
-    child: widget.builder(
-      context,
-      _CodeField(
-        controller: _code,
-        focus: _focus,
-        error: _error,
-        attempt: _attempt,
-        onChanged: () => setState(() => _error = null),
-        onSubmitted: _send,
+  Widget build(BuildContext context) {
+    // Over the keyboard, large letters leave room for the note or for the boxes, not for both.
+    final hasNote = !context.largeText || MediaQuery.viewInsetsOf(context).bottom == 0;
+    return AppPage(
+      bar: widget.bar,
+      bottom: widget.hasButton
+          ? BottomBar(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Refusal.of(
+                    _aboutCode(widget.failure) == null ? widget.failure : null,
+                    padding: const EdgeInsets.only(bottom: 12),
+                  ),
+                  AppButton(widget.button, kind: widget.kind, busy: widget.busy, onTap: _isWhole ? _send : null),
+                  if (hasNote) ...[
+                    const SizedBox(height: 9),
+                    Text(
+                      widget.note,
+                      textAlign: TextAlign.center,
+                      style: AppType.caption.copyWith(color: context.colors.inkFaint),
+                    ),
+                  ],
+                ],
+              ),
+            )
+          : null,
+      child: widget.builder(
+        context,
+        _CodeField(
+          controller: _code,
+          focus: _focus,
+          error: _error,
+          attempt: _attempt,
+          onChanged: () => setState(() => _error = null),
+          onSubmitted: _send,
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Six boxes over one text field, so that the keyboard, pasting and a password manager work as everywhere.
@@ -145,6 +154,9 @@ class _CodeField extends StatelessWidget {
   static const _length = _TwoFactorFormState._digits;
   static const _height = 56.0;
   static const _name = '$_length-digit code';
+
+  /// One for every build: with a new one the field would open its menu anew each time.
+  static final _noHandles = _NoHandles();
 
   final _CodeController controller;
   final FocusNode focus;
@@ -204,7 +216,7 @@ class _CodeField extends StatelessWidget {
                         // The boxes show the digits and the place of the next one.
                         style: AppType.input.copyWith(color: Colors.transparent),
                         showCursor: false,
-                        selectionControls: _NoHandles(),
+                        selectionControls: _noHandles,
                         magnifierConfiguration: TextMagnifierConfiguration.disabled,
                         decoration: const InputDecoration(
                           border: InputBorder.none,

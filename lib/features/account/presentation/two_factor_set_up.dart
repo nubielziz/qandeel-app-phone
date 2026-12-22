@@ -24,7 +24,6 @@ import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/account/application/security_controllers.dart';
 import 'package:imei_hub/features/account/domain/security.dart';
 import 'package:imei_hub/features/account/presentation/two_factor_form.dart';
-import 'package:imei_hub/features/account/presentation/two_factor_page.dart';
 import 'package:imei_hub/features/account/presentation/two_factor_qr.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
 
@@ -46,11 +45,22 @@ class _TwoFactorSetUpState extends ConsumerState<TwoFactorSetUp> {
   @override
   void initState() {
     super.initState();
-    // A provider may not change while the page is built.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _begin();
-    });
+    _beginAfterBuild();
   }
+
+  @override
+  void didUpdateWidget(TwoFactorSetUp old) {
+    super.didUpdateWidget(old);
+    final (before, now) = (old.account, widget.account);
+    // What stood in the way was done while this page waited, for example with the link of an email.
+    final isFree = (now.isEmailVerified && !before.isEmailVerified) || (now.hasPassword && !before.hasPassword);
+    if (isFree && widget.setup == null) _beginAfterBuild();
+  }
+
+  /// A provider may not change while the page is built.
+  void _beginAfterBuild() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) _begin();
+  });
 
   void _begin() => unawaited(ref.read(twoFactorProvider.notifier).setUp());
 
@@ -60,7 +70,7 @@ class _TwoFactorSetUpState extends ConsumerState<TwoFactorSetUp> {
     final failure = setup == null ? action.failure : null;
     final possible = account.canUseTwoFactor && failure?.code != 'TWOFA_UNAVAILABLE';
     return TwoFactorForm(
-      bar: const TopBar(TwoFactorPage.title),
+      bar: const TopBar(TwoFactorForm.title),
       button: 'Turn on',
       note: 'Turning it on signs you out of your other devices.',
       busy: setup != null && action.isRunning,
@@ -123,9 +133,9 @@ class _NotPossible extends StatelessWidget {
     icon: LucideIcons.shieldAlert,
     title: 'Not possible yet',
     text: !account.hasPassword
-        ? 'It adds a code to password sign-in. Create a password first, then come back here to turn it on.'
+        ? 'It adds a code to password sign-in. Create a password first, then turn it on here.'
         : !account.isEmailVerified
-        ? 'Confirm your email address first, then come back here to turn it on.'
+        ? 'Confirm your email address first, then turn it on here.'
         : failureText(const ApiFailure(status: 409, code: 'TWOFA_UNAVAILABLE')),
     actions: [AppButton('Go back', kind: ButtonKind.stage, onTap: () => Navigator.maybePop(context))],
   );
@@ -389,6 +399,7 @@ class _Bones extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               const Bone(width: 200),
+              const SizedBox(height: 4),
             ],
           ),
         ),

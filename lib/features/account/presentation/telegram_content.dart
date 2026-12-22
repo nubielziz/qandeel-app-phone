@@ -7,7 +7,6 @@ import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/features/account/presentation/telegram_head.dart';
 
 const _padding = EdgeInsets.fromLTRB(AppPage.side, 20, AppPage.side, AppPage.side);
 
@@ -164,65 +163,31 @@ class _Card extends StatelessWidget {
   );
 }
 
-/// The page while the connection is read.
+/// The shape of [TelegramSteps] while the connection is read.
 class TelegramBones extends StatelessWidget {
   const TelegramBones({super.key});
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const TelegramHead(
-        bridge: TelegramBridge.open,
-        words: Column(
-          children: [
-            SizedBox(height: 5),
-            _StageBone(230, 20),
-            SizedBox(height: 17),
-            _StageBone(290, 12),
-            SizedBox(height: 10),
-            _StageBone(170, 12),
-            SizedBox(height: 5),
+  Widget build(BuildContext context) => Padding(
+    padding: _padding,
+    child: Breathing(
+      label: 'Reading the connection',
+      child: Column(
+        children: [
+          for (final (index, width) in const [170.0, 240.0, 210.0].indexed) ...[
+            if (index > 0) const SizedBox(height: 10),
+            _Row(
+              child: Row(
+                children: [
+                  const Bone(width: 23, height: 23),
+                  const SizedBox(width: 13),
+                  Bone(width: width),
+                ],
+              ),
+            ),
           ],
-        ),
+        ],
       ),
-      Padding(
-        padding: _padding,
-        child: Breathing(
-          label: 'Reading the connection',
-          child: Column(
-            children: [
-              for (final (index, width) in const [170.0, 240.0, 210.0].indexed) ...[
-                if (index > 0) const SizedBox(height: 10),
-                _Row(
-                  child: Row(
-                    children: [
-                      const Bone(width: 23, height: 23),
-                      const SizedBox(width: 13),
-                      Bone(width: width),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-/// A line that is still to come, on the dark stage.
-class _StageBone extends StatelessWidget {
-  const _StageBone(this.width, this.height);
-
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: width,
-    height: height,
-    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(height / 2)),
+    ),
   );
 }
