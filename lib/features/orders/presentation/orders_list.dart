@@ -336,23 +336,38 @@ class _RenderKeepsPlace extends RenderSliverToBoxAdapter {
   }
 }
 
+/// The orders the buttons above a list tell apart. To the person an order that still waits is on its way too.
+enum OrderGroup {
+  all('All', {}),
+  running('Processing', OrderStatus.inProgress),
+  completed('Completed', {OrderStatus.completed}),
+  rejected('Rejected', {OrderStatus.rejected});
+
+  const OrderGroup(this.label, this.statuses);
+
+  final String label;
+  final Set<OrderStatus> statuses;
+
+  /// The group of exactly these [statuses], or null: the filters of a merchant can also ask for one that has no button.
+  static OrderGroup? of(Set<OrderStatus> statuses) => values
+      .where((group) => group.statuses.length == statuses.length && group.statuses.containsAll(statuses))
+      .firstOrNull;
+}
+
 /// The states an order can be asked for beside each other. A choice that is none of them, such as "Pending", marks nothing.
 class OrderStatusButtons extends StatelessWidget {
-  const OrderStatusButtons(this.status, {required this.onChanged, super.key});
+  const OrderStatusButtons(this.statuses, {required this.onChanged, super.key});
 
-  final OrderStatus? status;
-  final ValueChanged<OrderStatus?> onChanged;
+  /// What the list is narrowed to; empty for all orders.
+  final Set<OrderStatus> statuses;
+  final ValueChanged<Set<OrderStatus>> onChanged;
 
   @override
-  Widget build(BuildContext context) => ConnectedButtons<OrderStatus?>(
+  Widget build(BuildContext context) => ConnectedButtons<OrderGroup?>(
     label: 'Order status',
-    choices: [
-      const Choice(null, 'All'),
-      for (final status in const [OrderStatus.processing, OrderStatus.completed, OrderStatus.rejected])
-        Choice(status, orderStatusText(status)),
-    ],
-    value: status,
-    onChanged: onChanged,
+    choices: [for (final group in OrderGroup.values) Choice(group, group.label)],
+    value: OrderGroup.of(statuses),
+    onChanged: (group) => onChanged(group!.statuses),
   );
 }
 

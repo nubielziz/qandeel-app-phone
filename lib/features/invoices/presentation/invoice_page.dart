@@ -82,7 +82,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
 
   void _lookLater([Failure? failed]) {
     _nextLook?.cancel();
-    final wait = returnCheckDelay(inReview: false, retryAfter: failed is ApiFailure ? failed.retryAfter : null);
+    final wait = returnCheckDelay(const AwaitingPayment(), retryAfter: failed is ApiFailure ? failed.retryAfter : null);
     if (_paymentPage == null) {
       setState(() => _watch = PaymentWatch.off);
     } else if (ref.read(clockProvider)().difference(_watchedSince) + wait > returnCheckWindow) {

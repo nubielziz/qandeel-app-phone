@@ -257,11 +257,11 @@ void main() {
         ],
       );
       screen.container
-        ..listen(retailOrderStatusProvider, (_, _) {})
-        ..read(retailOrderStatusProvider.notifier).choose(OrderStatus.completed);
+        ..listen(retailOrderStatusesProvider, (_, _) {})
+        ..read(retailOrderStatusesProvider.notifier).choose({OrderStatus.completed});
       await screen.show(homeInShell());
 
-      expect(screen.api.sent('GET', '/store/v1/me/orders').single.query.keys, isNot(contains('status')));
+      expect(screen.api.sent('GET', '/store/v1/me/orders').single.query['status'], ['pending', 'processing']);
       expect(find.byType(RunningOrderCard), findsOneWidget);
       await press(screen, find.byType(RunningOrderCard));
       expect(screen.routes.visited, const [AppDestination.order(orderToken)]);

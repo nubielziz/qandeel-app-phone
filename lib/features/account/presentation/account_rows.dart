@@ -119,9 +119,9 @@ class MoneyRows extends ConsumerWidget {
     return open == 0 ? null : '${formatNumber(open)} running';
   }
 
-  /// The orders tab may show only one status: its number is then not that of all orders.
+  /// The orders tab may show only some statuses: its number is then not that of all orders.
   static String? _total(WidgetRef ref) {
-    if (ref.watch(retailOrderStatusProvider) != null) return null;
+    if (ref.watch(retailOrderStatusesProvider).isNotEmpty) return null;
     final orders = ref.watch(retailOrdersProvider).value;
     return orders == null || orders.total == 0 ? null : '${formatNumber(orders.total)} in total';
   }

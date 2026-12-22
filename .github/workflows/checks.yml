@@ -1,0 +1,51 @@
+# What has to be green before anything reaches main: format, analyzer, every test. The tests against a local backend are skipped here.
+name: Checks
+
+on:
+  push:
+    branches: [main, 'claude/**', 'feat/**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: format and analyze
+            run: |
+              git ls-files '*.dart' | xargs dart format --output=none --set-exit-if-changed
+              flutter analyze --no-pub
+          - name: logic
+            run: flutter test --no-pub --reporter failures-only test/unit test/contract test/integration
+          - name: screens
+            run: flutter test --no-pub --reporter failures-only test/ui
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Flutter
+        run: |
+          FLUTTER_HOME="$HOME/flutter" tool/cloud_setup.sh
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - name: Get packages and generated code
+        run: |
+          flutter pub get
+          dart run build_runner build
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}
+      - uses: actions/upload-artifact@v7
+        if: failure() && matrix.name == 'screens'
+        with:
+          name: pictures that differ
+          path: test/**/failures/
+          if-no-files-found: ignore
+          retention-days: 3

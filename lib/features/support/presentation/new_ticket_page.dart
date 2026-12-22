@@ -94,7 +94,6 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormSt
               message: message.text,
               category: topic,
               orderId: _orderOf(offered),
-              orderChoices: {for (final order in offered) order.id},
             ),
           ),
     );

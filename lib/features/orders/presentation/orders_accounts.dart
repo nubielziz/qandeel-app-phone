@@ -80,7 +80,7 @@ class _MerchantOrdersState extends ConsumerState<MerchantOrders> {
             onChanged: _type,
           ),
           const SizedBox(height: 12),
-          OrderStatusButtons(filter.status, onChanged: (status) => _apply(filter.copyWith(status: status))),
+          OrderStatusButtons(filter.statuses, onChanged: (statuses) => _apply(filter.copyWith(statuses: statuses))),
         ],
       ),
       // The order of the rows leaves none out.
@@ -140,27 +140,28 @@ class _FilterButton extends StatelessWidget {
   );
 }
 
-/// The orders of a customer, whose API lists them by one state or all of them.
+/// The orders of a customer, which can only be narrowed by their status.
 class CustomerOrders extends ConsumerWidget {
   const CustomerOrders({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(retailOrderStatusProvider);
+    final statuses = ref.watch(retailOrderStatusesProvider);
+    final group = OrderGroup.of(statuses);
     final orders = ref.watch(retailOrdersProvider);
     final now = ref.watch(clockProvider)();
-    final choose = ref.read(retailOrderStatusProvider.notifier).choose;
+    final choose = ref.read(retailOrderStatusesProvider.notifier).choose;
     return PagedOrders(
       orders,
       entries: [for (final order in orders.value?.items ?? const <RetailOrder>[]) _entryOf(context, ref, order, now)],
-      wanted: status,
-      tools: OrderStatusButtons(status, onChanged: choose),
-      noMatch: status == null
+      wanted: group,
+      tools: OrderStatusButtons(statuses, onChanged: choose),
+      noMatch: group == null || group == OrderGroup.all
           ? null
           : NoMatch(
-              title: 'No ${orderStatusText(status).toLowerCase()} orders',
+              title: 'No ${group.label.toLowerCase()} orders',
               text: 'None of your orders has this status right now.',
-              onClear: () => choose(null),
+              onClear: () => choose(const {}),
             ),
       onRefresh: () => ref.read(retailOrdersProvider.notifier).refresh(),
       onRetry: () => ref.invalidate(retailOrdersProvider),

@@ -13,7 +13,7 @@ import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
 import 'package:imei_hub/features/orders/domain/order_filters.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
-import 'package:imei_hub/features/orders/presentation/orders_rows.dart';
+import 'package:imei_hub/features/orders/presentation/orders_list.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,11 +24,31 @@ Future<void> showOrderFilters(BuildContext context) =>
 extension OrderFiltersInSheet on MerchantOrderFilter {
   /// How many filters are set that only the sheet shows.
   int get inSheet => [
-    status == OrderStatus.pending,
+    OrderGroup.of(statuses) == null,
     type != null,
     from.isNotEmpty || to.isNotEmpty,
     sort != OrderSort.newest,
   ].where((set) => set).length;
+}
+
+/// The statuses the sheet offers: the groups of the buttons on the page, and each of the two that are on their way alone.
+enum _StatusChoice {
+  all('All', {}),
+  running('Pending and processing', OrderStatus.inProgress),
+  pending('Pending', {OrderStatus.pending}),
+  processing('Processing', {OrderStatus.processing}),
+  completed('Completed', {OrderStatus.completed}),
+  rejected('Rejected', {OrderStatus.rejected});
+
+  const _StatusChoice(this.label, this.statuses);
+
+  final String label;
+  final Set<OrderStatus> statuses;
+
+  static _StatusChoice of(Set<OrderStatus> statuses) => values.firstWhere(
+    (choice) => choice.statuses.length == statuses.length && choice.statuses.containsAll(statuses),
+    orElse: () => all,
+  );
 }
 
 class _OrderFilters extends ConsumerStatefulWidget {
@@ -87,12 +107,9 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
   @override
   Widget build(BuildContext context) {
     final export = ref.watch(orderExportProvider);
-    final MerchantOrderFilter(:status, :type, :sort) = _draft;
-    final statuses = {
-      null: 'All',
-      for (final status in OrderStatus.values)
-        if (status != OrderStatus.unknown) status: orderStatusText(status),
-    };
+    final MerchantOrderFilter(:type, :sort) = _draft;
+    final status = _StatusChoice.of(_draft.statuses);
+    final statuses = {for (final choice in _StatusChoice.values) choice: choice.label};
     final types = {
       null: 'All',
       for (final type in ServiceType.values)
@@ -135,7 +152,8 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
           ChoiceField(
             label: 'Order status',
             value: statuses[status],
-            onTap: () => _choose('Order status', statuses, status, (value) => _draft.copyWith(status: value)),
+            onTap: () =>
+                _choose('Order status', statuses, status, (value) => _draft.copyWith(statuses: value.statuses)),
           ),
           ChoiceField(
             label: 'Type',
@@ -148,7 +166,7 @@ class _OrderFiltersState extends ConsumerState<_OrderFilters> {
             value: sorts[sort],
             onTap: () => _choose('Sort by', sorts, sort, (value) => _draft.copyWith(sort: value)),
           ),
-          if (_draft.inSheet > 0 || status != null)
+          if (_draft.inSheet > 0 || status != _StatusChoice.all)
             Align(
               alignment: Alignment.centerLeft,
               child: LinkButton(
