@@ -38,7 +38,7 @@ Two sessions build the app at the same time:
 | Path segment, list query | `segment()`, `listQuery()` |
 | Enum of the wire | `enum X implements WireEnum` with an `unknown('')` value, read with `wireValue` |
 | Amount, rate or percent | `Money`, `DecimalValue`; never `double` |
-| A list that loads by page | `PagedNotifier` (`source()`, `idOf()`; `editItems`, `replaceItem` for live changes) |
+| A list that loads by page | `PagedNotifier` (`source()`, `idOf()`; `refresh()` when the person pulls, `reread()` after live events and actions, `editItems` for a change that is known) |
 | One value that is read again (wallet, order, dashboard) | `RefreshableNotifier` (`source()`; `show()` for an action's answer) |
 | Public data with a copy on disk | `CachedResource` + `CachedNotifier`; never for account data |
 | One action (save, send, cancel) | `ActionNotifier` + `ActionState`; for whoever is signed in `AccountActionNotifier`, which starts with `ref.requireFamily(family)` |

@@ -32,6 +32,9 @@ final class NotificationListController extends PagedNotifier<NotificationItem> {
   int get pageSize => 20;
 
   @override
+  int get maxPageSize => 100;
+
+  @override
   Object idOf(NotificationItem item) => item.id;
 
   @override
@@ -119,9 +122,9 @@ final class NotificationListController extends PagedNotifier<NotificationItem> {
         editItems((items) => withRead(items, event, view, _clock().toUtc()));
         // Rows of pages that are not loaded were read too: only the API knows how many unread ones are left.
         // Before the first page it is not known whether there are more.
-        if (event.all && view == NotificationView.unread && (state.value?.hasMore ?? true)) unawaited(refresh());
+        if (event.all && view == NotificationView.unread && (state.value?.hasMore ?? true)) unawaited(reread());
       case NotificationsOutdated():
-        unawaited(refresh());
+        unawaited(reread());
       case UnreadChanged():
         break;
     }

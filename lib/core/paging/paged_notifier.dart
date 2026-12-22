@@ -53,16 +53,29 @@ typedef ReadPage<T> = Future<Page<T>> Function(int start, int limit, RequestCanc
 
 /// A list that loads page by page. Subclasses say how to read a page and how to name a row.
 ///
-/// Every reload cancels what was running, so an old answer never lands on a new list. Like `RefreshableNotifier` it keeps
-/// nothing of the list before when `build` runs again: another account, another filter.
+/// The reads of one list wait for each other: a page that is asked for while the rows before it are read again could leave a
+/// gap. [refresh] starts the list again and cancels what was running, so an old answer never lands on a new list. Like
+/// `RefreshableNotifier` it keeps nothing of the list before when `build` runs again: another account, another filter.
 abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
   late ReadPage<T> _read;
+
+  /// Belongs to the list since its last start; everything that reads it stops with it.
   RequestCancellation _running = RequestCancellation();
 
-  /// The refresh that gave the list on screen: a page that belongs to an older list is dropped.
-  RequestCancellation? _shown;
+  /// The read that ends last. Null: nothing runs.
+  Future<void>? _last;
+
+  /// A [reread] that waits for its turn. It serves everyone who asks until then.
+  bool _isRereadWaiting = false;
+
+  /// How often [editItems] changed the rows.
+  int _edits = 0;
 
   int get pageSize => 25;
+
+  /// The most rows the API gives at once, for [reread].
+  @protected
+  int get maxPageSize => 1000;
 
   /// What to read. It runs in every `build`: watch here what the list depends on (its filter, and `ref.watchAccountScope()` first
   /// for the rows of an account), and use only what was watched in the function you return. A `Failure` thrown here becomes the
@@ -83,38 +96,98 @@ abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
       _read = (_, _, _) => Future.error(failure, stack);
       return AsyncError(failure, stack);
     }
-    unawaited(_loadFirst());
+    unawaited(_start());
     return AsyncLoading<PagedState<T>>();
   }
 
-  /// Loads the first page again and keeps the rows on screen until it is there. A failure keeps them too, and is returned.
+  /// Starts the list again at its first page, for a person who asks for it, and keeps the rows on screen until that is there.
+  /// A failure keeps them too, and is returned.
   Future<Failure?> refresh() async {
     if (!ref.mounted) return null;
     // The "load more" that this cancels must not leave its spinner behind.
     if (state.value case final current? when current.isLoadingMore) state = AsyncData(current._next());
-    return _loadFirst();
+    return _start();
   }
 
-  Future<Failure?> _loadFirst() async {
+  /// Reads all rows on screen again, for a change that nobody asked to see (a live event, the end of an action): the list keeps
+  /// its length, and the person their place in it. A failure keeps the rows.
+  Future<void> reread() async {
+    if (!ref.mounted || _isRereadWaiting) return;
+    // Applies an account change that is due.
+    state;
+    _isRereadWaiting = true;
+    await _inTurn((running) {
+      _isRereadWaiting = false;
+      return _readRows(max(pageSize, state.value?.nextStart ?? 0), running);
+    });
+  }
+
+  Future<Failure?> _start() {
     _running.cancel();
-    final running = _running = RequestCancellation();
+    _running = RequestCancellation();
+    _last = null;
+    _isRereadWaiting = false;
+    return _inTurn((running) => _readRows(pageSize, running));
+  }
+
+  /// Runs [read] after everything that was asked before it, unless the list was started again by then.
+  Future<R?> _inTurn<R>(Future<R?> Function(RequestCancellation running) read) async {
+    final running = _running;
+    final before = _last;
+    final done = Completer<void>();
+    _last = done.future;
     try {
-      final page = await _read(0, pageSize, running);
-      if (!_isOver(running)) {
-        _shown = running;
+      if (before != null) {
+        await before;
+        if (_isOver(running)) return null;
+      }
+      return await read(running);
+    } finally {
+      done.complete();
+      if (identical(_last, done.future)) _last = null;
+    }
+  }
+
+  /// Reads the first [count] rows, in as many pages as that takes, and puts them in the place of the rows on screen.
+  Future<Failure?> _readRows(int count, RequestCancellation running) async {
+    final rows = <Object, T>{};
+    var start = 0;
+    try {
+      while (true) {
+        final edits = _edits;
+        final limit = min(maxPageSize, count - start);
+        final page = await _read(start, limit, running);
+        if (_isOver(running)) return null;
+        if (start > 0 && edits != _edits) {
+          // The pages before this one do not know what has changed since.
+          rows.clear();
+          start = 0;
+          continue;
+        }
+        for (final item in page.items) {
+          rows.putIfAbsent(idOf(item), () => item);
+        }
+        final next = page.nextStart ?? start + page.items.length;
+        if (start + limit < count && next > start && next < page.total) {
+          start = next;
+          continue;
+        }
         state = AsyncData(
           PagedState(
-            items: List.unmodifiable(page.items),
-            total: page.total,
-            nextStart: page.nextStart ?? page.items.length,
+            items: List.unmodifiable(rows.values),
+            total: start > 0 && page.isEnd ? start : page.total,
+            nextStart: next,
+            // Whoever waits for the next page goes on from here.
+            isLoadingMore: state.value?.isLoadingMore ?? false,
           ),
         );
+        return null;
       }
-      return null;
     } on CancelledFailure {
       return null;
     } on Failure catch (failure, stack) {
-      if (!_isOver(running) && !state.hasValue) state = AsyncError(failure, stack);
+      // While another read waits, that one decides.
+      if (!_isOver(running) && !state.hasValue && !_isRereadWaiting) state = AsyncError(failure, stack);
       return failure;
     }
   }
@@ -131,31 +204,35 @@ abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
   Future<void> loadMore() async {
     final current = state.value;
     if (current == null || current.isLoadingMore || !current.hasMore) return;
-    final running = _running;
-    final list = _shown;
-    PagedState<T>? latest() => !_isOver(running) && identical(list, _shown) ? state.value : null;
     state = AsyncData(current._next(isLoading: true));
-    try {
-      final page = await _read(current.nextStart, pageSize, running);
-      final before = latest();
-      if (before == null) return;
-      final known = before.items.map(idOf).toSet();
-      state = AsyncData(
-        PagedState(
-          items: List.unmodifiable([
-            ...before.items,
-            for (final item in page.items)
-              if (known.add(idOf(item))) item,
-          ]),
-          // An empty page means the list got shorter meanwhile: this is the end, whatever the total says.
-          total: page.items.isEmpty && page.nextStart == null ? before.nextStart : page.total,
-          nextStart: page.nextStart ?? before.nextStart + page.items.length,
-        ),
-      );
-    } on Failure catch (failure) {
-      final before = latest();
-      if (before != null) state = AsyncData(before._next(failure: failure is CancelledFailure ? null : failure));
-    }
+    await _inTurn<void>((running) async {
+      // The rows may have been read again since, or edited.
+      final asked = state.requireValue;
+      if (!asked.hasMore) {
+        state = AsyncData(asked._next());
+        return;
+      }
+      try {
+        final page = await _read(asked.nextStart, pageSize, running);
+        if (_isOver(running)) return;
+        final before = state.requireValue;
+        final known = before.items.map(idOf).toSet();
+        state = AsyncData(
+          PagedState(
+            items: List.unmodifiable([
+              ...before.items,
+              for (final item in page.items)
+                if (known.add(idOf(item))) item,
+            ]),
+            total: page.isEnd ? before.nextStart : page.total,
+            nextStart: page.nextStart ?? before.nextStart + page.items.length,
+          ),
+        );
+      } on Failure catch (failure) {
+        if (_isOver(running)) return;
+        state = AsyncData(state.requireValue._next(failure: failure is CancelledFailure ? null : failure));
+      }
+    });
   }
 
   /// Changes the rows on screen (a live event, an action's answer) without a request. Rows that [edit] adds or leaves out
@@ -163,10 +240,8 @@ abstract class PagedNotifier<T> extends Notifier<AsyncValue<PagedState<T>>> {
   @protected
   void editItems(List<T> Function(List<T> items) edit) {
     final current = state.value;
-    if (current != null) state = AsyncData(current._edited(edit(current.items)));
+    if (current == null) return;
+    _edits++;
+    state = AsyncData(current._edited(edit(current.items)));
   }
-
-  /// Puts the new version of a row in the place of the old one. A row that is not on screen is ignored.
-  @protected
-  void replaceItem(T item) => editItems((items) => [for (final old in items) idOf(old) == idOf(item) ? item : old]);
 }

@@ -11,4 +11,7 @@ final class Page<T> {
   /// Where the next page starts, for a list whose pages can hold fewer rows than were asked for (the search). Null: right after
   /// [items]. [total] or more: this is the last page.
   final int? nextStart;
+
+  /// An empty page is the end of the list, whatever [total] says: the list got shorter meanwhile.
+  bool get isEnd => items.isEmpty && nextStart == null;
 }
