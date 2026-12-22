@@ -23,6 +23,7 @@ import 'merchant_answers.dart';
 const _filesRoute = '/client/files';
 const _continue = 'Continue to payment';
 const _filled = OrderFormPage(serviceId: serviceId, imei: imei);
+const _other = '490154203237518';
 
 /// A service that asks for a quantity, a choice, a text and a file.
 final _long = serviceAnswer(
@@ -206,6 +207,7 @@ void main() {
       screen.api.on('POST', _filesRoute, (_) => answer.future);
       await _chooseFile(screen);
       expect(find.text('Uploading'), findsOneWidget);
+      expect(find.text('Attach the file this service needs.'), findsNothing);
       await screen.tap(find.text(_continue));
       expect(find.text('Your file is still being uploaded.'), findsOneWidget);
       expect(find.text('Service details'), findsOneWidget);
@@ -392,6 +394,27 @@ void main() {
       expect(screen.routes.visited.last, const AppDestination.orders());
     });
 
+    testScreen('leaves the room to the keyboard while the details are corrected', (screen) async {
+      await _showReview(screen);
+      screen.api.problem('POST', ordersRoute, 409, 'DUPLICATE_ORDER', extensions: {'orderId': 2480});
+      await _pay(screen);
+      await screen.tester.binding.handlePopRoute();
+      await screen.pass();
+      final refusal = find.text('You already have an open order for this service and input.').hitTestable();
+      expect(refusal, findsOneWidget);
+
+      screen.tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await screen.pass();
+      await screen.type(_field('IMEI/SN (optional)'), 'F2LX');
+      await screen.pass();
+      expect(_field('IMEI/SN (optional)').hitTestable(), findsOneWidget);
+      expect(refusal, findsNothing);
+
+      screen.tester.view.resetViewInsets();
+      await screen.pass();
+      expect(refusal, findsOneWidget);
+    }, size: smallPhone);
+
     testScreen('leads to adding funds when the balance is too low', (screen) async {
       await _showReview(screen);
       screen.api.problem('POST', ordersRoute, 402, 'INSUFFICIENT_FUNDS');
@@ -450,6 +473,44 @@ void main() {
       expect(find.textContaining('You do not need to place it again.').hitTestable(), findsOneWidget);
       expect(screen.routes.placedOrders, isEmpty);
       await screen.pass(2500);
+      expect(screen.routes.placedOrders, hasLength(1));
+    });
+  });
+
+  group('the same service over a form that was left open', () {
+    /// The form is on its review, and "Order again" opened it once more with another IMEI.
+    Future<void> showAgain(LiveScreen screen) async {
+      await _showReview(screen);
+      unawaited(
+        screen.tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => const OrderFormPage(serviceId: serviceId, imei: _other),
+              ),
+            ),
+      );
+      await screen.pass(1000);
+    }
+
+    testScreen('starts over with what the page was opened with', (screen) async {
+      await showAgain(screen);
+      expect(find.text('Service details'), findsOneWidget);
+      expect(find.text('This IMEI is valid.').hitTestable(), findsOneWidget);
+      await _toReview(screen);
+      expect(find.text(_other), findsOneWidget);
+      expect(find.text(imei), findsNothing);
+    });
+
+    testScreen('hands the placed order over once', (screen) async {
+      await showAgain(screen);
+      await _toReview(screen);
+      screen.api.on('POST', ordersRoute, placedAnswer);
+      await _pay(screen);
+      expect(screen.api.sent('POST', ordersRoute).single.body, {
+        'serviceId': serviceId,
+        'inputs': {'imei': _other},
+      });
       expect(screen.routes.placedOrders, hasLength(1));
     });
   });

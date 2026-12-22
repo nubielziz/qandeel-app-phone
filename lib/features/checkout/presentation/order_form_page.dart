@@ -57,17 +57,21 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
 
   /// Counts the tries, so that a message that was already there shakes again.
   int _attempt = 0;
-  bool _prefilled = false;
 
-  /// The question for the fingerprint is up.
-  bool _asking = false;
+  /// False until a form that an older page of the same service left open starts over for this page.
+  late bool _ready;
+
+  /// From the question for the fingerprint until the shop has answered.
+  bool _paying = false;
 
   OrderFormController get _form => ref.read(orderFormProvider(widget.serviceId).notifier);
 
   @override
   void initState() {
     super.initState();
-    ref.listenManual(orderFormProvider(widget.serviceId), _changed);
+    final form = ref.listenManual(orderFormProvider(widget.serviceId), _changed).read();
+    _ready = form is! OrderFormOpen;
+    if (form is OrderFormOpen) WidgetsBinding.instance.addPostFrameCallback((_) => _startOver(form.draft));
   }
 
   @override
@@ -79,25 +83,21 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
   void _changed(OrderFormState? before, OrderFormState now) {
     if (now is! OrderFormOpen) return;
     if (before is! OrderFormOpen) return _prefill(now.draft);
-    if (before.placedOrderId == null && now.placedOrderId != null) return _placed(now);
     // The shop refused a box: the review leads back to it.
     if (before.step == OrderStep.review && now.step == OrderStep.details) _showFirst(now.draft.firstBox(now.messages));
   }
 
+  void _startOver(OrderDraft draft) {
+    if (!mounted) return;
+    _form.editDetails();
+    _prefill(draft);
+    setState(() => _ready = true);
+  }
+
   void _prefill(OrderDraft draft) {
-    if (_prefilled) return;
-    _prefilled = true;
     final box = draft.detail.fields.where((field) => field.type == OrderFieldType.imei).firstOrNull;
     if (widget.imei case final imei? when box != null) _form.setField(box.key, imei);
     if (widget.quantity case final quantity? when draft.rule.parse('$quantity') != null) _form.setQuantity('$quantity');
-  }
-
-  void _placed(OrderFormOpen form) {
-    final service = form.draft.detail.service;
-    Go.of(context).placed(
-      PlacedOrder.merchant(form.placedOrderId!, service: service.name, type: service.type, art: _artOf(service)),
-      from: _payButton.currentState?.leave(),
-    );
   }
 
   /// Leads to [box] once its message has its room.
@@ -118,11 +118,25 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
   }
 
   Future<void> _pay(String total) async {
-    if (_asking) return;
-    _asking = true;
-    final confirmed = await confirmPayment(context, ref, amount: total);
-    _asking = false;
-    if (confirmed && mounted) await _form.place();
+    if (_paying) return;
+    _paying = true;
+    try {
+      if (await confirmPayment(context, ref, amount: total) && mounted) await _form.place();
+    } finally {
+      _paying = false;
+    }
+    if (mounted) _handOver();
+  }
+
+  /// Only the page whose button was pressed goes on: an older page of the same service sees the same form.
+  void _handOver() {
+    if (ref.read(orderFormProvider(widget.serviceId)) case OrderFormOpen(:final draft, placedOrderId: final id?)) {
+      final service = draft.detail.service;
+      Go.of(context).placed(
+        PlacedOrder.merchant(id, service: service.name, type: service.type, art: _artOf(service)),
+        from: _payButton.currentState?.leave(),
+      );
+    }
   }
 
   ServiceArt _artOf(MerchantService service) =>
@@ -130,7 +144,7 @@ class _OrderFormPageState extends ConsumerState<OrderFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final form = ref.watch(orderFormProvider(widget.serviceId));
+    final form = _ready ? ref.watch(orderFormProvider(widget.serviceId)) : const OrderFormLoading();
     final (review, placed) = switch (form) {
       OrderFormOpen(:final step, :final placedOrderId) => (step == OrderStep.review, placedOrderId != null),
       _ => (false, false),

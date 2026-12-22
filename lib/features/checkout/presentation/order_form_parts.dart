@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
@@ -51,7 +53,8 @@ final class OrderBoxes {
 class OrderStepFrame extends StatelessWidget {
   const OrderStepFrame({required this.children, required this.button, super.key, this.form});
 
-  /// How much of the screen a refusal may take; it scrolls when a large text needs more.
+  /// How much of the screen a refusal may take; it scrolls when a large text needs more. The keyboard takes from it first, so that
+  /// the box that is typed in keeps its room.
   static const _refusalShare = 0.36;
 
   final List<Widget> children;
@@ -59,29 +62,37 @@ class OrderStepFrame extends StatelessWidget {
   final OrderFormOpen? form;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Expanded(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-        ),
-      ),
-      BottomBar(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (form case final form?)
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * _refusalShare),
-                child: SingleChildScrollView(child: _OrderRefusal(form)),
-              ),
-            button,
-          ],
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    // Runs again whenever the keyboard moves. The distances inside a page no longer tell its height.
+    builder: (context, _) {
+      final view = View.of(context);
+      final keyboard = view.viewInsets.bottom / view.devicePixelRatio;
+      final refusalRoom = math.max<double>(0, MediaQuery.sizeOf(context).height * _refusalShare - keyboard);
+      return Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 20),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
+          ),
+          BottomBar(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (form case final form?)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: refusalRoom),
+                    child: SingleChildScrollView(child: _OrderRefusal(form)),
+                  ),
+                button,
+              ],
+            ),
+          ),
+        ],
+      );
+    },
   );
 }
 

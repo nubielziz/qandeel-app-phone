@@ -51,7 +51,9 @@ class OrderFileBox extends ConsumerWidget {
     final problem = switch (upload) {
       UploadRefused(:final issue) => issueText(issue.code),
       UploadFailed(:final failure) => failureText(failure),
-      _ => error,
+      // The next file may be the right one.
+      UploadRunning() => null,
+      UploadIdle() || UploadDone() => error,
     };
     return Shake(
       signal: problem == null ? null : (problem, attempt, upload),

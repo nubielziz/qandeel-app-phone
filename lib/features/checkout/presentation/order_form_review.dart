@@ -251,7 +251,6 @@ class _WalletCard extends ConsumerWidget {
     final colors = context.colors;
     final corners = BorderRadius.circular(22);
     final wallet = ref.watch(walletProvider);
-    Widget amount(Widget? text) => text ?? const Bone(width: 72, height: 14);
     final rows = [
       if (form.available case final available?)
         _AmountRow(
@@ -262,7 +261,7 @@ class _WalletCard extends ConsumerWidget {
       else if (wallet.hasError)
         _UnknownBalance(onRetry: () => unawaited(refreshOrTell(context, ref.read(walletProvider.notifier).refresh)))
       else
-        _AmountRow('Available balance', ink: colors.stageInkSoft, amount: amount(null)),
+        _AmountRow('Available balance', ink: colors.stageInkSoft, amount: const _AmountBone()),
       _AmountRow(
         'This order',
         ink: colors.stageInkSoft,
@@ -275,7 +274,7 @@ class _WalletCard extends ConsumerWidget {
           amount: BalanceText(after, style: AppType.heading.tabular.copyWith(fontWeight: FontWeight.w800)),
         )
       else if (!wallet.hasError)
-        _AmountRow('Balance after the order', ink: colors.stageInkSoft, amount: amount(null)),
+        _AmountRow('Balance after the order', ink: colors.stageInkSoft, amount: const _AmountBone()),
     ];
     return DecoratedBox(
       position: DecorationPosition.foreground,
@@ -323,6 +322,21 @@ class _WalletCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The place of an amount while the wallet is read, on the dark card.
+class _AmountBone extends StatelessWidget {
+  const _AmountBone();
+
+  @override
+  Widget build(BuildContext context) => Breathing(
+    label: 'Loading',
+    child: Container(
+      width: 72,
+      height: 14,
+      decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(7)),
+    ),
+  );
 }
 
 /// The order can be placed all the same: the shop knows the balance.
