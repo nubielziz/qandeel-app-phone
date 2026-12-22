@@ -717,7 +717,10 @@ void main() {
       // The balance pays only what was opened signed in.
       final signedIn = _shop(checkout: {...paid, 'balancePayable': true});
       await signedIn.container.read(unfinishedCheckoutStoreProvider).keep(_record);
+      signedIn.api.example('GET', '/store/v1/orders/{token}');
       await signedIn.open();
+      signedIn.watch(trackedOrderProvider(orderToken));
+      await settle();
       expect(await orders(signedIn), isEmpty);
     });
 

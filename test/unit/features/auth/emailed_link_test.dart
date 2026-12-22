@@ -155,6 +155,17 @@ void main() {
       }
     });
 
+    test('refuses it also while the session of the device cannot be read', () async {
+      final app = TestApp();
+      await app.storeSession(AccountFamily.store);
+      app.api
+        ..on('GET', '/store/v1/me', (_) => FakeReply.unreachable())
+        ..reply('POST', exchangeRoute, exchanged({'next': 'passkey'}));
+      await app.container.read(sessionControllerProvider.notifier).restore();
+      expect(sessionOf(app), isA<SessionUnreachable>());
+      expect((await submit(app)).failure, isA<InvalidResponseFailure>());
+    });
+
     test('refuses a spent link, or a link while another account is signed in, without ending that session', () async {
       for (final (status, code) in [(410, 'TOKEN_INVALID'), (409, 'CONFLICT')]) {
         final app = TestApp();
@@ -269,6 +280,20 @@ void main() {
       app.api.problem('GET', '/store/v1/me', 401, 'UNAUTHORIZED');
       opensSession(app, exchangeRoute, AccountFamily.store, body: exchanged());
       expect(await submit(app), isNot(isA<ActionDone<LinkExchange>>()));
+      expect(sessionOf(app), isA<SignedOut>());
+    });
+
+    test('fails when the session is over before the app has found the one it had', () async {
+      final app = TestApp();
+      await app.storeSession(AccountFamily.store);
+      app.api
+        ..on('GET', '/store/v1/me', (_) => Completer<FakeReply>().future)
+        ..problem('GET', '/store/v1/me', 401, 'UNAUTHORIZED');
+      app.watch(sessionControllerProvider);
+      await pumpEventQueue();
+      expect(sessionOf(app), isA<SessionRestoring>());
+      opensSession(app, exchangeRoute, AccountFamily.store, body: exchanged());
+      expect((await submit(app)).failure, isA<ApiFailure>());
       expect(sessionOf(app), isA<SignedOut>());
     });
 
