@@ -25,6 +25,7 @@ import 'package:imei_hub/features/account/presentation/password_page.dart';
 import 'package:imei_hub/features/account/presentation/security_cards.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
+import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// What protects the account and the app on this phone.
@@ -48,7 +49,7 @@ class SecurityPage extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (account.hasPassword) ..._protected(context, account) else ..._withoutPassword(account),
-                  _TelegramRow(orders: account.family.isMerchant),
+                  _TelegramRow(merchant: account.family.isMerchant),
                 ],
               ),
             ),
@@ -56,9 +57,9 @@ class SecurityPage extends ConsumerWidget {
   }
 
   List<Widget> _protected(BuildContext context, AccountProfile account) => [
-    _Protection(twoStep: account.twoFactorEnabled),
+    _Protection(account),
     const SizedBox(height: 10),
-    _PhoneRows(pays: account.family.isMerchant),
+    _PhoneRows(merchant: account.family.isMerchant),
     const SizedBox(height: 10),
     const _Title('Sign-in'),
     RowGroup(
@@ -87,7 +88,7 @@ class SecurityPage extends ConsumerWidget {
     const SizedBox(height: 14),
     const TwoStepWaitsCard(),
     const SizedBox(height: 4),
-    _PhoneRows(pays: account.family.isMerchant),
+    _PhoneRows(merchant: account.family.isMerchant),
   ];
 }
 
@@ -101,16 +102,18 @@ class _Title extends StatelessWidget {
       Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: SectionTitle(title));
 }
 
-/// Says in one sentence what protects the wallet now.
+/// Says in one sentence what protects the account now.
 class _Protection extends ConsumerWidget {
-  const _Protection({required this.twoStep});
+  const _Protection(this.account);
 
-  final bool twoStep;
+  final AccountProfile account;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = ref.watch(phoneSettingsProvider) ?? const PhoneSettings();
-    final what = switch ((phone.unlock, twoStep)) {
+    // Every merchant has a wallet; a customer may have no balance at all.
+    final safe = account.family.isMerchant ? 'wallet' : 'account';
+    final what = switch ((phone.unlock, account.twoFactorEnabled)) {
       (true, true) => 'Fingerprint and two-step verification are on.',
       (true, false) => 'Unlock with fingerprint is on.',
       (false, true) => 'Two-step verification is on.',
@@ -138,7 +141,7 @@ class _Protection extends ConsumerWidget {
                 key: ValueKey(what),
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(what == null ? 'Protect your wallet' : 'Your wallet is protected', style: AppType.subheading),
+                  Text(what == null ? 'Protect your $safe' : 'Your $safe is protected', style: AppType.subheading),
                   const SizedBox(height: 2),
                   Text(
                     what ?? 'Choose below what keeps others out.',
@@ -156,10 +159,9 @@ class _Protection extends ConsumerWidget {
 
 /// What is set for this phone alone.
 class _PhoneRows extends ConsumerStatefulWidget {
-  const _PhoneRows({required this.pays});
+  const _PhoneRows({required this.merchant});
 
-  /// Whether the account pays its orders from the wallet, as every merchant does.
-  final bool pays;
+  final bool merchant;
 
   @override
   ConsumerState<_PhoneRows> createState() => _PhoneRowsState();
@@ -169,7 +171,8 @@ class _PhoneRowsState extends ConsumerState<_PhoneRows> {
   /// The phone asks one question at a time.
   bool _asking = false;
 
-  /// Another account may have turned it on for this phone: then this one can turn it off, and the row stays after that.
+  /// Only a merchant is offered to confirm payments. A customer who finds it turned on for this phone can turn it off, and the row
+  /// stays after that.
   bool _confirmed = false;
 
   /// Changes a setting that keeps others out, once the owner of the phone has shown who they are.
@@ -197,8 +200,10 @@ class _PhoneRowsState extends ConsumerState<_PhoneRows> {
     final stored = ref.watch(phoneSettingsProvider);
     final settings = stored ?? const PhoneSettings();
     _confirmed = _confirmed || settings.confirmPayments;
+    // A shop can do without a store balance: then there is nothing to hide. Null is one that is not known yet.
+    final hasBalance = widget.merchant || (ref.watch(walletCapabilitiesProvider)?.show ?? true);
 
-    /// Nothing can be changed before the stored settings are read.
+    // Nothing can be changed before the stored settings are read.
     ValueChanged<bool>? known(ValueChanged<bool> change) => stored == null ? null : change;
 
     return Column(
@@ -220,7 +225,7 @@ class _PhoneRowsState extends ConsumerState<_PhoneRows> {
                 ),
               ),
             ),
-            if (widget.pays || _confirmed)
+            if (widget.merchant || _confirmed)
               SwitchRow(
                 icon: LucideIcons.wallet,
                 title: 'Confirm every payment',
@@ -234,16 +239,17 @@ class _PhoneRowsState extends ConsumerState<_PhoneRows> {
                   ),
                 ),
               ),
-            SwitchRow(
-              icon: LucideIcons.eyeOff,
-              title: 'Hide my balance',
-              note: 'Shown when you tap it',
-              on: settings.hideBalance,
-              onChanged: known(
-                (on) =>
-                    ref.read(phoneSettingsProvider.notifier).change((settings) => settings.copyWith(hideBalance: on)),
+            if (hasBalance)
+              SwitchRow(
+                icon: LucideIcons.eyeOff,
+                title: 'Hide my balance',
+                note: 'Shown when you tap it',
+                on: settings.hideBalance,
+                onChanged: known(
+                  (on) =>
+                      ref.read(phoneSettingsProvider.notifier).change((settings) => settings.copyWith(hideBalance: on)),
+                ),
               ),
-            ),
           ],
         ),
       ],
@@ -273,13 +279,12 @@ class _TwoStepRow extends StatelessWidget {
   }
 }
 
-/// Whether a chat of Telegram can see the orders of the account. It comes last, so nothing moves when it is known; a shop without
-/// a bot has no such row.
+/// Whether a chat of Telegram can see the orders of the account. It comes last, so nothing moves when it is known; a shop
+/// without a bot has no such row.
 class _TelegramRow extends ConsumerWidget {
-  const _TelegramRow({required this.orders});
+  const _TelegramRow({required this.merchant});
 
-  /// Whether the account can order in the chat; else it only gets its results there.
-  final bool orders;
+  final bool merchant;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -296,7 +301,7 @@ class _TelegramRow extends ConsumerWidget {
               LinkRow(
                 icon: LucideIcons.send,
                 title: 'Telegram',
-                note: orders ? 'Order in a chat' : 'Order results in a chat',
+                note: merchant ? 'Order in a chat' : 'Order results in a chat',
                 endText: telegram is TelegramConnected ? 'Connected' : 'Not connected',
                 onTap: () => Go.of(context).to(const AppDestination.telegram()),
               ),

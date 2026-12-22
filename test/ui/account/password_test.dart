@@ -222,6 +222,60 @@ void main() {
     });
   }
 
+  testScreen('what was said about a box goes once it is typed into', (screen) async {
+    _refuse(screen, 'currentPassword', 'INVALID_PASSWORD');
+    await screen.signIn(AccountFamily.client);
+    await screen.show(const PasswordPage());
+    await _fill(screen);
+    await screen.tap(_button);
+    expect(find.text('The current password is not correct.'), findsOneWidget);
+    await screen.type(_nextBox, 'Quartz-Meadow-9083');
+    await screen.pass();
+    expect(find.text('The current password is not correct.'), findsOneWidget);
+    await screen.type(_currentBox, 'Orchard-Lantern-8842');
+    await screen.pass();
+    expect(find.text('The current password is not correct.'), findsNothing);
+  });
+
+  testScreen('two passwords that were made the same are not called different any more', (screen) async {
+    await screen.signIn(AccountFamily.client);
+    await screen.show(const PasswordPage());
+    await _fill(screen, again: 'Quartz-Meadow-9083');
+    await screen.tester.showKeyboard(_againBox);
+    await screen.tester.testTextInput.receiveAction(TextInputAction.done);
+    await screen.pass();
+    expect(find.text('The two passwords do not match.'), findsOneWidget);
+    // The first of them was the wrong one.
+    await screen.type(_nextBox, 'Quartz-Meadow-9083');
+    await screen.pass();
+    expect(find.text('The two passwords do not match.'), findsNothing);
+  });
+
+  testScreen(
+    'a refusal leaves the room over the keyboard to the box, and is back after it',
+    (screen) async {
+      screen.api.problem('POST', _route, 429, 'RATE_LIMITED', headers: {'retry-after': '540'});
+      await screen.signIn(AccountFamily.client);
+      await screen.show(const PasswordPage());
+      await _fill(screen);
+      await screen.tap(_button);
+      final refusal = find.textContaining('Too many attempts.');
+      expect(refusal, findsOneWidget);
+      screen.tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await screen.tester.showKeyboard(_currentBox);
+      await screen.pass();
+      expect(refusal, findsNothing);
+      final box = screen.tester.getRect(_currentBox);
+      expect(box.top, greaterThan(100));
+      expect(box.bottom, lessThan(screen.tester.getRect(_button).top));
+      screen.tester.view.viewInsets = FakeViewPadding.zero;
+      await screen.pass();
+      expect(refusal, findsOneWidget);
+    },
+    size: smallPhone,
+    text: 2,
+  );
+
   testScreen('a refusal of the whole form stands above the button, and what was typed stays', (screen) async {
     screen.api.on('POST', _route, (_) => FakeReply.unreachable());
     await screen.signIn(AccountFamily.client);

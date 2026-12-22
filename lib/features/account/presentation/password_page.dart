@@ -48,6 +48,9 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
   final _focus = {for (final box in _Box.values) box: FocusNode()};
   int _attempt = 0;
 
+  /// Typed into since the last answer: what it said about these boxes is old.
+  final _edited = <_Box>{};
+
   @override
   void dispose() {
     for (final box in _Box.values) {
@@ -82,13 +85,22 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
         NoticeHost.of(context).done('Password changed. You were signed out on your other devices.');
       case ActionFailed(:final failure):
         final wrong = _wrong(failure);
-        setState(() => _attempt++);
+        setState(() {
+          _attempt++;
+          _edited.clear();
+        });
         // The first wrong box, or none: without the keyboard there is room to read the refusal.
         final first = _Box.values.where(wrong.containsKey).firstOrNull;
         first == null ? FocusScope.of(context).unfocus() : _focus[first]!.requestFocus();
       case ActionIdle() || ActionRunning():
     }
   }
+
+  void _typedInto(_Box box) => setState(() {
+    _edited.add(box);
+    // Whether the two new passwords match changes with either of them.
+    if (box == _Box.next) _edited.add(_Box.again);
+  });
 
   static Map<_Box, String> _wrong(Failure? failure) {
     final fields = switch (failure) {
@@ -115,7 +127,7 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Refusal.of(wrong.isEmpty ? state.failure : null, padding: const EdgeInsets.only(bottom: 12)),
+                  _refusal(wrong.isEmpty ? state.failure : null),
                   AppButton(
                     'Change password',
                     busy: state.isRunning,
@@ -136,6 +148,17 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
     );
   }
 
+  /// Why the whole form was refused. Over an open keyboard the room belongs to the box that is typed into.
+  Widget _refusal(Failure? failure) => ListenableBuilder(
+    listenable: Listenable.merge(_focus.values),
+    builder: (context, refusal) => Visibility(
+      visible: MediaQuery.viewInsetsOf(context).bottom == 0 || !_focus.values.any((focus) => focus.hasFocus),
+      maintainState: true,
+      child: refusal!,
+    ),
+    child: Refusal.of(failure, padding: const EdgeInsets.only(bottom: 12)),
+  );
+
   Widget _form(BuildContext context, Map<_Box, String> wrong, _Rules rules) => AutofillGroup(
     // Leaving without a change keeps nothing.
     onDisposeAction: AutofillContextAction.cancel,
@@ -155,12 +178,12 @@ class _PasswordPageState extends ConsumerState<PasswordPage> {
             label: box.label,
             controller: _typed[box]!,
             focus: _focus[box],
-            error: wrong[box],
+            error: _edited.contains(box) ? null : wrong[box],
             attempt: _attempt,
             secret: true,
             autofill: [box.hint],
             action: box == _Box.again ? TextInputAction.done : TextInputAction.next,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => _typedInto(box),
             // By itself "next" would stop at the eye behind the box.
             onSubmitted: (_) => switch (box) {
               _Box.current => _focus[_Box.next]!.requestFocus(),
@@ -239,23 +262,27 @@ class _Rule extends StatelessWidget {
       excludeSemantics: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 30),
-        child: Row(
-          children: [
-            AnimatedSwitcher(
-              duration: context.motion(Motion.change),
-              child: met
-                  ? AppIcon(
-                      LucideIcons.circleCheck,
-                      key: const ValueKey(true),
-                      size: 18,
-                      stroke: 2.4,
-                      color: colors.success,
-                    )
-                  : AppIcon(LucideIcons.circleDashed, key: const ValueKey(false), size: 18, color: colors.inkFaint),
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: Text(sentence, style: AppType.small)),
-          ],
+        // Keeps the rules apart when a large text takes two lines.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              AnimatedSwitcher(
+                duration: context.motion(Motion.change),
+                child: met
+                    ? AppIcon(
+                        LucideIcons.circleCheck,
+                        key: const ValueKey(true),
+                        size: 18,
+                        stroke: 2.4,
+                        color: colors.success,
+                      )
+                    : AppIcon(LucideIcons.circleDashed, key: const ValueKey(false), size: 18, color: colors.inkFaint),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(sentence, style: AppType.small)),
+            ],
+          ),
         ),
       ),
     );

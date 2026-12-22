@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/device/owner_check.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
@@ -10,6 +13,7 @@ import 'package:imei_hub/features/account/presentation/password_page.dart';
 import 'package:imei_hub/features/account/presentation/security_page.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
+import '../../support/contract.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 
@@ -19,7 +23,7 @@ const _hide = 'Hide my balance';
 
 SecurityPage _page() => SecurityPage(onTwoStep: () {});
 
-/// Signs in, with what is set on this phone and how the shop's bot stands.
+/// Signs in, with what is set on this phone, how the shop's bot stands and whether customers have a store balance.
 Future<void> _signIn(
   LiveScreen screen,
   AccountFamily family, {
@@ -27,6 +31,7 @@ Future<void> _signIn(
   Map<String, bool> phone = const {},
   bool bot = false,
   bool linked = false,
+  bool balance = true,
 }) async {
   await screen.app.jsonStore.write('phone_settings', phone);
   screen.api.reply('GET', '/client/telegram/link', {
@@ -35,6 +40,11 @@ Future<void> _signIn(
     'username': linked ? 'zain_hub' : null,
     'linkedAt': linked ? '2026-11-08T09:30:00.000Z' : null,
   });
+  final wallet = contractRoute('GET', '/store/v1/me/wallet').example! as Map<String, dynamic>;
+  screen.api.reply('GET', '/store/v1/me/wallet', {
+    ...wallet,
+    if (!balance) ...{'enabled': false, 'balance': '0.0000', 'available': '0.0000'},
+  });
   await screen.signIn(family, account: account);
 }
 
@@ -42,6 +52,21 @@ PhoneSettings? _settings(LiveScreen screen) => screen.container.read(phoneSettin
 
 bool _isOn(LiveScreen screen, String title) =>
     screen.tester.widget<SwitchRow>(find.widgetWithText(SwitchRow, title)).on;
+
+/// A person who takes their time before the question of the phone.
+final class _SlowOwner implements OwnerCheck {
+  final List<String> asked = [];
+  final Completer<OwnerAnswer> answer = Completer();
+
+  @override
+  Future<bool> isAvailable() async => true;
+
+  @override
+  Future<OwnerAnswer> ask(String reason) {
+    asked.add(reason);
+    return answer.future;
+  }
+}
 
 void main() {
   setUpAll(loadAppFont);
@@ -85,6 +110,14 @@ void main() {
       });
     }
 
+    for (final (twoStep, title) in [(true, 'Your account is protected'), (false, 'Protect your account')]) {
+      testScreen('tells a customer, who may have no wallet, "$title"', (screen) async {
+        await _signIn(screen, AccountFamily.store, account: {'twofaEnabled': twoStep});
+        await screen.show(_page());
+        expect(find.text(title), findsOneWidget);
+      });
+    }
+
     testScreen('follows a switch at once', (screen) async {
       await _signIn(screen, AccountFamily.client);
       await screen.show(_page());
@@ -122,6 +155,20 @@ void main() {
       expect(find.text('This phone has no screen lock. Set one in its settings first.'), findsOneWidget);
     });
 
+    testScreen('asks one question at a time', (screen) async {
+      await _signIn(screen, AccountFamily.client);
+      final owner = _SlowOwner();
+      await screen.show(ProviderScope(overrides: [ownerCheckProvider.overrideWithValue(owner)], child: _page()));
+      await screen.tap(find.text(_unlock));
+      await screen.tap(find.text(_unlock));
+      await screen.tap(find.text(_confirm));
+      expect(owner.asked, ['Turn on unlock with fingerprint']);
+      owner.answer.complete(OwnerAnswer.confirmed);
+      await screen.pass();
+      expect(_isOn(screen, _unlock), isTrue);
+      expect(_isOn(screen, _confirm), isFalse);
+    });
+
     testScreen('stays as it was when the question is closed, without a word', (screen) async {
       await _signIn(screen, AccountFamily.client, phone: {'unlock': true});
       screen.owner.answer = OwnerAnswer.dismissed;
@@ -154,6 +201,13 @@ void main() {
       'confirmPayments': false,
       'hideBalance': true,
     });
+  });
+
+  testScreen('a customer without a store balance has none to hide', (screen) async {
+    await _signIn(screen, AccountFamily.store, balance: false);
+    await screen.show(_page());
+    expect(find.text(_hide), findsNothing);
+    expect(find.text(_unlock), findsOneWidget);
   });
 
   testScreen('a customer confirms payments only where the phone was already set so, and can end it', (screen) async {
