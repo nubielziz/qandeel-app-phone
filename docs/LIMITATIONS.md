@@ -53,7 +53,7 @@ Both on 2026-12-22, against the local backend:
 
 ## Never run
 - **On a device**: nothing yet. Above all the anti-bot check in a real WebView, the keychain or keystore, the way to the payment page and to WhatsApp and back, and the app in the background. Not known: whether
-  an iPhone reports that the app is away while the payment page covers it. If it does not, the two minutes of the wait run while the person pays.
+  an iPhone reports that the app is away while the payment page covers it. If it does not, the wait says after two minutes that nothing came, and still follows the payment.
 - **Builds** of `main`: no Android build (the machine could not reach the Android SDK) and no iOS build (it needs a Mac).
 - **The production API**: never called, on purpose. Everything ran against the backend of the commit named in `CLAUDE.md`.
 - **A payment with a real provider**, and a chat that really connects to the Telegram bot.

@@ -22,6 +22,8 @@ that changes something for the screens also changes this file. The doc comments 
 - **Coming back.** At every return to the app, whatever is on screen reads itself again, also while the live stream is down. Riverpod pauses a covered page and a hidden tab until they are seen again: whatever must
   react to a sign-out or to another account listens at the root of the app, not on a page.
 - **Actions.** `ActionState`: idle, running, done, failed. A second call while one runs does nothing, but the button must still look busy. Call `reset()` when the message was read.
+- **A lost answer.** With `failure.isOutcomeUnknown` nobody knows whether the action was carried out. Whatever shows its result is read again by itself: say that it may have gone through, and keep the form as it is.
+  The same order, top-up, invoice, receipt or payment from the balance sent once more is never done twice. A ticket and a message have no such guard: the person looks at the list or the conversation first.
 - **Words of the API.** `failureText(failure)`, `fieldText(field)`, `issueText(code, line: …)`, and `failureReference(failure)` as the small print for support. Never show `detail` or an exception.
 - **Numbers and dates.** Only `formatMoney`, `formatNumber`, `formatPercent`, `formatDate`, `formatDateTime`, `formatRelativeTime`, `formatMinutes`. An amount is never a `double`. Public prices and the amounts of a checkout are
   written with the decimals of the shop's currency, `formatMoney(amount, decimals: …)`: those of `currencyProvider`, or of `ShopConfig.currency(checkout.currency)`. Every other amount goes without.
@@ -165,7 +167,7 @@ Every amount here is in US dollars. The website may add an estimate in the shop'
 | Sentences of a refusal | `topUpRefusals(failure, TopUpAction.…, method:, limits:)` | each has a `field`, or null for the whole form. Show them after the first try to send, not while typing |
 | Lists and one top-up | `latestTopUpsProvider` (ten), `topUpsProvider` (`PagedState`), `topUpProvider(id)` | `awaitsReceipt` = offer receipt and cancel; `instructionsToShow`; `paymentPage` = offer to continue the payment (`externalLauncherProvider.openInBrowserTab`); `rejectionReason` is plain text |
 | Receipt, cancel | `topUpReceiptProvider(id)`, `topUpCancelProvider(id)` | the file first goes up with `fileUploadProvider`, which gives the `fileId` |
-| Back from the payment page | `returnCheckProvider(id)` | watch it when `AppDestination.wallet` names a `returnedTopUp`, and after `TopUpPaymentOpened`. It asks by itself and stops at an answer or after two minutes in front (`CheckTimedOut`). A confirmed card payment is credited only some minutes later (ten by default): until then it is `PaymentInReview`, and running out of time there is no failure |
+| Back from the payment page | `returnCheckProvider(id)` | watch it when `AppDestination.wallet` names a `returnedTopUp`, and after `TopUpPaymentOpened`. It asks by itself. After two minutes without news it is `CheckTimedOut`: no failure, the balance is credited as soon as the payment is confirmed. It still asks now and then, so it can turn into any of the others, and a return to the app starts the two minutes again. A confirmed card payment is credited only some minutes later (ten by default): until then it is `PaymentInReview` |
 
 **Merchants** add funds by paying an invoice:
 
@@ -227,6 +229,7 @@ The order form is `OrderFormLoading`, `OrderFormUnavailable` (not for sale to th
 - `setQuantity`, `setField`, `setFile` while typing; `proceed()` checks and returns the first box with a message, to focus it; `editDetails()` goes back; `place()` orders.
 - `place()` first reads the service again, with `isSending` from the tap on. Nothing is sent when that fails (`reloadFailure`), when what was typed no longer fits (back at the details) or when the price went up (`PriceChanged`): the
   new price is then on screen, and the next tap orders at it.
+- When the service sells other quantities now, the form goes back to the details with a message under `quantityBox`. Show that message also for a service with one fixed quantity, where there is no box to choose from.
 - `messages` holds the sentence of each box under `quantityBox`, `inputBox(key)` and `fileBox`. `draft` holds the fields, `draft.reviewValues` what the review lists, `available` and `afterOrder` the balance, `isLowBalance` a warning.
 - `refusal` says why an order was not placed: `PriceChanged(listed, current)` (say both prices), `DuplicateOrder(orderId)` (link to it), `InsufficientFunds` (lead to adding funds), `BoxesRefused` (the messages say it), `OrderFailed(message)`.
 - "Place the order" is off while `isSending`, `isWaiting` or `isReloading`. `reloadFailure` = the service could not be read again: word it with `failureText`, "try again" is `reload()`.
@@ -253,7 +256,7 @@ An `OrderDestination` can hold either: `merchantOrderId(segment)` gives the id o
 | The dot on "Support" | `unreadTicketsProvider` | the shell watches it always and calls `onNavigation()` of its notifier when the person goes to another page |
 | New ticket without an account | `guestTicketProvider.notifier.send(GuestTicketForm(…))` | `order` takes a pasted order link or the token itself; the email may be empty then |
 | New ticket of an account | `newTicketProvider.notifier.send(AccountTicketForm(…))`, `newTicketFilesProvider` | |
-| Its picker of the order | `ticketOrderChoicesProvider(named)` | `named` = the order the form was opened for, or null. The 50 newest orders, and the named one first when it is older. `number` is what to call it; `service` and `date` are null when only the number is known. The chosen `id` is the form's `orderId`. Never an error: without an answer only the named one is there |
+| Its picker of the order | `ticketOrderChoicesProvider(named)` | `named` = the order the form was opened for, or null. The 50 newest orders, and the named one first when it is older. `number` is what to call it; `service` and `date` are null when only the number is known. The chosen `id` is the form's `orderId`. Never an error: without an answer only the named one is there. The form starts with the named one chosen |
 | Open or save a file | `ticketFileProvider((access: …, file: …)).notifier.download()` | |
 
 `SentTicket.page` is where the new ticket is read. It is null for a visitor who named no order: show the number, and that the link was sent to `email`, or to the address of the order when that is empty.
