@@ -21,6 +21,7 @@ class StageMessage extends StatelessWidget {
     this.reference,
     this.actions = const [],
     this.card = true,
+    this.live = false,
   });
 
   static const _ring = 236.0;
@@ -38,6 +39,9 @@ class StageMessage extends StatelessWidget {
 
   /// A card on the page; false where the message fills a dark page itself.
   final bool card;
+
+  /// Whether its title is read out when it takes the place of something on the same page.
+  final bool live;
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +81,10 @@ class StageMessage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          Heading(Text(title, textAlign: TextAlign.center, style: AppType.title)),
+          Heading(
+            Text(title, textAlign: TextAlign.center, style: AppType.title),
+            live: live,
+          ),
           const SizedBox(height: 8),
           Text(
             text,
