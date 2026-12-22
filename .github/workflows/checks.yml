@@ -29,7 +29,7 @@ jobs:
           - name: logic
             run: flutter test --no-pub --reporter failures-only test/unit test/contract test/integration
           - name: screens
-            run: flutter test --no-pub --reporter failures-only test/ui
+            run: flutter test --no-pub --reporter failures-only test/ui test/device
     steps:
       - uses: actions/checkout@v7
       - name: Install Flutter

@@ -1,0 +1,120 @@
+# Tries the release build on an Android emulator: one merchant's way through the app (test/device), against a small server on the
+# same machine that answers with the official examples of the contract. No real shop is involved. The pictures of the pages, the
+# log of the phone and the report are left in a draft release, which only people with write access to this repository can see.
+name: Device
+
+on:
+  push:
+    branches: ['claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: device-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Flutter
+        run: |
+          FLUTTER_HOME="$HOME/flutter" tool/cloud_setup.sh
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - name: Get packages and generated code
+        run: |
+          flutter pub get
+          dart run build_runner build
+      - name: Build for the emulator
+        run: >
+          flutter build apk --release
+          --target-platform android-x64
+          --dart-define-from-file=config/development.json
+      - name: Compile the driver
+        run: dart compile exe test/device/try_app.dart -o try_app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: trial
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            try_app
+          if-no-files-found: error
+          retention-days: 3
+
+  try:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The version most people have, and the oldest one with a browser new enough for the anti-bot check.
+        api: [35, 29]
+    env:
+      IMAGE: system-images;android-${{ matrix.api }};google_apis;x86_64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: trial
+          path: trial
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Get the emulator
+        run: |
+          # Without an answer to any question: only what the licences on this machine already cover.
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$tools/sdkmanager" emulator "$IMAGE" < /dev/null
+          "$tools/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_6 < /dev/null
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Start the phone
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 4096 > emulator.txt 2>&1 &
+          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+      - name: Walk the way
+        run: |
+          chmod +x trial/try_app
+          timeout 1500 trial/try_app trial/build/app/outputs/flutter-apk/app-release.apk "pictures/android-${{ matrix.api }}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.api }}
+          path: |
+            pictures
+            emulator.txt
+          retention-days: 3
+
+  hand-over:
+    needs: try
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: device-${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pictures-*
+          path: trial
+      - name: Replace the draft of this branch
+        run: |
+          (cd trial && zip -qr ../trial.zip .)
+          for id in $(gh api "repos/$GH_REPO/releases" --jq '.[] | select(.draft and .tag_name == env.TAG) | .id'); do
+            gh api -X DELETE "repos/$GH_REPO/releases/$id"
+          done
+          gh release create "$TAG" trial.zip --draft --target "$GITHUB_SHA" --title "Trial of $GITHUB_REF_NAME" \
+            --notes "Commit $GITHUB_SHA on an emulator, with the examples of the contract."
