@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/core/antibot/turnstile_check.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -193,6 +194,25 @@ void main() {
       expect(screen.api.sent('POST', '/client/tickets').single.body, isNot(contains('fileIds')));
     });
 
+    testScreen('is not told to wait any longer once the files are there', (screen) async {
+      await account(screen);
+      final upload = Completer<FakeReply>();
+      screen.api
+        ..on('POST', '/client/files', (_) => upload.future)
+        ..example('POST', '/client/tickets');
+      await screen.show(const NewTicketPage());
+      await screen.type(_in(_subject), 'Invoice question');
+      screen.files.files = [picture('payment.png')];
+      await _attach(screen);
+      await screen.tap(_open);
+      expect(find.text('Wait for the files to finish uploading.'), findsOneWidget);
+      upload.complete(_stored());
+      await screen.pass();
+      expect(find.text('Wait for the files to finish uploading.'), findsNothing);
+      await screen.tap(_open);
+      expect(screen.api.sent('POST', '/client/tickets').single.body, containsPair('fileIds', [9001]));
+    });
+
     testScreen('takes five files and no more', (screen) async {
       await account(screen);
       screen.api.on('POST', '/client/files', (_) => _stored());
@@ -214,10 +234,28 @@ void main() {
       await screen.signIn(AccountFamily.client);
       await screen.show(const NewTicketPage());
       expect(find.text('Your orders could not be loaded.'), findsOneWidget);
+      expect(find.textContaining('connection'), findsNothing);
+      await screen.tap(find.text('Load your orders again'));
+      expect(find.textContaining('connection'), findsOneWidget);
       screen.answerOrders();
       await screen.tap(find.text('Load your orders again'));
       expect(find.text('Your orders could not be loaded.'), findsNothing);
       expect(find.text('No related order'), findsOneWidget);
+    });
+
+    testScreen('can write about the order of the page when the others do not load', (screen) async {
+      screen
+        ..answerShop()
+        ..answerTickets([])
+        ..api.on('GET', '/client/orders', (_) => FakeReply.unreachable())
+        ..api.example('POST', '/client/tickets');
+      await screen.signIn(AccountFamily.client);
+      await screen.show(const NewTicketPage(orderLink: '12'));
+      expect(find.text('#12'), findsOneWidget);
+      expect(find.text('Your orders could not be loaded.'), findsOneWidget);
+      await write(screen);
+      await screen.tap(_open);
+      expect(screen.api.sent('POST', '/client/tickets').single.body, containsPair('orderId', 12));
     });
   });
 
@@ -299,6 +337,26 @@ void main() {
       await screen.tap(find.text('Send another ticket'));
       expect(find.text('lina@example.com'), findsOneWidget);
       expect(find.text('Invoice question'), findsNothing);
+    });
+
+    testScreen('is led to the check when it waits for a tap, and can tap it', (screen) async {
+      await screen.visit();
+      final token = Completer<void>();
+      screen.app.human.gate = token.future;
+      screen.api.reply('POST', '/store/v1/tickets', guestTicket());
+      await screen.show(const GuestTicketFormPage());
+      await screen.type(_in(_email), 'lina@example.com');
+      await write(screen);
+      await screen.tap(_send);
+      final form = screen.tester.state<ScrollableState>(find.byType(Scrollable).first).position..jumpTo(0);
+      screen.security.state.value = TurnstileState.needsPerson;
+      await screen.pass(800);
+      expect(form.pixels, form.maxScrollExtent);
+      expect(find.textContaining('Tap the box').hitTestable(), findsOneWidget);
+      expect(_subject.hitTestable(), findsNothing);
+      token.complete();
+      await screen.pass();
+      expect(screen.routes.replaced, [const AppDestination.guestTicket(secretToken)]);
     });
 
     testScreen('can try again when the security check fails', (screen) async {

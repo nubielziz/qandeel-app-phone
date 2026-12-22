@@ -5,8 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/common/security_check.dart';
-import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/core/antibot/turnstile_check.dart';
 import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
@@ -28,30 +29,11 @@ class GuestTicketFormPage extends ConsumerStatefulWidget {
   ConsumerState<GuestTicketFormPage> createState() => _GuestTicketFormPageState();
 }
 
-/// What the order box says: no order, an order whose token the phone knows, or a link the person puts in.
-sealed class _Order {
-  const _Order();
-}
+/// What the order box says: the [token] of an order the phone knows, which is empty for none, or a link that is [typed].
+typedef _Order = ({String token, bool typed});
 
-final class _NoOrder extends _Order {
-  const _NoOrder();
-}
-
-final class _KnownOrder extends _Order {
-  const _KnownOrder(this.token);
-
-  final String token;
-
-  @override
-  bool operator ==(Object other) => other is _KnownOrder && other.token == token;
-
-  @override
-  int get hashCode => token.hashCode;
-}
-
-final class _OtherOrder extends _Order {
-  const _OtherOrder();
-}
+const _Order _noOrder = (token: '', typed: false);
+const _Order _otherOrder = (token: '', typed: true);
 
 class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with TicketFormState {
   final _email = TextEditingController();
@@ -60,7 +42,7 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
 
   /// The order the page was opened for.
   late final String _given = orderTokenFrom(widget.order ?? '');
-  late _Order _order = _given.isEmpty ? const _NoOrder() : _KnownOrder(_given);
+  late _Order _order = (token: _given, typed: false);
 
   @override
   TicketCategory? get startTopic => widget.topic;
@@ -79,26 +61,20 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
     super.dispose();
   }
 
-  Future<void> _send() async {
-    final sent = await send(
-      () => ref
-          .read(guestTicketProvider.notifier)
-          .send(
-            GuestTicketForm(
-              email: _email.text,
-              name: _name.text,
-              subject: subject.text,
-              message: message.text,
-              category: topic,
-              order: switch (_order) {
-                _KnownOrder(:final token) => token,
-                _ => _link.text,
-              },
-            ),
+  Future<void> _send() => send(
+    () => ref
+        .read(guestTicketProvider.notifier)
+        .send(
+          GuestTicketForm(
+            email: _email.text,
+            name: _name.text,
+            subject: subject.text,
+            message: message.text,
+            category: topic,
+            order: _order.typed ? _link.text : _order.token,
           ),
-    );
-    if (sent?.page case final page? when mounted) Go.of(context).to(page, replace: true);
-  }
+        ),
+  );
 
   void _again() {
     subject.clear();
@@ -106,7 +82,9 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
     ref.read(guestTicketProvider.notifier).reset();
   }
 
-  void _orderChanged() {
+  /// Whether the email is needed depends on the order.
+  void _setOrder(_Order order) {
+    setState(() => _order = order);
     changed('orderToken');
     changed('email');
   }
@@ -116,11 +94,8 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
     final chosen = await showChoiceSheet(context, title: 'Related order', choices: choices, chosen: _order);
     if (chosen == null || !mounted) return;
     _link.clear();
-    setState(() {
-      _order = chosen;
-      _orderChanged();
-    });
-    if (chosen is _OtherOrder) {
+    _setOrder(chosen);
+    if (chosen.typed) {
       // The box is there only after the next frame.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) focusOf('orderToken').requestFocus();
@@ -128,27 +103,39 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
     }
   }
 
+  /// The ticket waits until the person taps the check, which may be far under what is on screen.
+  void _showCheck() {
+    final check = ref.read(securityWidgetProvider).state.value;
+    // Short, because it starts again with every step of the card that opens.
+    if (sending.isRunning && check == TurnstileState.needsPerson) unawaited(leadTo('check', duration: Motion.touch));
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(guestTicketProvider, (_, state) {
+      openSent(state);
+      _showCheck();
+    });
     final sending = ref.watch(guestTicketProvider);
     final known = ref.watch(guestOrderListProvider).value ?? const [];
     if (sending case ActionDone(:final value) when value.page == null) return TicketSent(value, onAnother: _again);
     final choices = <({_Order value, String label})>[
-      (value: const _NoOrder(), label: 'No related order'),
+      (value: _noOrder, label: 'No related order'),
       if (_given.isNotEmpty && known.every((order) => order.token != _given))
-        (value: _KnownOrder(_given), label: 'The order you came from'),
+        (value: (token: _given, typed: false), label: 'The order you came from'),
       for (final order in known)
-        (value: _KnownOrder(order.token), label: '${order.label} · ${formatDate(order.savedAt)}'),
-      (value: const _OtherOrder(), label: 'Another order'),
+        (value: (token: order.token, typed: false), label: '${order.label} · ${formatDate(order.savedAt)}'),
+      (value: _otherOrder, label: 'Another order'),
     ];
     final offersOrders = choices.length > 2;
-    final namesOrder = _order is _KnownOrder || _link.text.trim().isNotEmpty;
-    return TicketFormFrame(
+    final namesOrder = _order.token.isNotEmpty || _link.text.trim().isNotEmpty;
+    final form = TicketFormFrame(
       intro: 'Tell us what happened. Our team answers by email.',
       button: 'Send ticket',
       isSending: isSending,
       refusal: refusal,
       onSend: () => unawaited(_send()),
+      check: box('check', const SecurityCheckCard()),
       children: [
         _emailField(optional: namesOrder),
         _nameField(),
@@ -158,15 +145,18 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 16,
-            children: [
-              if (offersOrders) _orderField(choices),
-              // Also with a link that was typed before the phone's orders were read: what is sent is on screen.
-              if (!offersOrders || _order is _OtherOrder || _link.text.isNotEmpty) _linkField(),
-            ],
+            children: [if (offersOrders) _orderField(choices), if (!offersOrders || _order.typed) _linkField()],
           ),
         ),
-        const SecurityCheckCard(),
       ],
+    );
+    return NotificationListener<ScrollMetricsNotification>(
+      // The check opens, or the keyboard gives its room back.
+      onNotification: (_) {
+        _showCheck();
+        return false;
+      },
+      child: form,
     );
   }
 
@@ -211,9 +201,9 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
   /// The orders this phone knows, by the name of their service.
   Widget _orderField(List<({_Order value, String label})> choices) => ChoiceField(
     label: 'Related order (optional)',
-    value: _order is _NoOrder ? null : choices.where((choice) => choice.value == _order).firstOrNull?.label,
+    value: _order == _noOrder ? null : choices.where((choice) => choice.value == _order).firstOrNull?.label,
     hint: 'No related order',
-    error: _order is _OtherOrder ? null : problemOf('orderToken'),
+    error: _order.typed ? null : problemOf('orderToken'),
     attempt: attempt,
     onTap: () => unawaited(_chooseOrder(choices)),
   );
@@ -227,7 +217,6 @@ class _GuestTicketFormPageState extends ConsumerState<GuestTicketFormPage> with 
     attempt: attempt,
     keyboard: TextInputType.url,
     action: TextInputAction.done,
-    // Whether the email is optional depends on this box.
-    onChanged: (_) => setState(_orderChanged),
+    onChanged: (_) => _setOrder(_otherOrder),
   );
 }

@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
-import 'package:imei_hub/app/ui/navigation/go.dart';
+import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/support/application/new_ticket_controllers.dart';
+import 'package:imei_hub/features/support/domain/attachments.dart';
 import 'package:imei_hub/features/support/domain/ticket.dart';
 import 'package:imei_hub/features/support/domain/ticket_forms.dart';
 import 'package:imei_hub/features/support/presentation/new_ticket_files.dart';
@@ -33,6 +34,15 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormSt
   /// The order the person chose, with null for none of them. Null before a choice: the order of the page then counts.
   (int?,)? _chosen;
 
+  /// What names the order in [NewTicketPage.orderLink]: the token of a customer's, the id of a merchant's.
+  late final String _link = orderTokenFrom(widget.orderLink ?? '');
+
+  /// The id of the order the page was opened for, as far as it is known.
+  late final int? _asked = switch (widget.order ?? int.tryParse(_link)) {
+    final id? when id > 0 => id,
+    _ => null,
+  };
+
   @override
   TicketCategory? get startTopic => widget.topic;
 
@@ -44,7 +54,7 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormSt
 
   /// The order of the page first when it is older than the ones on offer: only its number is known then.
   List<TicketOrder> _offered(List<TicketOrder> orders) {
-    final (asked, family) = (widget.order, ref.read(accountProvider)?.family);
+    final (asked, family) = (_asked, ref.read(accountProvider)?.family);
     return [
       if (asked != null && family != null && orders.every((order) => order.id != asked))
         TicketOrder(asked, TicketOrder.numberOf(family, asked)),
@@ -54,11 +64,7 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormSt
 
   int? _orderOf(List<TicketOrder> offered) {
     if (_chosen case (final id,)) return id;
-    if (widget.order case final id?) return id;
-    final link = widget.orderLink;
-    if (link == null) return null;
-    final token = orderTokenFrom(link);
-    return offered.where((order) => order.token == token || '${order.id}' == token).firstOrNull?.id;
+    return _asked ?? offered.where((order) => order.token == _link).firstOrNull?.id;
   }
 
   Future<void> _chooseOrder(List<TicketOrder> offered) async {
@@ -77,9 +83,9 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormSt
     setState(() => _chosen = chosen);
   }
 
-  Future<void> _send() async {
+  Future<void> _send() {
     final offered = _offered(ref.read(ticketOrdersProvider).value ?? const []);
-    final sent = await send(
+    return send(
       () => ref
           .read(newTicketProvider.notifier)
           .send(
@@ -92,12 +98,21 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormSt
             ),
           ),
     );
-    if (sent?.page case final page? when mounted) Go.of(context).to(page, replace: true);
+  }
+
+  /// What was wrong with the files counts until their uploads ended. A ticket with a file needs no words.
+  void _filesChanged(Attachments files) {
+    if (files.isUploading) return;
+    changed('fileIds');
+    if (files.fileIds.isNotEmpty && message.text.trim().isEmpty) changed('message');
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(newTicketProvider);
+    ref
+      ..watch(newTicketProvider)
+      ..listen(newTicketProvider, (_, state) => openSent(state))
+      ..listen(newTicketFilesProvider, (_, files) => _filesChanged(files));
     final orders = ref.watch(ticketOrdersProvider);
     final offered = _offered(orders.value ?? const []);
     return TicketFormFrame(
@@ -109,27 +124,29 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with TicketFormSt
       children: [
         ...ticketFields,
         if (orders.isLoading || orders.hasError || offered.isNotEmpty) box('orderId', _orderField(orders, offered)),
-        box('fileIds', NewTicketFiles(error: problemOf('fileIds'), onChanged: () => changed('fileIds'))),
+        box('fileIds', NewTicketFiles(error: problemOf('fileIds'))),
       ],
     );
   }
 
   Widget _orderField(AsyncValue<List<TicketOrder>> orders, List<TicketOrder> offered) {
     const label = 'Related order (optional)';
+    const notLoaded = 'Your orders could not be loaded.';
     final id = _orderOf(offered);
     if (orders.hasError && offered.isEmpty) {
       return ChoiceField(
         label: label,
         value: null,
         hint: 'Load your orders again',
-        note: 'Your orders could not be loaded.',
-        onTap: () => unawaited(ref.read(ticketOrdersProvider.notifier).refresh()),
+        note: notLoaded,
+        onTap: () => unawaited(refreshOrTell(context, ref.read(ticketOrdersProvider.notifier).refresh)),
       );
     }
     return ChoiceField(
       label: label,
       value: offered.where((order) => order.id == id).firstOrNull?.label,
       hint: orders.isLoading ? 'Loading your orders' : 'No related order',
+      note: orders.hasError ? notLoaded : null,
       error: problemOf('orderId'),
       attempt: attempt,
       onTap: orders.isLoading && offered.isEmpty ? null : () => unawaited(_chooseOrder(offered)),

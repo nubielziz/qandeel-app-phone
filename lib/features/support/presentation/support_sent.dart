@@ -21,6 +21,10 @@ class TicketSent extends ConsumerWidget {
 
   static const _ring = 236.0;
 
+  /// How much of the ring's box lies under what is above and below it.
+  static const _over = 20.0;
+  static const _under = 26.0;
+
   final SentTicket ticket;
 
   /// Opens the form again.
@@ -35,7 +39,10 @@ class TicketSent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     // A phone with little room gives it to the words.
-    final ring = MediaQuery.sizeOf(context).height < 700 ? _ring * 0.66 : _ring;
+    final phone = MediaQuery.sizeOf(context);
+    final scale = phone.height < 700 ? 0.66 : 1.0;
+    final ring = _ring * scale;
+    final barEnd = MediaQuery.paddingOf(context).top + 56;
     return AppPage(
       bottom: BottomBar(
         child: Column(
@@ -57,14 +64,20 @@ class TicketSent extends ConsumerWidget {
               value: systemBars(context, overDark: true, ground: colors.stage),
               child: Stage(
                 radius: Stage.headCorners,
+                ringLight: RingLight(
+                  centre: Offset(phone.width / 2, barEnd + (_ring / 2 - _over) * scale),
+                  radius: 170 * scale,
+                  strength: 0.15,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const TopBar('', color: AppColors.onStage),
                     SizedBox(
-                      height: ring * 0.8,
+                      height: (_ring - _over - _under) * scale,
                       child: OverflowBox(
                         maxHeight: ring,
+                        alignment: const Alignment(0, 2 * _over / (_over + _under) - 1),
                         child: Center(
                           child: OrderOrbit(
                             size: ring,
@@ -87,7 +100,7 @@ class TicketSent extends ConsumerWidget {
                         ),
                       ),
                     ),
-                    Padding(padding: const EdgeInsets.fromLTRB(28, 4, 28, 28), child: _words(colors)),
+                    Padding(padding: const EdgeInsets.fromLTRB(28, 0, 28, 28), child: _words(colors)),
                   ],
                 ),
               ),
