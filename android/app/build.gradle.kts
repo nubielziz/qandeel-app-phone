@@ -30,8 +30,8 @@ android {
 
     buildTypes {
         release {
-            // Signed with the debug keys: good for local checks only. The owner's upload key is needed before a store release
-            // (docs/LIMITATIONS.md).
+            // Signed with the throwaway key of the building machine. A build for people is signed again with the key of the owner
+            // (docs/RELEASE.md).
             signingConfig = signingConfigs.getByName("debug")
         }
     }

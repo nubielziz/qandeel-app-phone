@@ -73,9 +73,13 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Get the emulator
         run: |
-          # Without an answer to any question: only what the licences on this machine already cover.
+          # Both tools have to look for the phone in the same folder.
+          echo "ANDROID_AVD_HOME=$HOME/avd" >> "$GITHUB_ENV"
+          export ANDROID_AVD_HOME="$HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           set -o pipefail
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          # Without an answer to any question: only what the licences on this machine already cover.
           { "$tools/sdkmanager" emulator "$IMAGE" < /dev/null &&
             "$tools/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_6 < /dev/null; } 2>&1 |
             tee "$RUNNER_TEMP/output"
@@ -83,9 +87,17 @@ jobs:
       - name: Start the phone
         run: |
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -memory 4096 > emulator.txt 2>&1 &
-          timeout 600 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
-          adb shell settings put secure show_ime_with_hard_keyboard 1
+            -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/output" 2>&1 &
+          for second in $(seq 600); do
+            if [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then
+              echo "Ready after $second seconds"
+              adb shell settings put secure show_ime_with_hard_keyboard 1
+              exit 0
+            fi
+            kill -0 $! || exit 1
+            sleep 1
+          done
+          exit 1
       - name: Walk the way
         run: |
           chmod +x trial/try_app
@@ -101,9 +113,8 @@ jobs:
         if: always()
         with:
           name: pictures-${{ matrix.api }}
-          path: |
-            pictures
-            emulator.txt
+          path: pictures
+          if-no-files-found: ignore
           retention-days: 3
 
   hand-over:
