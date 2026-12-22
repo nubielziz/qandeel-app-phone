@@ -11,6 +11,7 @@ import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/storage/json_store.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
+import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/notifications/application/notification_feed.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:path_provider/path_provider.dart';
@@ -45,7 +46,9 @@ Future<ProviderContainer> bootstrap({AppEnvironment? environment}) async {
   container
     ..read(sessionControllerProvider)
     // The one reader of the account's live events: orders and the wallet refresh from it while no inbox is open.
-    ..listen(notificationFeedProvider, (_, _) {});
+    ..listen(notificationFeedProvider, (_, _) {})
+    // A sign-out drops the account's unfinished checkout, whatever is on screen.
+    ..listen(unfinishedCheckoutProvider, (_, _) {});
   return container;
 }
 

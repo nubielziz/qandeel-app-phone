@@ -209,10 +209,8 @@ final class FinishSignUpController extends ActionNotifier<SignUpFinish> {
       } on ApiFailure catch (failure) {
         if (failure.status != 409) rethrow;
         // It has a password already (finished elsewhere), or the link's session is too old to finish.
-        final before = container.read(sessionControllerProvider);
-        await session.reloadAccount();
-        // The account could not be read, so which of the two it is stays unknown.
-        if (identical(container.read(sessionControllerProvider), before)) rethrow;
+        // While the account cannot be read, which of the two it is stays unknown.
+        if (await session.reloadAccount() != null) rethrow;
         if (container.read(accountProvider)?.hasPassword != true) {
           throw ApiFailure(status: failure.status, code: signUpTooOldCode, requestId: failure.requestId);
         }

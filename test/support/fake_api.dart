@@ -50,6 +50,8 @@ final class FakeReply {
 
   /// Text, bytes, or a value to write as JSON.
   final Object? body;
+
+  /// A value of several lines is the same header several times, as cookies are sent.
   final Map<String, String> headers;
   final Stream<String>? stream;
   final DioExceptionType? failure;
@@ -135,7 +137,7 @@ final class FakeApi implements HttpClientAdapter {
     if (reply.failure case final type?) throw DioException(requestOptions: options, type: type);
     final headers = {
       if (reply.body is Map || reply.body is List) 'content-type': ['application/json; charset=utf-8'],
-      for (final MapEntry(:key, :value) in reply.headers.entries) key.toLowerCase(): [value],
+      for (final MapEntry(:key, :value) in reply.headers.entries) key.toLowerCase(): value.split('\n'),
     };
     if (reply.stream case final stream?) {
       return ResponseBody(stream.map((text) => Uint8List.fromList(utf8.encode(text))), reply.status, headers: headers);

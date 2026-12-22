@@ -9,6 +9,7 @@ import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/notifications/data/stream_frames.dart';
 import 'package:imei_hub/features/notifications/domain/live_event.dart';
 import 'package:imei_hub/features/notifications/domain/notification_event.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
 
 /// What the inbox of the signed-in account is told: the frames of its live stream and the reads made in this app. It closes
 /// when the account changes.
@@ -63,6 +64,8 @@ final notificationFeedProvider = Provider<NotificationFeed>((ref) {
     feed.add(const NotificationsOutdated());
   });
   ref
+    // The account itself can have changed too: its rank, its name, a confirmed address.
+    ..refreshOnLive(const {}, () => unawaited(ref.read(sessionControllerProvider.notifier).reloadAccount()))
     ..listen(appActiveProvider, (_, active) {
       if (active) feed.add(const NotificationsOutdated());
     })

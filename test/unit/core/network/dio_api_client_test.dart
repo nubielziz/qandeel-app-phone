@@ -167,6 +167,53 @@ void main() {
     expect(toHost.headers.keys, isNot(contains('origin')));
   });
 
+  test('a refusal of the file host is an answer, not a lost connection', () async {
+    await app.storeSession(AccountFamily.client);
+    app.api.reply(
+      'GET',
+      '/client/files/{id}',
+      null,
+      status: 302,
+      headers: {'location': 'https://files.example/a?sig=1'},
+    );
+    for (final status in [401, 403, 404, 500, 502]) {
+      app.api
+        ..requests.clear()
+        ..on('GET', '/a', (_) => FakeReply(status, '<Error/>', const {'content-type': 'application/xml'}));
+      await expectLater(
+        client.download('/client/files/7', fallbackName: 'file'),
+        throwsA(isA<ApiFailure>().having((f) => (f.status, f.code), 'status and code', (status, 'HTTP_$status'))),
+      );
+      expect(app.api.requests, hasLength(2), reason: '$status');
+    }
+    expect(await app.container.read(sessionCookiesProvider).csrfToken(), isNotNull);
+  });
+
+  group('a cookie that something in front of the API sets', () {
+    Future<void> answered(String cookies) async {
+      app.api.reply('GET', '/store/v1/me', '{}', headers: {'set-cookie': cookies});
+      await client.get('/store/v1/me', decode: (json) => json);
+    }
+
+    String? sent() => app.api.requests.last.headers['cookie'];
+
+    test('costs no answer when it cannot be read, nor the cookies beside it', () async {
+      const session = 'csrf_token_store=csrf-9; Path=/; Secure';
+      await answered(['pref={"a":1}; Path=/', 'seen=one two', 'name=José', session].join('\n'));
+      expect(app.api.requests, hasLength(1));
+      await answered(session);
+      expect(sent(), 'csrf_token_store=csrf-9');
+    });
+
+    test('stops no later request when its percent code is broken', () async {
+      for (final broken in ['100%', '%ZZ', '%2', '%E0%A4%A', '%E0%A4']) {
+        await answered('edge=$broken; Path=/; Secure');
+        await answered('other=1; Path=/; Secure');
+        expect(sent(), contains('edge=$broken'));
+      }
+    });
+  });
+
   test('a live stream gives its events, and a refusal is a failure', () async {
     final chunks = StreamController<String>();
     app.api.on('GET', '/store/v1/me/stream', (_) => FakeReply.stream(chunks.stream));
@@ -212,6 +259,10 @@ void main() {
   test('names of downloads are never paths', () {
     expect(fileNameFrom('attachment; filename="../../etc/passwd"'), 'passwd');
     expect(fileNameFrom("attachment; filename=x.csv; filename*=UTF-8''my%20orders.csv"), 'my orders.csv');
+    expect(fileNameFrom("attachment; filename*=UTF-8''..%2F..%2Fetc%2Fpasswd"), 'passwd');
+    for (final broken in ['%E0%A4', '%ZZ', '100%']) {
+      expect(fileNameFrom("attachment; filename=x.csv; filename*=UTF-8''$broken"), 'x.csv', reason: broken);
+    }
     expect(fileNameFrom('attachment'), isNull);
   });
 

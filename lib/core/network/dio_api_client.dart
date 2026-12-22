@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:cookie_jar/cookie_jar.dart' show Cookie;
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
+import 'package:imei_hub/core/links/url_text.dart';
 import 'package:imei_hub/core/network/api_client.dart';
 import 'package:imei_hub/core/network/problem.dart';
 import 'package:imei_hub/core/network/query.dart';
@@ -51,7 +53,7 @@ final class DioApiClient implements ApiClient {
       _dio.httpClientAdapter = adapter;
       _files.httpClientAdapter = adapter;
     }
-    _dio.interceptors.add(CookieManager(_cookies.jar, ignoreInvalidCookies: true));
+    _dio.interceptors.add(_ReadableCookies(_cookies.jar));
   }
 
   /// Reads that failed on the way or in front of the API are tried again after these waits.
@@ -377,21 +379,35 @@ final class DioApiClient implements ApiClient {
   bool _isRedirect(int? status) => status == 302 || status == 303 || status == 307;
 }
 
+/// Leaves out a cookie that Dart cannot read (quotes, a space, a letter outside ASCII). Browsers take such a cookie of a proxy or
+/// a firewall, but the package would give up the whole answer for it, as if the connection was lost.
+final class _ReadableCookies extends CookieManager {
+  _ReadableCookies(super.cookieJar) : super(ignoreInvalidCookies: true);
+
+  @override
+  Future<void> saveCookies(Response<dynamic> response) {
+    final sent = response.headers['set-cookie'];
+    if (sent != null) response.headers.set('set-cookie', [...sent.where(_isReadable)]);
+    return super.saveCookies(response);
+  }
+
+  static bool _isReadable(String header) {
+    try {
+      Cookie.fromSetCookieValue(header);
+      return true;
+    } on Exception {
+      return false;
+    }
+  }
+}
+
 /// The file name of a `Content-Disposition` header, or null.
 String? fileNameFrom(String? header) {
   if (header == null) return null;
   final star = RegExp(r"filename\*\s*=\s*(?:UTF-8'[^']*')?([^;]+)", caseSensitive: false).firstMatch(header);
   final plain = RegExp(r'filename\s*=\s*"?([^";]+)"?', caseSensitive: false).firstMatch(header);
   var name = plain?.group(1)?.trim();
-  if (star != null) {
-    try {
-      name = Uri.decodeComponent(star.group(1)!.trim().replaceAll('"', ''));
-      // A broken percent code is an ArgumentError in the core library.
-      // ignore: avoid_catching_errors
-    } on ArgumentError {
-      // Keep the plain name.
-    }
-  }
+  if (star != null) name = percentDecoded(star.group(1)!.trim().replaceAll('"', '')) ?? name;
   // Never a path: the name ends up in the device's file system.
   final safe = name?.split(RegExp(r'[/\\]')).last.trim();
   return safe == null || safe.isEmpty || safe == '.' || safe == '..' ? null : safe;

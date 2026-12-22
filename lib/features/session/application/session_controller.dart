@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/session/account_scope.dart';
 import 'package:imei_hub/features/session/data/api_session_repository.dart';
@@ -21,7 +22,13 @@ final class SessionController extends Notifier<SessionState> {
 
   /// Grows with every change of the session, so an answer that belongs to an older one is dropped.
   int _epoch = 0;
+
+  /// The calls of [reloadAccount] so far, and the last one whose answer was taken: an earlier call that is answered later says
+  /// nothing new.
+  int _reloads = 0;
+  int _answeredReload = 0;
   Future<void>? _restoring;
+  Future<void>? _leaving;
 
   /// While the person's own sign-out is on its way, a refusal of the ended session is no news.
   bool _signingOut = false;
@@ -32,12 +39,18 @@ final class SessionController extends Notifier<SessionState> {
   @override
   SessionState build() {
     final subscription = ref.watch(sessionSignalsProvider).ended.listen(_ended);
-    ref.onDispose(subscription.cancel);
+    ref
+      ..onDispose(subscription.cancel)
+      // The person can have switched the network on meanwhile.
+      ..listen(appActiveProvider, (_, active) {
+        if (active && state is SessionUnreachable) unawaited(restore());
+      });
     unawaited(Future.microtask(restore));
     return const SessionRestoring();
   }
 
-  /// Reads the stored session: at the start of the app, and as "try again" while it is unreachable.
+  /// Reads the stored session: at the start of the app, and as "try again" while it is unreachable (a return to the app tries
+  /// by itself).
   ///
   /// Two calls at the same time share one read.
   Future<void> restore() => _restoring ??= _load().whenComplete(() => _restoring = null);
@@ -83,19 +96,28 @@ final class SessionController extends Notifier<SessionState> {
     state = SignedIn(account);
   }
 
-  /// Reads the account again (after a change that answers nothing). A failure keeps what is known.
-  Future<void> reloadAccount() async {
+  /// Reads the account again: after a change that answers nothing, and when it can have changed elsewhere (its rank, its name).
+  /// What is known stays when that fails. Returns why it failed, or null. Does nothing while nobody is signed in.
+  Future<Failure?> reloadAccount() async {
+    if (_account == null) return null;
     final epoch = _epoch;
+    final reload = ++_reloads;
     try {
       final account = await _repository.currentAccount();
-      if (!ref.mounted || epoch != _epoch) return;
-      state = account == null ? const SignedOut() : SignedIn(account);
-    } on Failure {
-      // The next read brings it.
+      if (!ref.mounted || epoch != _epoch || reload < _answeredReload) return null;
+      _answeredReload = reload;
+      if (account != _account) state = account == null ? const SignedOut() : SignedIn(account);
+      return null;
+    } on Failure catch (failure) {
+      return failure;
     }
   }
 
-  Future<void> signOut() async {
+  /// Ends the session on this device and at the server. Two calls at the same time are one: a late second one would end the
+  /// next session.
+  Future<void> signOut() => _leaving ??= _signOut().whenComplete(() => _leaving = null);
+
+  Future<void> _signOut() async {
     _epoch++;
     _signingOut = true;
     try {
