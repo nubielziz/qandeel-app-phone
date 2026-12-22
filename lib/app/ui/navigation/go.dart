@@ -26,14 +26,17 @@ final class PlacedOrder {
 /// Leads from any screen to any other one. A feature never builds the screen of another feature: it asks here.
 abstract interface class AppRoutes {
   /// Opens the page of [destination]: a tab, a page over it, or the browser for a page the app does not have. A page that needs an
-  /// account leads to the sign-in first and is opened afterwards.
-  void to(AppDestination destination);
+  /// account leads to the sign-in first and is opened afterwards. With [replace] the page on top leaves for it.
+  void to(AppDestination destination, {bool replace = false});
 
   /// Opens the page of a service that is already on screen, so its name and picture are there at once.
   void service(Service service, {String? imei, Object? heroTag});
 
-  /// Opens the order form of a service. [imei] and [quantity] fill its boxes.
-  void orderForm(String slug, {String? imei, int? quantity});
+  /// Starts an order of a service: the checkout for a customer, the order form for a merchant. [imei] and [quantity] fill its boxes.
+  void order(Service service, {String? imei, int? quantity});
+
+  /// Opens a merchant's order form where only the id of the service is known, such as "Order again".
+  void orderAgain(int serviceId, {String? imei, int? quantity});
 
   /// Shows that an order was placed, in place of the pages that led to it. [from] is where its Pay button was.
   void placed(PlacedOrder order, {Rect? from});

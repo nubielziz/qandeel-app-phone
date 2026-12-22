@@ -30,8 +30,12 @@ final DateTime testNow = DateTime.utc(2026, 11, 9, 17, 45);
 /// Notes where a screen wanted to go, instead of going there.
 final class RecordingRoutes implements AppRoutes {
   final List<AppDestination> visited = [];
+
+  /// Those of [visited] that took the place of the page they were called from.
+  final List<AppDestination> replaced = [];
   final List<({Service service, String? imei, Object? heroTag})> services = [];
-  final List<({String slug, String? imei, int? quantity})> orderForms = [];
+  final List<({Service service, String? imei, int? quantity})> orders = [];
+  final List<({int serviceId, String? imei, int? quantity})> ordersAgain = [];
   final List<({PlacedOrder order, Rect? from})> placedOrders = [];
   final List<String> searches = [];
   int scans = 0;
@@ -40,15 +44,22 @@ final class RecordingRoutes implements AppRoutes {
   String? scanned;
 
   @override
-  void to(AppDestination destination) => visited.add(destination);
+  void to(AppDestination destination, {bool replace = false}) {
+    visited.add(destination);
+    if (replace) replaced.add(destination);
+  }
 
   @override
   void service(Service service, {String? imei, Object? heroTag}) =>
       services.add((service: service, imei: imei, heroTag: heroTag));
 
   @override
-  void orderForm(String slug, {String? imei, int? quantity}) =>
-      orderForms.add((slug: slug, imei: imei, quantity: quantity));
+  void order(Service service, {String? imei, int? quantity}) =>
+      orders.add((service: service, imei: imei, quantity: quantity));
+
+  @override
+  void orderAgain(int serviceId, {String? imei, int? quantity}) =>
+      ordersAgain.add((serviceId: serviceId, imei: imei, quantity: quantity));
 
   @override
   void placed(PlacedOrder order, {Rect? from}) => placedOrders.add((order: order, from: from));
