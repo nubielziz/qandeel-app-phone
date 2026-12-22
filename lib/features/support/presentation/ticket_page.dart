@@ -79,7 +79,7 @@ class _TicketPageState extends ConsumerState<TicketPage> {
           // The bar reads the conversation too, so only its room stays for these few frames.
           ? ColoredBox(
               color: context.colors.over,
-              child: SizedBox(height: MediaQuery.paddingOf(context).top + 64, width: double.infinity),
+              child: SizedBox(height: MediaQuery.paddingOf(context).top + TicketBar.height, width: double.infinity),
             )
           : TicketBar(_access),
       bottom: state == null ? TicketReplyBar(_access) : null,

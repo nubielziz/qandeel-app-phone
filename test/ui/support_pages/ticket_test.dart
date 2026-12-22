@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
-import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/links/ticket_links.dart';
 import 'package:imei_hub/core/session/account_family.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/support/presentation/ticket_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -113,6 +113,20 @@ void main() {
       'ticket_not_found',
       prepare: (screen) async => serveTicket(screen).onRead = (_) => problemReply(404, 'TICKET_NOT_FOUND'),
       page: () => const TicketPage.guest(token),
+    );
+
+    screenPictures(
+      'ticket_news',
+      prepare: (screen) async => server = serveTicket(screen, ticket(messages: manyMessages)),
+      page: () => const TicketPage.guest(token),
+      after: (screen) async {
+        await connect(screen);
+        await screen.tester.drag(_list, const Offset(0, 900));
+        await screen.pass();
+        server.send(messageFrame(message(41, '08:41', 'The supplier answered.'), number: 'T-318'));
+        await screen.pass();
+        await screen.tester.runAsync(server.streams.last.close);
+      },
     );
 
     screenPictures(
@@ -256,6 +270,7 @@ void main() {
       final field = screen.tester.getRect(find.byType(TextField));
       expect(field.bottom, lessThan(smallPhone.height - 260));
       expect(field.top, greaterThan(44));
+      expect(_written(screen), 'One\nTwo\nThree\nFour\nFive\nSix');
     },
     size: smallPhone,
     text: 2,
@@ -280,7 +295,7 @@ void main() {
       expect(screen.api.sent('POST', route).single.body, {'body': 'Thank you.'});
       expect(find.text('Thank you.').hitTestable(), findsOneWidget);
       expect(find.text('Sent, 08:41'), findsOneWidget);
-      expect(screen.tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+      expect(_written(screen), isEmpty);
     });
 
     testScreen('cannot be sent while it is empty', (screen) async {
@@ -299,20 +314,43 @@ void main() {
       await screen.type(find.byType(TextField), 'Thank you.');
       await screen.tap(send());
       expect(find.textContaining('Could not reach the server'), findsOneWidget);
-      expect(screen.tester.widget<TextField>(find.byType(TextField)).controller!.text, 'Thank you.');
+      expect(_written(screen), 'Thank you.');
       await screen.tap(send());
       expect(find.textContaining('Could not reach the server'), findsNothing);
       expect(screen.api.sent('POST', route), hasLength(2));
       expect(find.text('Sent, 08:41'), findsOneWidget);
     });
 
-    testScreen('that is too long says so and sends nothing', (screen) async {
+    testScreen('that is too long says how much fits and sends nothing', (screen) async {
       await openGuest(screen);
       await screen.type(find.byType(TextField), 'a' * 4001);
       await screen.tap(send());
-      expect(find.byType(Refusal), findsOneWidget);
-      expect(screen.tester.widget<Refusal>(find.byType(Refusal)).sentence, isNotNull);
+      expect(find.text('A message can have up to 4,000 characters.'), findsOneWidget);
       expect(screen.api.sent('POST', route), isEmpty);
+    });
+
+    testScreen('waits for its files, and says so only until they are there', (screen) async {
+      const waits = 'Wait for the files to finish uploading.';
+      await openGuest(screen);
+      final stored = Completer<FakeReply>();
+      screen.api
+        ..on('POST', '/store/v1/tickets/{token}/files', (_) => stored.future)
+        ..reply('POST', route, message(5, '08:41', 'The invoice.', mine: true));
+      screen.files.files = [pdf('invoice.pdf')];
+      await screen.tap(find.bySemanticsLabel('Attach a file'));
+      await screen.tap(find.text('Choose a file'));
+      await screen.type(find.byType(TextField), 'The invoice.');
+      await screen.tap(send());
+      expect(find.text(waits), findsOneWidget);
+      expect(screen.api.sent('POST', route), isEmpty);
+      stored.complete(FakeReply(201, storedFile(31)));
+      await screen.pass();
+      expect(find.text(waits), findsNothing);
+      await screen.tap(send());
+      expect(screen.api.sent('POST', route).single.body, {
+        'body': 'The invoice.',
+        'fileIds': [31],
+      });
     });
 
     testScreen('carries its files, without the one that was removed', (screen) async {
@@ -389,6 +427,25 @@ void main() {
       expect(screen.api.sent('GET', route), hasLength(1));
     });
 
+    testScreen('that is a picture far above is only fetched when the person comes near it', (screen) async {
+      final bytes = await pictureBytes();
+      screen.api.on('GET', route, (_) => fileReply(bytes, 'phone.jpg', 'image/jpeg'));
+      await openGuest(
+        screen,
+        ticket(
+          messages: [
+            message(1, '07:31', 'Look at this.', files: [photo]),
+            ...manyMessages.skip(1),
+          ],
+        ),
+      );
+      expect(screen.api.sent('GET', route), isEmpty);
+      await screen.tester.drag(_list, const Offset(0, 5000));
+      await screen.settle();
+      expect(screen.api.sent('GET', route), hasLength(1));
+      expect(find.bySemanticsLabel('Picture phone.jpg').hitTestable(), findsOneWidget);
+    });
+
     testScreen('that is a picture which cannot be had becomes a row to try again from', (screen) async {
       final bytes = await pictureBytes();
       screen.api.on('GET', route, (_) => FakeReply.unreachable());
@@ -417,7 +474,7 @@ void main() {
       expect(find.text('The reply you were writing was not sent and has been cleared.'), findsOneWidget);
       server.send(updatedFrame('open', 10, number: 'T-318'));
       await screen.pass();
-      expect(screen.tester.widget<TextField>(find.byType(TextField)).controller!.text, isEmpty);
+      expect(_written(screen), isEmpty);
     });
 
     testScreen('that refused a message lets it be copied, and gives it back when support opens it again', (
@@ -438,7 +495,7 @@ void main() {
       expect(copied, ['One more thing']);
       server.send(updatedFrame('open', 20, number: 'T-318'));
       await screen.pass();
-      expect(screen.tester.widget<TextField>(find.byType(TextField)).controller!.text, 'One more thing');
+      expect(_written(screen), 'One more thing');
     });
   });
 
@@ -472,6 +529,19 @@ void main() {
       expect(screen.api.sent('GET', '/client/tickets/{id}'), isEmpty);
     });
 
+    testScreen('nothing of it stays on screen when the merchant signs out', (screen) async {
+      await openMerchant(screen, ticket(orderId: 2478));
+      await screen.type(find.byType(TextField), 'One more thing');
+      screen.api.reply('POST', '/client/auth/logout', null);
+      await screen.tester.runAsync(screen.container.read(sessionControllerProvider.notifier).signOut);
+      await screen.pass();
+      expect(find.text('Sign in to read this ticket'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Great, I will wait for your reply.'), findsNothing);
+      expect(find.textContaining('2478'), findsNothing);
+      expect(find.textContaining('T-318'), findsNothing);
+    });
+
     testScreen("a merchant's ticket is not open to a customer", (screen) async {
       serveTicket(screen);
       await screen.signIn(AccountFamily.store);
@@ -494,6 +564,9 @@ void main() {
     });
   });
 }
+
+/// The text in the reply box.
+String _written(LiveScreen screen) => screen.tester.widget<TextField>(find.byType(TextField)).controller!.text;
 
 /// The conversation itself: the reply box scrolls too.
 final _list = find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first;
