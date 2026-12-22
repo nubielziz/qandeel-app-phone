@@ -1,6 +1,6 @@
 # Progress
 
-Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 1784 tests pass.
+Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 1791 tests pass; 68 more run only with a local backend (`docs/ARCHITECTURE.md`, "Integration tests").
 
 | Task of `docs/TASKS.md` | State |
 |---|---|
@@ -13,15 +13,15 @@ Last change: 2026-12-22. Flutter 3.50.3, `flutter analyze` clean, 1784 tests pas
 | B4 Content (needs no A task) | done |
 | Shared code of the B tasks: service and wallet entities, the account's live stream, profile changes, guests' access tokens, a private state that forgets its account | done |
 | B1 Sign-in, B2 Account, B3 Catalog, B5 Checkout, B6 Orders, B7 Files, wallet and invoices, B8 Notifications and support | done |
-| C Integration tests, final review, documents | in progress |
+| C Contract coverage, tests against a local backend, documents | done |
+| C Final review of the whole app by independent reviewers | in progress: findings are being verified and fixed |
 | Screens | another session, on the branch `feat/ui`; a feature's screens can start when its row here says done (`docs/UI-HANDOFF.md` then describes it) |
 
-**Next step:** C.
+**Next step:** the findings of the final review.
 
-Routes used so far: 106 of 107. The last one is the public picture route, which the app reaches through `mediaPath` and never calls itself.
+All 107 routes are used (`docs/API-COVERAGE.md`); 104 of them were answered by the real backend, running on the same machine with its demo data, in tests that can be repeated, and the other three by hand.
 
-Not proven yet, because it was not run: an Android build, an iOS build, the app on a device (the anti-bot check in a real WebView above all), any
-call to a real API.
+What was never run and what the app cannot do is in `docs/LIMITATIONS.md`. Above all: no build for Android or iOS, nothing on a device, no payment with a real provider, and never a call to the production API.
 
 ## Waits on the owner
 
