@@ -127,16 +127,21 @@ void main() {
     final me = contractRoute('GET', '/store/v1/me').example! as Map<String, dynamic>;
 
     /// A retail account of GB; the service is priced by the country asked for.
-    Future<TestApp> retail({Future<void>? firstPrice, String? refusedCountry}) async {
+    Future<TestApp> retail({
+      Future<void>? firstPrice,
+      ({String field, String code})? refused,
+      Map<String, Object?>? config,
+      Map<String, Object?> account = const {},
+    }) async {
       final app = TestApp(clock: () => beforeExpiry);
       var reads = 0;
-      if (refusedCountry case final code?) {
-        app.api.problem('POST', sessions, 422, 'VALIDATION_ERROR', errors: [(field: 'country', code: code)]);
+      if (refused != null) {
+        app.api.problem('POST', sessions, 422, 'VALIDATION_ERROR', errors: [refused]);
       } else {
         app.api.reply('POST', sessions, checkoutJson(), status: 201);
       }
       app.api
-        ..reply('GET', '/store/v1/config', configJson())
+        ..reply('GET', '/store/v1/config', config ?? configJson())
         ..on('GET', serviceRoute, (request) async {
           if (reads++ == 0 && firstPrice != null) await firstPrice;
           final german = request.query['buyerCountry']?.single == 'DE';
@@ -154,8 +159,14 @@ void main() {
             }),
           );
         });
-      await signInRetail(app);
+      await signInRetail(app, account: account);
       return app;
+    }
+
+    Future<void> change(TestApp app, Map<String, Object?> profile) async {
+      app.api.reply('GET', '/store/v1/me', {...me, ...profile});
+      await app.container.read(sessionControllerProvider.notifier).reloadAccount();
+      await settle();
     }
 
     Future<void> expectGerman(TestApp app) async {
@@ -187,22 +198,72 @@ void main() {
       final app = await retail();
       await app.open();
       expect(app.form.country, 'GB');
-      app.api.reply('GET', '/store/v1/me', {...me, 'country': 'DE'});
-      await app.container.read(sessionControllerProvider.notifier).reloadAccount();
-      await settle();
+      await change(app, {'country': 'DE'});
       await expectGerman(app);
     });
 
+    test('in its email alone is taken over, and costs no new price', () async {
+      final app = await retail();
+      await app.open();
+      await change(app, {'email': 'new@example.com'});
+      expect(app.form.email, 'new@example.com');
+      expect(app.priceReads, hasLength(1));
+    });
+
+    test('in something else leaves the form alone', () async {
+      final app = await retail(refused: (field: 'country', code: 'unsupported'));
+      await app.open();
+      app.controller.setInput('imei', imei);
+      await app.submit();
+      await change(app, {'name': 'Another Name'});
+      expect(app.form.problem, isNotNull);
+      expect(app.priceReads, hasLength(1));
+    });
+
     test('drops the refusal of the old country', () async {
-      final app = await retail(refusedCountry: 'unsupported');
+      final app = await retail(refused: (field: 'country', code: 'unsupported'));
       await app.open();
       app.controller.setInput('imei', imei);
       await app.submit();
       expect(app.form.problem, isNotNull);
-      app.api.reply('GET', '/store/v1/me', {...me, 'country': 'DE'});
-      await app.container.read(sessionControllerProvider.notifier).reloadAccount();
-      await settle();
+      await change(app, {'country': 'DE'});
       expect((app.form.problem, app.form.region), (null, ''));
+    });
+
+    test('drops the region of the old country, and what was said about it', () async {
+      final app = await retail(
+        config: configJson(
+          taxRates: [
+            for (final region in ['ON', 'QC'])
+              {'country': 'CA', 'region': region, 'ratePercent': '13.0000', 'taxType': 'hst', 'label': 'HST'},
+          ],
+        ),
+        account: {'country': 'CA'},
+        refused: (field: 'region', code: 'unsupported'),
+      );
+      await app.open();
+      app.controller
+        ..setInput('imei', imei)
+        ..setRegion('ON');
+      await app.submit();
+      expect((app.form.region, app.form.errors.keys.single), ('ON', 'region'));
+      await change(app, {'country': 'DE'});
+      expect(app.form.region, '');
+      expect(app.form.regions, isEmpty);
+      expect(app.form.errors, isEmpty);
+    });
+
+    test('drops what was said about the country typed here, once the profile has one', () async {
+      final app = await retail(refused: (field: 'country', code: 'unsupported'), account: {'country': ''});
+      await app.open();
+      app.controller
+        ..setInput('imei', imei)
+        ..setCountry('GB');
+      await app.submit();
+      expect((app.form.asksCountry, app.form.errors.keys.single), (true, 'country'));
+      await change(app, {'country': 'DE'});
+      expect((app.form.asksCountry, app.form.country), (false, 'DE'));
+      expect(app.form.errors, isEmpty);
     });
 
     test('during the anti-bot check is what is sent', () async {

@@ -160,6 +160,22 @@ void main() {
       expect(app.state, isA<CheckoutOpen>());
     });
 
+    test('a live event during the first read asks for nothing more', () {
+      fakeAsync((time) {
+        final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+        final first = Completer<FakeReply>();
+        app.api.on('GET', session, (_) => first.future);
+        app.open().ignore();
+        time.elapse(const Duration(milliseconds: 10));
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 5));
+        expect(app.reads, hasLength(1));
+        first.complete(FakeReply(200, checkoutJson()));
+        time.elapse(const Duration(seconds: 1));
+        expect(app.state, isA<CheckoutOpen>());
+      });
+    });
+
     test('a merchant account is shown no way to pay', () async {
       final app = _shop();
       await app.signIn(

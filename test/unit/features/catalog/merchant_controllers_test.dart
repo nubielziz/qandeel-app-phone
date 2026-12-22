@@ -109,18 +109,23 @@ void main() {
       expect(idsOf(files), [100]);
     });
 
-    test('reads again after a price event', () {
+    test('reads every row on screen again after a price event', () {
       fakeAsync((time) {
-        app.api.on('GET', _list, (_) => _rows(1, 1, total: 1));
-        app.api.on('GET', _list, (_) => _rows(2, 2, total: 1));
+        app.api.on('GET', _list, (_) => _rows(1, 50, total: 60));
+        app.api.on('GET', _list, (_) => _rows(51, 60, total: 60));
+        app.api.on('GET', _list, (_) => _rows(101, 160, total: 60));
         app.signIn(AccountFamily.client).ignore();
         time.flushMicrotasks();
         final query = MerchantPriceQuery();
         app.watch(merchantPriceListProvider(query));
         time.elapse(const Duration(seconds: 1));
+        app.container.read(merchantPriceListProvider(query).notifier).loadMore().ignore();
+        time.elapse(const Duration(seconds: 1));
+        expect(idsOf(query), hasLength(60));
         app.container.read(liveBusProvider).add(const LiveNotice(category: 'price'));
         time.elapse(const Duration(seconds: 5));
-        expect(idsOf(query), [2]);
+        expect(app.api.sent('GET', _list).last.query, containsPair('_end', ['60']));
+        expect(idsOf(query), [for (var id = 101; id <= 160; id++) id]);
       });
     });
 
