@@ -407,36 +407,25 @@ void main() {
     testScreen('on "Pay" do not take a price that changed meanwhile', (screen) async {
       await _showReview(screen);
       await screen.pass();
+      // The first tap reads the price again and sends nothing, because it is another one.
       screen.api
         ..reply('GET', serviceRoute, serviceAnswer(price: '0.5200'))
-        ..problem(
-          'POST',
-          ordersRoute,
-          409,
-          'PRICE_CHANGED',
-          extensions: {'listedPrice': '0.4700', 'currentPrice': '0.5200'},
-        );
+        ..on('POST', ordersRoute, placedAnswer);
       await tapInARow(screen, find.text(r'Pay $0.47'), [300]);
       expect(find.text(r'Pay $0.52'), findsOneWidget);
-      expect(screen.api.sent('POST', ordersRoute), hasLength(1));
+      expect(screen.api.sent('POST', ordersRoute), isEmpty);
     });
 
     testScreen('on "Reload price" do not pay the price that was read', (screen) async {
       await _showReview(screen);
-      screen.api
-        ..on('GET', serviceRoute, (_) => FakeReply.unreachable())
-        ..problem(
-          'POST',
-          ordersRoute,
-          409,
-          'PRICE_CHANGED',
-          extensions: {'listedPrice': '0.4700', 'currentPrice': '0.5200'},
-        );
+      screen.api.on('GET', serviceRoute, (_) => FakeReply.unreachable());
       await _pay(screen);
-      screen.api.reply('GET', serviceRoute, serviceAnswer(price: '0.5200'));
+      screen.api
+        ..reply('GET', serviceRoute, serviceAnswer(price: '0.5200'))
+        ..on('POST', ordersRoute, placedAnswer);
       await tapInARow(screen, find.text('Reload price'), [300]);
       expect(find.text(r'Pay $0.52'), findsOneWidget);
-      expect(screen.api.sent('POST', ordersRoute), hasLength(1));
+      expect(screen.api.sent('POST', ordersRoute), isEmpty);
     });
   });
 
