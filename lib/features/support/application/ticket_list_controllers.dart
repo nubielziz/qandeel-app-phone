@@ -31,11 +31,14 @@ final ticketStatusFilterProvider = NotifierProvider.autoDispose<TicketStatusFilt
 /// The tickets of the signed-in account, newest activity first, kept up to date by the account's live stream.
 final class TicketListController extends PagedNotifier<TicketRow> {
   @override
+  int get maxPageSize => 50;
+
+  @override
   ReadPage<TicketRow> source() {
     final family = ref.watchAccountScope().family;
     final statuses = ref.watch(ticketStatusFilterProvider);
     final repository = ref.watch(supportRepositoryProvider);
-    ref.refreshOnTicketChanges(() => unawaited(refresh()));
+    ref.refreshOnTicketChanges(() => unawaited(reread()));
     return (start, limit, cancellation) =>
         repository.list(family, start: start, limit: limit, statuses: statuses, cancellation: cancellation);
   }

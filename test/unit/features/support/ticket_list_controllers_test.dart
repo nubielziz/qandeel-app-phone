@@ -36,7 +36,7 @@ void main() {
   late TestApp app;
   late SupportServer server;
 
-  /// The rows a list read answers now.
+  /// The tickets a list read finds now.
   late List<Map<String, Object?>> rows;
 
   setUp(() {
@@ -45,7 +45,11 @@ void main() {
     server = SupportServer(app);
     rows = [_row(1)];
     for (final path in ['/store/v1/me/tickets', '/client/tickets']) {
-      app.api.on('GET', path, (_) => FakeReply(200, rows, {'x-total-count': '${rows.length}'}));
+      app.api.on('GET', path, (request) {
+        final start = int.parse(request.query['_start']!.single);
+        final end = int.parse(request.query['_end']!.single);
+        return FakeReply(200, [...rows.take(end).skip(start)], {'x-total-count': '${rows.length}'});
+      });
     }
   });
 
@@ -115,6 +119,31 @@ void main() {
         expect(reads('/store/v1/me/tickets'), 2);
         time.elapse(const Duration(milliseconds: 1));
         expect(reads('/store/v1/me/tickets'), 3);
+      });
+    });
+
+    test('keeps the rows the person scrolled to when an event comes, at most 50 to a request', () {
+      fakeAsync((time) {
+        rows = [for (var number = 0; number < 200; number++) _row(number)];
+        signIn(time, AccountFamily.store);
+        app.watch(ticketListProvider);
+        time.elapse(Duration.zero);
+        for (var page = 0; page < 2; page++) {
+          app.container.read(ticketListProvider.notifier).loadMore();
+          time.elapse(Duration.zero);
+        }
+
+        rows[60] = _row(60, hasUnread: true);
+        send(time, updatedFrame('open', 3));
+        time.elapse(const Duration(seconds: 1));
+        final list = app.container.read(ticketListProvider).requireValue.items;
+        expect(list.map((row) => row.number), [for (var number = 0; number < 75; number++) 'T-$number']);
+        expect(list[60].hasUnread, isTrue);
+        final again = app.api.sent('GET', '/store/v1/me/tickets').skip(3);
+        expect(again.map((request) => '${request.query['_start']}-${request.query['_end']}'), [
+          '[0]-[50]',
+          '[50]-[75]',
+        ]);
       });
     });
   });
