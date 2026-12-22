@@ -48,7 +48,7 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with LeavesOnce, 
   TicketCategory? get startTopic => widget.topic;
 
   @override
-  List<String> get boxes => const ['category', 'subject', 'message', 'orderId', 'fileIds'];
+  List<String> get names => const ['category', 'subject', 'message', 'orderId', 'fileIds'];
 
   @override
   ActionState<SentTicket> get sending => ref.read(newTicketProvider);
@@ -111,7 +111,7 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with LeavesOnce, 
   Widget build(BuildContext context) {
     ref
       ..watch(newTicketProvider)
-      ..listen(newTicketProvider, (_, state) => openSent(state))
+      ..listen(newTicketProvider, answered)
       ..listen(newTicketFilesProvider, (_, files) => _filesChanged(files));
     final orders = ref.watch(ticketOrdersProvider);
     final offered = _offered(orders.value ?? const []);
@@ -119,12 +119,13 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with LeavesOnce, 
       intro: 'Tell us what happened. Our team answers in the conversation, and we email you if you miss a reply.',
       button: 'Open ticket',
       isSending: isSending,
-      refusal: refusal,
+      refusal: boxes.refusal,
       onSend: () => unawaited(_send()),
       children: [
         ...ticketFields,
-        if (orders.isLoading || orders.hasError || offered.isNotEmpty) box('orderId', _orderField(orders, offered)),
-        box('fileIds', NewTicketFiles(error: problemOf('fileIds'))),
+        if (orders.isLoading || orders.hasError || offered.isNotEmpty)
+          boxes.box('orderId', _orderField(orders, offered)),
+        boxes.box('fileIds', NewTicketFiles(error: boxes['fileIds'])),
       ],
     );
   }
@@ -149,8 +150,8 @@ class _NewTicketPageState extends ConsumerState<NewTicketPage> with LeavesOnce, 
       value: offered.where((order) => order.id == id).firstOrNull?.label,
       hint: orders.isLoading ? 'Loading your orders' : 'No related order',
       note: orders.hasError ? notLoaded : null,
-      error: problemOf('orderId'),
-      attempt: attempt,
+      error: boxes['orderId'],
+      attempt: boxes.attempt,
       onTap: orders.isLoading && offered.isEmpty ? null : () => unawaited(_chooseOrder(offered)),
     );
   }

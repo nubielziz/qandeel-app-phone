@@ -8,8 +8,8 @@ import 'package:imei_hub/features/auth/application/auth_controllers.dart';
 import 'package:imei_hub/features/auth/domain/link_exchange.dart';
 import 'package:imei_hub/features/auth/domain/person_details.dart';
 import 'package:imei_hub/features/auth/presentation/finish_sign_up_page.dart';
-import 'package:imei_hub/features/auth/presentation/link_form.dart';
 import 'package:imei_hub/features/auth/presentation/set_password_page.dart';
+import 'package:imei_hub/features/auth/presentation/sign_in_form.dart';
 import 'package:imei_hub/features/auth/presentation/sign_in_link_page.dart';
 import 'package:imei_hub/features/auth/presentation/verify_email_page.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
@@ -429,6 +429,8 @@ void main() {
       await screen.pass(1000);
       final answer = holds(screen.app, _finish);
       await screen.type(_box('Password'), _password);
+      // The box with the focus first comes into view.
+      await screen.pass();
       final place = screen.tester.getTopLeft(_box('Password'));
       await screen.tap(finish);
       await screen.tester.tap(finish, warnIfMissed: false);
@@ -642,6 +644,20 @@ void main() {
       await screen.tap(_button('Send a new link'));
       await _leaves(screen, VerifyEmailPage);
       expect(find.text('A new link is on its way to your email'), findsOneWidget);
+    });
+
+    testScreen('offers the new link also when the account page sent the email before', (screen) async {
+      await screen.signIn(AccountFamily.client, account: {'emailVerifiedAt': null});
+      screen.api
+        ..reply('POST', _resend, null)
+        ..problem('POST', _verify, 410, 'TOKEN_INVALID');
+      await screen.tester.runAsync(screen.container.read(resendVerificationProvider.notifier).submit);
+      await _open(screen, page);
+      await screen.tap(verify);
+      expect(screen.tester.widget<AppButton>(_button('Send a new link')).busy, isFalse);
+      await screen.tap(_button('Send a new link'));
+      await _leaves(screen, VerifyEmailPage);
+      expect(screen.api.sent('POST', _resend), hasLength(2));
     });
 
     testScreen('tells an account that is verified already', (screen) async {

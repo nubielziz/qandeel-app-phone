@@ -116,7 +116,13 @@ class _SecurityCheckCardState extends ConsumerState<SecurityCheckCard> {
   void _show() {
     final typing = FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
     if (!_holds || typing) return;
-    context.findRenderObject()!.showOnScreen(duration: context.motion(Motion.change), curve: Motion.enterCurve);
+    final card = context.findRenderObject()! as RenderBox;
+    card.showOnScreen(
+      // Off the edge, and with the last step of its opening, which this can be ahead of.
+      rect: (Offset.zero & card.size).inflate(14),
+      duration: context.motion(Motion.change),
+      curve: Motion.enterCurve,
+    );
   }
 
   @override

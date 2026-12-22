@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/code_boxes.dart';
 import 'package:imei_hub/app/ui/parts/keypad.dart';
@@ -11,7 +13,6 @@ import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/auth/application/auth_controllers.dart';
-import 'package:imei_hub/features/auth/presentation/sign_up_parts.dart';
 import 'package:imei_hub/features/auth/presentation/two_step_frame.dart';
 
 /// The step of a sign-in that asks for the code of the authenticator app. The app shows it while the session waits for
@@ -29,7 +30,7 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
   /// The width from which the boxes and the keys can stand beside each other.
   static const _twoColumns = 600.0;
 
-  final _answer = FormAnswer(const [_box]);
+  final _boxes = FormBoxes(const [_box]);
   String _code = '';
 
   /// A code that is on its way stays as it is.
@@ -37,14 +38,14 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
     if (ref.read(signInCodeProvider).isRunning) return;
     setState(() {
       _code = code;
-      _answer.changed(_box);
+      _boxes.changed(_box);
     });
   }
 
   void _answered(ActionState<void> state) => setState(() {
-    _answer.follow(state);
+    _boxes.follow(state.failure);
     // A wrong code is typed again from its start; one that could not be sent stays for another try.
-    if (_answer.errors.isNotEmpty) _code = '';
+    if (_boxes[_box] != null) _code = '';
   });
 
   @override
@@ -57,7 +58,7 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
           // A phone on its side has no room for the boxes over the keys: they stand beside each other.
           final beside = room.maxWidth > room.maxHeight && room.maxWidth >= _twoColumns;
           final heights = _Heights(context, room.maxHeight, beside: beside);
-          final refusal = Refusal.of(_answer.refusal, padding: const EdgeInsets.only(bottom: 14));
+          final refusal = Refusal.of(_boxes.refusal, padding: const EdgeInsets.only(bottom: 14));
           final boxes = Padding(
             padding: const EdgeInsets.fromLTRB(AppPage.side, 8, AppPage.side, 0),
             child: Column(
@@ -69,7 +70,7 @@ class _TwoStepPageState extends ConsumerState<TwoStepPage> {
                   gap: 8,
                   after: 24 * heights.spaces,
                 ),
-                CodeBoxes(code: _code, onPaste: _type, error: _answer.errors[_box], attempt: _answer.attempt),
+                CodeBoxes(code: _code, onPaste: _type, error: _boxes[_box], attempt: _boxes.attempt),
                 if (beside) refusal,
               ],
             ),

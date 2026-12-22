@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/emailed_link.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
@@ -15,7 +18,7 @@ import 'package:imei_hub/features/auth/domain/sign_in.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
 
 /// The email address of the account. It cannot be changed here, so it is no box, and says who can. While it is not
-/// verified, a merchant can ask for the email again.
+/// verified, the link of the email can be pasted, and a merchant can ask for the email again.
 class ProfileEmail extends ConsumerWidget {
   const ProfileEmail(this.account, {super.key});
 
@@ -48,19 +51,35 @@ class ProfileEmail extends ConsumerWidget {
             verified: account.isEmailVerified,
             note: account.isEmailVerified
                 ? 'To change your email address, contact support.'
-                : 'This address is not verified yet. Open the link in the email we sent you'
+                : 'This address is not verified yet. Copy the link in the email we sent you and paste it here'
                       '${offersEmail ? '.' : ', or contact support for a new one.'}',
           ),
         ),
-        if (offersEmail) ...[
+        if (!account.isEmailVerified) ...[
           const SizedBox(height: 10),
-          AppButton(
-            'Send the email again',
-            kind: ButtonKind.outline,
-            small: true,
-            icon: LucideIcons.mail,
-            busy: ref.watch(resendVerificationProvider).isRunning,
-            onTap: ref.read(resendVerificationProvider.notifier).submit,
+          const LinkWarning(),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              AppButton(
+                'Paste the link',
+                kind: ButtonKind.outline,
+                small: true,
+                icon: LucideIcons.clipboardList,
+                onTap: () => unawaited(pasteEmailedLink(context, ref)),
+              ),
+              if (offersEmail)
+                AppButton(
+                  'Send the email again',
+                  kind: ButtonKind.outline,
+                  small: true,
+                  icon: LucideIcons.mail,
+                  busy: ref.watch(resendVerificationProvider).isRunning,
+                  onTap: ref.read(resendVerificationProvider.notifier).submit,
+                ),
+            ],
           ),
         ],
       ],

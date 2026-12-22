@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/app/ui/device/phone_channel.dart';
+import 'package:imei_hub/app/ui/common/emailed_link.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
@@ -18,7 +18,8 @@ import 'package:imei_hub/features/auth/application/auth_controllers.dart';
 import 'package:imei_hub/features/auth/domain/sign_in.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
-/// Asks a merchant to confirm the email address, and sends the email again. It closes once the address is confirmed.
+/// Asks a merchant to confirm the email address: takes the link of the email, and sends the email again. It closes once the
+/// address is confirmed.
 class AccountEmailNotice extends ConsumerWidget {
   const AccountEmailNotice({super.key});
 
@@ -46,11 +47,6 @@ bool _isConfirmed(ActionState<VerificationMail> state) => switch (state) {
 class _Card extends ConsumerWidget {
   const _Card();
 
-  Future<void> _openMail(BuildContext context, WidgetRef ref) async {
-    final notices = NoticeHost.of(context);
-    if (!await ref.read(phoneProvider).openMailApp()) notices.problem('No email app was found on this phone.');
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final email = ref.watch(accountProvider.select((account) => account?.email ?? ''));
@@ -63,7 +59,7 @@ class _Card extends ConsumerWidget {
       // The room that opens would cut the outline of the card.
       padding: const EdgeInsets.fromLTRB(1, 16, 1, 2),
       child: Surface(
-        padding: const EdgeInsets.fromLTRB(14, 14, 16, 16),
+        padding: const EdgeInsets.fromLTRB(14, 14, 16, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -84,8 +80,8 @@ class _Card extends ConsumerWidget {
                         liveRegion: sent,
                         child: Text(
                           sent
-                              ? 'A new email is on its way to $email. Open the link in it.'
-                              : 'Open the link in the email we sent to $email.',
+                              ? 'A new email is on its way to $email. Copy the link in it and paste it here.'
+                              : 'Copy the link in the email we sent to $email and paste it here.',
                           style: AppType.small.copyWith(color: context.colors.inkFaint),
                         ),
                       ),
@@ -96,18 +92,22 @@ class _Card extends ConsumerWidget {
             ),
             Refusal.of(sending.failure, padding: const EdgeInsets.only(top: 14)),
             const SizedBox(height: 14),
+            const LinkWarning(),
+            const SizedBox(height: 14),
+            AppButton(
+              'Paste the link',
+              icon: LucideIcons.clipboardList,
+              kind: ButtonKind.outline,
+              small: true,
+              onTap: () => unawaited(pasteEmailedLink(context, ref)),
+            ),
+            const SizedBox(height: 4),
             if (sent)
-              AppButton(
-                'Open the email app',
-                kind: ButtonKind.outline,
-                small: true,
-                onTap: () => _openMail(context, ref),
-              )
+              AppButton('Open your mail app', kind: ButtonKind.text, onTap: () => unawaited(openMailApp(context, ref)))
             else
               AppButton(
                 'Send the email again',
-                kind: ButtonKind.outline,
-                small: true,
+                kind: ButtonKind.text,
                 busy: sending.isRunning,
                 onTap: ref.read(resendVerificationProvider.notifier).submit,
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
@@ -168,7 +169,7 @@ void main() {
 
     testScreen('comes into view when the form moves the focus to it, and can still be edited', (screen) async {
       form = _Form(_field(OrderFieldType.imei), _imei)..above = 1100;
-      await screen.show(form.page);
+      await screen.show(BoxInView(child: form.page));
       expect(screen.tester.getRect(find.byType(ImeiBoxes)).top, greaterThan(designPhone.height));
       form.focus.requestFocus();
       await screen.pass();

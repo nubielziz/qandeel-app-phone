@@ -2,20 +2,21 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/common/person_fields.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
-import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
-import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
 import 'package:imei_hub/core/state/action_state.dart';
@@ -26,7 +27,7 @@ import 'package:imei_hub/features/account/presentation/profile_email.dart';
 import 'package:imei_hub/features/account/presentation/profile_head.dart';
 import 'package:imei_hub/features/account/presentation/profile_parts.dart';
 import 'package:imei_hub/features/account/presentation/profile_preferences.dart';
-import 'package:imei_hub/features/account/presentation/profile_save_bar.dart';
+import 'package:imei_hub/features/account/presentation/profile_save_buttons.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
 
@@ -58,8 +59,7 @@ class _Profile extends ConsumerStatefulWidget {
 
 class _ProfileState extends ConsumerState<_Profile> {
   final _scroll = ScrollController();
-  final _places = {for (final box in _Box.values) box: GlobalKey()};
-  final _focus = {for (final box in _Box.values) box: FocusNode()};
+  final _boxes = FormBoxes([for (final box in _Box.values) box.name]);
   final _texts = {
     for (final box in const [_Box.name, _Box.company, _Box.taxId, _Box.address]) box: TextEditingController(),
   };
@@ -72,10 +72,6 @@ class _ProfileState extends ConsumerState<_Profile> {
   /// The preferences that were touched; an untouched one is null and shows what the account has.
   String? _currency;
   bool? _marketing;
-
-  Map<_Box, String> _errors = const {};
-  Failure? _refused;
-  int _attempt = 0;
 
   bool get _isMerchant => widget.account.family.isMerchant;
 
@@ -113,8 +109,9 @@ class _ProfileState extends ConsumerState<_Profile> {
   @override
   void dispose() {
     _scroll.dispose();
-    for (final part in [..._focus.values, ..._texts.values]) {
-      part.dispose();
+    _boxes.dispose();
+    for (final text in _texts.values) {
+      text.dispose();
     }
     super.dispose();
   }
@@ -140,7 +137,7 @@ class _ProfileState extends ConsumerState<_Profile> {
     if (!mounted) return;
     setState(() {
       change?.call();
-      _errors = {..._errors}..remove(box);
+      _boxes.changed(box.name);
     });
   }
 
@@ -149,18 +146,13 @@ class _ProfileState extends ConsumerState<_Profile> {
     setState(() {
       _fill(widget.account);
       _currency = _marketing = null;
-      _errors = const {};
-      _refused = null;
+      _boxes.follow(null);
     });
   }
 
   Future<void> _save() async {
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() {
-      _attempt++;
-      _errors = const {};
-      _refused = null;
-    });
+    setState(() => _boxes.follow(null));
     final notices = NoticeHost.of(context);
     final form = _form;
     final started = _started;
@@ -207,40 +199,9 @@ class _ProfileState extends ConsumerState<_Profile> {
     final end = states.read();
     states.close();
     if (end case ActionFailed(:final failure)) {
-      mounted ? _refuse(failure) : notices.problem(failureText(failure));
+      mounted ? setState(() => _boxes.follow(failure)) : notices.problem(failureText(failure));
     }
     return end is ActionDone<SaveResult> ? end.value : null;
-  }
-
-  void _refuse(Failure failure) {
-    final fields = switch (failure) {
-      ApiFailure(:final fields) || ValidationFailure(:final fields) => fields,
-      _ => const <FieldFailure>[],
-    };
-    final errors = {
-      for (final box in _Box.values)
-        if (fields.where((field) => field.field == box.name).firstOrNull case final field?) box: fieldText(field),
-    };
-    setState(() {
-      _errors = errors;
-      _refused = errors.isEmpty ? failure : null;
-    });
-    if (errors.isEmpty) return;
-    // Once the boxes take the focus again.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _lead(errors.keys.first));
-  }
-
-  /// Leads to a box and the sentence under it, and into the box when it is one that is typed.
-  Future<void> _lead(_Box box) async {
-    if (!mounted) return;
-    // Near the upper edge, where the keyboard that comes now does not cover the sentence.
-    await Scrollable.ensureVisible(
-      _places[box]!.currentContext!,
-      alignment: 0.1,
-      duration: context.motion(Motion.enter),
-      curve: Motion.enterCurve,
-    );
-    if (mounted && _focus[box]!.context != null) _focus[box]!.requestFocus();
   }
 
   static PreferencesForm _with(PreferencesForm form, {String? currency, bool? marketing}) =>
@@ -274,6 +235,7 @@ class _ProfileState extends ConsumerState<_Profile> {
       final before? => !_with(before, currency: _currency, marketing: _marketing).changesFrom(before).isEmpty,
       null => false,
     };
+    final changed = isProfileChanged || arePreferencesChanged;
     return PopScope(
       // What is on its way goes on without the page. Preferences that still wait for the profile do not.
       canPop: (!isProfileChanged || savesProfile) && (!arePreferencesChanged || savesPreferences),
@@ -281,40 +243,48 @@ class _ProfileState extends ConsumerState<_Profile> {
         if (!left) _askToLeave();
       },
       child: AppPage(
-        bottom: ProfileSaveBar(
-          label: _isMerchant ? 'Save changes' : 'Save profile',
-          changed: isProfileChanged || arePreferencesChanged,
-          saving: saving,
-          refused: _refused,
-          onSave: _save,
-          onDiscard: _discard,
-        ),
-        child: CustomScrollView(
-          controller: _scroll,
-          slivers: [
-            PinnedHeaderSliver(child: ProfileBar(scroll: _scroll)),
-            SliverToBoxAdapter(
-              child: Column(
-                children: [
-                  ProfileHead(widget.account),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(AppPage.side, 22, AppPage.side, 20),
-                    // Nobody types into what is being sent.
-                    child: ExcludeFocus(
-                      excluding: saving,
-                      child: AbsorbPointer(
-                        absorbing: saving,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: _isMerchant ? _merchant() : _customer(preferences!),
+        child: FormFrame.around(
+          refusal: Refusal.of(_boxes.refusal),
+          hint: Text(
+            changed ? 'Review your changes before saving.' : 'No changes to save.',
+            textAlign: TextAlign.center,
+            style: AppType.small.copyWith(color: changed ? context.colors.inkSoft : context.colors.inkFaint),
+          ),
+          button: ProfileSaveButtons(
+            label: _isMerchant ? 'Save changes' : 'Save profile',
+            changed: changed,
+            saving: saving,
+            onSave: _save,
+            onDiscard: _discard,
+          ),
+          scroll: (end) => CustomScrollView(
+            controller: _scroll,
+            slivers: [
+              PinnedHeaderSliver(child: ProfileBar(scroll: _scroll)),
+              SliverToBoxAdapter(
+                child: Column(
+                  children: [
+                    ProfileHead(widget.account),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(AppPage.side, 22, AppPage.side, 20),
+                      // Nobody types into what is being sent.
+                      child: ExcludeFocus(
+                        excluding: saving,
+                        child: AbsorbPointer(
+                          absorbing: saving,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _isMerchant ? _merchant() : _customer(preferences!),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+              if (end != null) SliverToBoxAdapter(child: end),
+            ],
+          ),
         ),
       ),
     );
@@ -366,12 +336,14 @@ class _ProfileState extends ConsumerState<_Profile> {
     ProfileEmail(widget.account),
     const SizedBox(height: 28),
     const PartTitle('Preferences', note: 'These choices are saved to your account.'),
-    ProfilePreferences(
-      key: _places[_Box.currency],
-      form: preferences.whenData((form) => _with(form!, currency: _currency, marketing: _marketing)),
-      error: _errors[_Box.currency],
-      onCurrency: (code) => _change(_Box.currency, () => _currency = code),
-      onMarketing: (on) => setState(() => _marketing = on),
+    _boxes.box(
+      _Box.currency.name,
+      ProfilePreferences(
+        form: preferences.whenData((form) => _with(form!, currency: _currency, marketing: _marketing)),
+        error: _boxes[_Box.currency.name],
+        onCurrency: (code) => _change(_Box.currency, () => _currency = code),
+        onMarketing: (on) => setState(() => _marketing = on),
+      ),
     ),
   ];
 
@@ -391,46 +363,52 @@ class _ProfileState extends ConsumerState<_Profile> {
     int lines = 1,
     TextCapitalization capitals = TextCapitalization.none,
     String? autofill,
-  }) => AppField(
-    key: _places[box],
-    label: label,
-    optional: optional,
-    controller: _texts[box]!,
-    focus: _focus[box],
-    error: _errors[box],
-    attempt: _attempt,
-    lines: lines,
-    capitals: capitals,
-    autofill: autofill == null ? null : [autofill],
-    action: next == null ? null : TextInputAction.next,
-    onChanged: (_) => _change(box),
-    // Past what is not typed: the country, and the button under an address that is not verified yet.
-    onSubmitted: next == null ? null : (_) => _focus[next]!.requestFocus(),
+  }) => _boxes.box(
+    box.name,
+    AppField(
+      label: label,
+      optional: optional,
+      controller: _texts[box]!,
+      focus: _boxes.focusOf(box.name),
+      error: _boxes[box.name],
+      attempt: _boxes.attempt,
+      lines: lines,
+      capitals: capitals,
+      autofill: autofill == null ? null : [autofill],
+      action: next == null ? null : TextInputAction.next,
+      onChanged: (_) => _change(box),
+      // Past what is not typed: the country, and the button under an address that is not verified yet.
+      onSubmitted: next == null ? null : (_) => _boxes.focusOf(next.name).requestFocus(),
+    ),
   );
 
-  Widget _phoneBox(String label, {_Box? next}) => PhoneField(
-    key: _places[_Box.phone],
-    label: label,
-    optional: true,
-    value: _phone,
-    country: _country,
-    focus: _focus[_Box.phone],
-    error: _errors[_Box.phone],
-    attempt: _attempt,
-    action: next == null ? TextInputAction.done : TextInputAction.next,
-    onChanged: (number) => _change(_Box.phone, () => _phone = number),
-    onSubmitted: next == null ? null : (_) => _focus[next]!.requestFocus(),
+  Widget _phoneBox(String label, {_Box? next}) => _boxes.box(
+    _Box.phone.name,
+    PhoneField(
+      label: label,
+      optional: true,
+      value: _phone,
+      country: _country,
+      focus: _boxes.focusOf(_Box.phone.name),
+      error: _boxes[_Box.phone.name],
+      attempt: _boxes.attempt,
+      action: next == null ? TextInputAction.done : TextInputAction.next,
+      onChanged: (number) => _change(_Box.phone, () => _phone = number),
+      onSubmitted: next == null ? null : (_) => _boxes.focusOf(next.name).requestFocus(),
+    ),
   );
 
-  Widget _countryBox(String label, {String? note}) => CountryField(
-    key: _places[_Box.country],
-    label: label,
-    country: _country,
-    offered: ref.watch(profileCountriesProvider).value,
-    note: note,
-    error: _errors[_Box.country],
-    attempt: _attempt,
-    onChanged: (code) => _change(_Box.country, () => _country = code),
+  Widget _countryBox(String label, {String? note}) => _boxes.box(
+    _Box.country.name,
+    CountryField(
+      label: label,
+      country: _country,
+      offered: ref.watch(profileCountriesProvider).value,
+      note: note,
+      error: _boxes[_Box.country.name],
+      attempt: _boxes.attempt,
+      onChanged: (code) => _change(_Box.country, () => _country = code),
+    ),
   );
 }
 

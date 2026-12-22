@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/common/order_fields.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -27,7 +29,6 @@ class OrderDetailsStep extends ConsumerWidget {
     this.form, {
     required this.head,
     required this.boxes,
-    required this.attempt,
     required this.slot,
     required this.controller,
     required this.onContinue,
@@ -36,8 +37,7 @@ class OrderDetailsStep extends ConsumerWidget {
 
   final OrderFormOpen form;
   final Widget head;
-  final OrderBoxes boxes;
-  final int attempt;
+  final FormBoxes boxes;
   final UploadSlot slot;
   final OrderFormController controller;
   final VoidCallback onContinue;
@@ -51,101 +51,105 @@ class OrderDetailsStep extends ConsumerWidget {
     // In the order in which `firstBox` looks for a message.
     final entries = [
       if (choosesQuantity)
-        KeyedSubtree(
-          key: boxes.placeOf(quantityBox),
-          child: QuantityBox(
+        boxes.box(
+          quantityBox,
+          QuantityBox(
             rule: draft.rule,
             value: draft.quantityText,
             focus: boxes.focusOf(quantityBox),
             error: messages[quantityBox],
-            attempt: attempt,
+            attempt: boxes.attempt,
             onChanged: controller.setQuantity,
           ),
         ),
       for (final field in fields)
-        KeyedSubtree(
-          key: boxes.placeOf(inputBox(field.key)),
-          child: OrderFieldBox(
+        boxes.box(
+          inputBox(field.key),
+          OrderFieldBox(
             field: field,
             value: draft.values[field.key] ?? '',
             focus: boxes.focusOf(inputBox(field.key)),
             error: messages[inputBox(field.key)],
-            attempt: attempt,
+            attempt: boxes.attempt,
             onChanged: (typed) => controller.setField(field.key, typed),
           ),
         ),
       if (draft.takesFile)
-        KeyedSubtree(
-          key: boxes.placeOf(fileBox),
-          child: OrderFileBox(
+        boxes.box(
+          fileBox,
+          OrderFileBox(
             slot: slot,
             // A service that also asks for texts can be ordered with them alone.
             required: fields.isEmpty,
             error: messages[fileBox],
-            attempt: attempt,
+            attempt: boxes.attempt,
             onStored: controller.setFile,
           ),
         ),
     ];
-    return OrderStepFrame(
-      form: form,
+    return FormFrame(
+      padding: orderStepPadding,
+      refusal: orderRefusal(context, ref, form),
       button: AppButton('Continue to payment', after: LucideIcons.arrowRight, onTap: onContinue),
-      children: [
-        Surface(padding: const EdgeInsets.all(14), child: head),
-        const SizedBox(height: 12),
-        if (entries.isNotEmpty) ...[
-          Surface(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, entry) in entries.indexed) ...[
-                  if (index > 0)
-                    Container(
-                      height: 1,
-                      margin: const EdgeInsets.only(top: 16, bottom: 14),
-                      color: context.colors.line,
-                    ),
-                  entry,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Surface(padding: const EdgeInsets.all(14), child: head),
+          const SizedBox(height: 12),
+          if (entries.isNotEmpty) ...[
+            Surface(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, entry) in entries.indexed) ...[
+                    if (index > 0)
+                      Container(
+                        height: 1,
+                        margin: const EdgeInsets.only(top: 16, bottom: 14),
+                        color: context.colors.line,
+                      ),
+                    entry,
+                  ],
                 ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          Surface(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            child: OrderRows([
+              if (service.delivery.time.isNotEmpty) ValueRow('Delivery time', service.delivery.time),
+              if (draft.rule.mode is ExactQuantity) ValueRow('Quantity', draft.rule.ruleText),
+              if (draft.quantity == 1)
+                ValueRow('Your price', moneyText(ref, service.price))
+              else ...[
+                ValueRow('Your price per unit', moneyText(ref, service.price)),
+                ValueRow('Total', moneyText(ref, draft.total)),
+              ],
+            ]),
+          ),
+          if (service.info.isNotEmpty || references.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            RowGroup(
+              children: [
+                if (service.info.isNotEmpty)
+                  LinkRow(
+                    icon: LucideIcons.info,
+                    title: 'About this service',
+                    onTap: () => unawaited(_showAbout(context, service.info)),
+                  ),
+                if (references.isNotEmpty)
+                  LinkRow(
+                    icon: LucideIcons.fileText,
+                    title: 'Reference lists',
+                    onTap: () => unawaited(_showReferences(context, references)),
+                  ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
+          ],
         ],
-        Surface(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-          child: OrderRows([
-            if (service.delivery.time.isNotEmpty) ValueRow('Delivery time', service.delivery.time),
-            if (draft.rule.mode is ExactQuantity) ValueRow('Quantity', draft.rule.ruleText),
-            if (draft.quantity == 1)
-              ValueRow('Your price', moneyText(ref, service.price))
-            else ...[
-              ValueRow('Your price per unit', moneyText(ref, service.price)),
-              ValueRow('Total', moneyText(ref, draft.total)),
-            ],
-          ]),
-        ),
-        if (service.info.isNotEmpty || references.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          RowGroup(
-            children: [
-              if (service.info.isNotEmpty)
-                LinkRow(
-                  icon: LucideIcons.info,
-                  title: 'About this service',
-                  onTap: () => unawaited(_showAbout(context, service.info)),
-                ),
-              if (references.isNotEmpty)
-                LinkRow(
-                  icon: LucideIcons.fileText,
-                  title: 'Reference lists',
-                  onTap: () => unawaited(_showReferences(context, references)),
-                ),
-            ],
-          ),
-        ],
-      ],
+      ),
     );
   }
 }

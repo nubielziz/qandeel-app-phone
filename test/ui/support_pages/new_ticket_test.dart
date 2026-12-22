@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/app/ui/common/security_check.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/core/antibot/turnstile_check.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
@@ -389,10 +391,11 @@ void main() {
       await screen.type(_in(_email), 'lina@example.com');
       await write(screen);
       await screen.tap(_send);
-      final form = screen.tester.state<ScrollableState>(find.byType(Scrollable).first).position..jumpTo(0);
+      screen.tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
       screen.security.state.value = TurnstileState.needsPerson;
       await screen.pass(800);
-      expect(form.pixels, form.maxScrollExtent);
+      final check = screen.tester.getRect(find.byType(SecurityCheckCard));
+      expect(check.bottom, lessThan(screen.tester.getTopLeft(find.byType(BottomBar)).dy));
       expect(find.textContaining('Tap the box').hitTestable(), findsOneWidget);
       expect(_subject.hitTestable(), findsNothing);
       token.complete();

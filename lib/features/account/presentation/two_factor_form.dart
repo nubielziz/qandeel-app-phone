@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/once.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -8,7 +10,6 @@ import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
-import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/features/account/domain/security.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,6 +49,8 @@ class TwoFactorForm extends StatefulWidget {
 
   /// False while there is nothing to send a code for.
   final bool hasButton;
+
+  /// What scrolls.
   final Widget Function(BuildContext context, Widget codeField) builder;
 
   @override
@@ -56,33 +59,20 @@ class TwoFactorForm extends StatefulWidget {
 
 class _TwoFactorFormState extends State<TwoFactorForm> {
   static const _digits = 6;
+  static const _box = 'code';
 
   final _code = _CodeController();
-  final _focus = FocusNode();
-
-  /// What is wrong with the code that was sent. It goes with the first digit of the next one.
-  String? _error;
-  int _attempt = 0;
+  final _boxes = FormBoxes(const [_box]);
 
   bool get _isWhole => _code.text.length == _digits;
-
-  static FieldFailure? _aboutCode(Failure? failure) => switch (failure) {
-    ApiFailure(:final fields) ||
-    ValidationFailure(:final fields) => fields.where((field) => field.field == 'code').firstOrNull,
-    _ => null,
-  };
 
   @override
   void didUpdateWidget(TwoFactorForm old) {
     super.didUpdateWidget(old);
     if (identical(old.failure, widget.failure)) return;
-    final refused = _aboutCode(widget.failure);
-    _error = refused == null ? null : fieldText(refused);
-    if (refused == null) return;
-    _attempt++;
+    _boxes.follow(widget.failure);
     // A refused code never works later.
-    _code.clear();
-    _focus.requestFocus();
+    if (_boxes[_box] != null) _code.clear();
   }
 
   void _send() {
@@ -92,50 +82,37 @@ class _TwoFactorFormState extends State<TwoFactorForm> {
   @override
   void dispose() {
     _code.dispose();
-    _focus.dispose();
+    _boxes.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Over the keyboard, large letters leave room for the note or for the boxes, not for both.
-    final hasNote = !context.largeText || MediaQuery.viewInsetsOf(context).bottom == 0;
-    return AppPage(
-      bar: widget.bar,
-      bottom: widget.hasButton
-          ? BottomBar(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Refusal.of(
-                    _aboutCode(widget.failure) == null ? widget.failure : null,
-                    padding: const EdgeInsets.only(bottom: 12),
-                  ),
-                  AppButton(widget.button, kind: widget.kind, busy: widget.busy, onTap: _isWhole ? _send : null),
-                  if (hasNote) ...[
-                    const SizedBox(height: 9),
-                    Text(
-                      widget.note,
-                      textAlign: TextAlign.center,
-                      style: AppType.caption.copyWith(color: context.colors.inkFaint),
-                    ),
-                  ],
-                ],
-              ),
-            )
-          : null,
-      child: widget.builder(
-        context,
+    final content = widget.builder(
+      context,
+      _boxes.box(
+        _box,
         _CodeField(
           controller: _code,
-          focus: _focus,
-          error: _error,
-          attempt: _attempt,
-          onChanged: () => setState(() => _error = null),
+          focus: _boxes.focusOf(_box),
+          error: _boxes[_box],
+          attempt: _boxes.attempt,
+          onChanged: () => setState(() => _boxes.changed(_box)),
           onSubmitted: _send,
         ),
       ),
+    );
+    return AppPage(
+      bar: widget.bar,
+      child: widget.hasButton
+          ? FormFrame(
+              padding: EdgeInsets.zero,
+              refusal: Refusal.of(_boxes.refusal),
+              button: AppButton(widget.button, kind: widget.kind, busy: widget.busy, onTap: _isWhole ? _send : null),
+              last: Text(widget.note),
+              child: content,
+            )
+          : SingleChildScrollView(child: content),
     );
   }
 }
@@ -180,7 +157,6 @@ class _CodeField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final letters = MediaQuery.textScalerOf(context);
     return Shake(
       signal: error == null ? null : (error, attempt),
       child: Column(
@@ -211,8 +187,6 @@ class _CodeField extends StatelessWidget {
                         inputFormatters: [TextInputFormatter.withFunction(_onlyDigits)],
                         onChanged: (_) => onChanged(),
                         onSubmitted: (_) => onSubmitted(),
-                        // The name over the boxes and the remark under them stay in sight too.
-                        scrollPadding: EdgeInsets.only(top: letters.scale(28), bottom: letters.scale(72)),
                         // The boxes show the digits and the place of the next one.
                         style: AppType.input.copyWith(color: Colors.transparent),
                         showCursor: false,
