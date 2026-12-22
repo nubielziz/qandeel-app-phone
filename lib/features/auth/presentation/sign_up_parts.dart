@@ -157,21 +157,6 @@ class _FormScrollState extends State<FormScroll> {
   );
 }
 
-/// The refusal over the button of a form. With large text on a small phone it scrolls, so that it is never higher than
-/// [height] and the button keeps its place.
-class RefusalRoom extends StatelessWidget {
-  const RefusalRoom(this.failure, {required this.height, super.key});
-
-  final Failure? failure;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(maxHeight: height),
-    child: SingleChildScrollView(child: Refusal.of(failure, padding: const EdgeInsets.only(bottom: 14))),
-  );
-}
-
 /// The bar under a form: why it was refused, its button, and a last line that gives its room to the keyboard.
 class FormBar extends StatelessWidget {
   const FormBar({required this.refusal, required this.button, super.key, this.last});
@@ -188,7 +173,12 @@ class FormBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          RefusalRoom(refusal, height: (MediaQuery.sizeOf(context).height - keyboard) / 3),
+          // With large text on a small phone it scrolls, so that the boxes keep some room too.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: (MediaQuery.sizeOf(context).height - keyboard) / 3),
+            child: SingleChildScrollView(child: Refusal.of(refusal)),
+          ),
+          Opening(child: refusal == null ? null : const SizedBox(height: 14, width: double.infinity)),
           button,
           if (last case final last?)
             Opening(

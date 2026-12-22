@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/code_boxes.dart';
 import 'package:imei_hub/app/ui/parts/keypad.dart';
+import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/auth/presentation/new_password_page.dart';
 import 'package:imei_hub/features/auth/presentation/two_step_page.dart';
@@ -46,7 +47,7 @@ void main() {
       page: TwoStepPage.new,
       after: (screen) async {
         await _press(screen, '482913');
-        await screen.tap(find.text('Verify and sign in'));
+        await screen.tester.tap(find.text('Verify and sign in'));
       },
     );
 
@@ -59,7 +60,7 @@ void main() {
       page: TwoStepPage.new,
       after: (screen) async {
         await _press(screen, '482913');
-        await screen.tap(find.text('Verify and sign in'));
+        await screen.tester.tap(find.text('Verify and sign in'));
       },
     );
 
@@ -123,6 +124,13 @@ void main() {
       await _press(screen, '4');
       await screen.pass();
       expect(find.text(sentence), findsNothing);
+
+      int attempt() => screen.tester.widget<CodeBoxes>(find.byType(CodeBoxes)).attempt;
+      final before = attempt();
+      await _press(screen, '11111');
+      await screen.tap(button);
+      expect(find.text(sentence), findsOneWidget);
+      expect(attempt(), before + 1, reason: 'the boxes shake again');
       expect(sessionOf(screen), isA<SignInPending>());
     });
 
@@ -165,10 +173,22 @@ void main() {
       expect(sessionOf(screen), isA<SignedOut>());
     });
 
-    testScreen('a phone on its side scrolls to the keys', (screen) async {
+    testScreen('a phone on its side shows the boxes beside the keys, and why nothing was sent', (screen) async {
       await open(screen);
-      await screen.tap(find.descendant(of: find.byType(Keypad), matching: find.text('0')));
-      expect(code(screen), '0');
+      screen.api.on('POST', _codeRoute, (_) => FakeReply.unreachable());
+      await _press(screen, '482913');
+      await screen.tester.tap(button);
+      await screen.pass();
+      for (final part in [
+        find.byType(CodeBoxes),
+        find.byType(Keypad),
+        find.textContaining('Could not reach the server'),
+      ]) {
+        final place = screen.tester.getRect(part);
+        expect(place.top, greaterThan(screen.tester.getBottomLeft(find.byType(TopBar)).dy), reason: '$part');
+        expect(place.bottom, lessThan(412), reason: '$part');
+      }
+      expect(code(screen), '482913');
     }, size: const Size(915, 412));
   });
 
@@ -220,6 +240,11 @@ void main() {
       expect(find.text('The two passwords do not match.'), findsOneWidget);
       expect(hasFocus(screen, 'Confirm new password'), isTrue);
       expect(screen.api.sent('POST', _passwordRoute), isEmpty);
+
+      // The first box can be the one with the mistake.
+      await screen.type(box('New password'), 'Orchard-Lantern');
+      await screen.pass();
+      expect(find.text('The two passwords do not match.'), findsNothing);
     });
 
     testScreen('that the server finds weak says so under its box', (screen) async {

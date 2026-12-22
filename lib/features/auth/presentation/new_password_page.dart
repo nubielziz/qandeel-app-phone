@@ -78,7 +78,12 @@ class _NewPasswordPageState extends ConsumerState<NewPasswordPage> {
                   secret: true,
                   action: TextInputAction.next,
                   autofill: const [AutofillHints.newPassword],
-                  onChanged: (_) => setState(() => _answer.changed('password')),
+                  // Whether both are alike is open again too.
+                  onChanged: (_) => setState(
+                    () => _answer
+                      ..changed('password')
+                      ..changed('confirm'),
+                  ),
                   // The next stop of the keyboard would be the eye of this box.
                   onSubmitted: (_) => _focus['confirm']!.requestFocus(),
                 ),

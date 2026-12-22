@@ -80,7 +80,6 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
   Widget build(BuildContext context) {
     ref.listen(signUpProvider, (_, state) => _answered(state));
     final busy = ref.watch(signUpProvider).isRunning;
-    final PersonDetails(:country) = _details;
     return AppPage(
       bar: const TopBar(''),
       bottom: FormBar(
@@ -120,7 +119,7 @@ class _SignUpPageState extends ConsumerState<SignUpPage> {
                   autofill: const [AutofillHints.email],
                   onChanged: (_) => setState(() => _answer.changed('email')),
                   // The country is chosen in a sheet. Once it is, the next box to type in is the phone number.
-                  onSubmitted: (_) => country.isEmpty ? null : _focus['phone']!.requestFocus(),
+                  onSubmitted: (_) => _details.country.isEmpty ? null : _focus['phone']!.requestFocus(),
                 ),
               ),
               const SizedBox(height: 14),
