@@ -62,6 +62,9 @@ final class UnreadTicketsController extends Notifier<bool> {
   bool _reading = false;
   bool _again = false;
 
+  /// What the stream said while the read under way was asked: its answer can be older.
+  List<TicketEvent> _heard = [];
+
   /// After a 401 or 403 a navigation asks nothing more: only a return to the app or the open stream does.
   bool _refused = false;
 
@@ -111,13 +114,14 @@ final class UnreadTicketsController extends Notifier<bool> {
     final life = _life;
     do {
       _again = false;
+      final heard = _heard = [];
       final fetch = _fetch;
       if (fetch == null) break;
       try {
         final unread = await fetch(life);
         if (life.isCancelled) return;
         _refused = false;
-        _show(unread);
+        _show(heard.fold(unread, unreadAfter));
       } on Failure catch (failure) {
         if (life.isCancelled) return;
         if (failure case ApiFailure(status: 401 || 403)) _refused = true;
@@ -133,8 +137,7 @@ final class UnreadTicketsController extends Notifier<bool> {
   }
 
   void _on(TicketEvent event) {
-    // The answer that is on its way can be older than this event.
-    if (_reading) _again = true;
+    if (_reading) _heard.add(event);
     if (_unread case final unread?) _show(unreadAfter(unread, event));
   }
 }
