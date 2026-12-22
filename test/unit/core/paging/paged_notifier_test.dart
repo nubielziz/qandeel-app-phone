@@ -299,6 +299,29 @@ void main() {
       expect(state().items, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
     });
 
+    test('keeps as many rows as arrived by themselves too', () async {
+      all = [-1, 0, ...all];
+      list().edit((items) => [-1, 0, ...items]);
+      await list().reread();
+      expect(reads, [(0, 7), (7, 1)]);
+      expect(state().items, [-1, 0, 1, 2, 3, 4, 5, 6]);
+      await list().loadMore();
+      expect(state().items, [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    });
+
+    test('ends at an empty piece, whatever total comes with it', () async {
+      await list().loadMore();
+      reads.clear();
+      fetch = (start, limit, _) async {
+        reads.add((start, limit));
+        return start == 0 ? slice(all, 0, limit) : const Page(items: [], total: 12);
+      };
+      await list().reread();
+      expect(reads, [(0, 7), (7, 2)]);
+      expect(state().items, [1, 2, 3, 4, 5, 6, 7]);
+      expect((state().total, state().hasMore), (7, false));
+    });
+
     test('asks in pieces for more rows than the API gives at once', () async {
       await list().loadMore();
       reads.clear();

@@ -83,10 +83,14 @@ abstract class CachedNotifier<T> extends AsyncNotifier<T> {
   /// Null until what it depends on is known.
   CachedResource<T>? _resource;
 
+  /// The newest answer of [_renew], with what it was read from.
+  (CachedResource<T>, T)? _renewed;
+
   @override
   Future<T> build() async {
     final ref = this.ref;
     _resource = null;
+    _renewed = null;
     ref.listen(appActiveProvider, (_, active) {
       if (_resource case final resource? when active && resource.isOlderThan(maxAge)) unawaited(_renew(resource));
     });
@@ -96,7 +100,15 @@ abstract class CachedNotifier<T> extends AsyncNotifier<T> {
     if (!ref.mounted) throw const CancelledFailure();
     _resource = resource;
     final copy = await resource.stored();
-    if (copy == null) return resource.refresh();
+    if (copy == null) {
+      try {
+        return await resource.refresh();
+      } on Failure {
+        // The person came back to the app meanwhile, and that read worked.
+        if (_renewed case (final source, final value) when identical(source, resource)) return value;
+        rethrow;
+      }
+    }
     if (resource.isOlderThan(maxAge)) unawaited(Future.microtask(() => _renew(resource)));
     return copy;
   }
@@ -110,7 +122,10 @@ abstract class CachedNotifier<T> extends AsyncNotifier<T> {
   Future<Failure?> _renew(CachedResource<T> resource) async {
     try {
       final value = await resource.refresh();
-      if (ref.mounted && identical(resource, _resource)) state = AsyncData(value);
+      if (ref.mounted && identical(resource, _resource)) {
+        _renewed = (resource, value);
+        state = AsyncData(value);
+      }
       return null;
     } on Failure catch (failure, stack) {
       // The state first: reading it runs a `build` that waits, which may take another resource.
