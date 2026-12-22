@@ -341,13 +341,11 @@ void main() {
       expect(find.text('Finished'), findsOne);
     });
 
-    testScreen('without orders finds the ways to the first one', (screen) async {
+    testScreen('without orders finds the way to the first one', (screen) async {
       await screen.enterCustomer(const []);
       await screen.show(ordersTab());
       expect(find.text('All'), findsNothing);
-      await screen.tap(find.text('Scan an IMEI'));
       await screen.tap(find.text('Browse services'));
-      expect(screen.routes.scans, 1);
       expect(screen.routes.visited, const [AppDestination.services()]);
     });
 

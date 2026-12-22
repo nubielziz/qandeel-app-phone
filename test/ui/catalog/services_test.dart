@@ -126,14 +126,12 @@ void main() {
       expect(find.textContaining('Griffin-Unlocker'), findsNothing);
     });
 
-    testScreen('leads to the search, the camera and a service', (screen) async {
+    testScreen('leads to the search and a service', (screen) async {
       openShop(screen);
       await screen.show(servicesTab());
       await screen.tap(find.text('Search or enter an IMEI'));
-      await screen.tap(find.bySemanticsLabel('Scan an IMEI').first);
       await screen.tap(find.textContaining('Apple All iPhone'));
       expect(screen.routes.searches, ['']);
-      expect(screen.routes.scans, 1);
       expect(screen.routes.services.single.service.id, 11);
       expect(screen.routes.services.single.imei, isNull);
       expect(screen.routes.services.single.heroTag, isNotNull);

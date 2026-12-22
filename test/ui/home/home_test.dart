@@ -124,9 +124,7 @@ void main() {
       ]);
 
       await press(screen, find.text('Search or enter an IMEI'));
-      await press(screen, find.descendant(of: find.byType(HomeHead), matching: find.bySemanticsLabel('Scan an IMEI')));
       expect(screen.routes.searches, ['']);
-      expect(screen.routes.scans, 1);
     });
 
     testScreen('shows the running orders of a merchant only', (screen) async {

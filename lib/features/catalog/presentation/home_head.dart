@@ -264,7 +264,7 @@ class _Brand extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     header: true,
     namesRoute: true,
-    label: 'IMEI-HUB',
+    label: 'Home',
     child: Row(
       children: [
         Image.asset('assets/images/logo-mark-inverse.webp', width: 43, height: 32, excludeFromSemantics: true),
@@ -600,7 +600,7 @@ class _RunningOrders extends ConsumerWidget {
   }
 }
 
-/// Leads to the search and to the camera.
+/// Leads to the search.
 class _SearchBox extends StatelessWidget {
   const _SearchBox();
 
@@ -620,46 +620,25 @@ class _SearchBox extends StatelessWidget {
       ),
       child: CustomPaint(
         foregroundPainter: TopLight(_radius, colors.sheen),
-        child: Row(
-          children: [
-            Expanded(
-              child: Pressable(
-                onTap: () => Go.of(context).search(),
-                radius: _radius,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 60),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 6, 8, 6),
-                    child: Row(
-                      children: [
-                        AppIcon(LucideIcons.search, size: 21, color: colors.ink),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Search or enter an IMEI',
-                            style: AppType.body.copyWith(fontWeight: FontWeight.w500, color: colors.inkFaint),
-                          ),
-                        ),
-                      ],
-                    ),
+        child: Pressable(
+          onTap: () => Go.of(context).search(),
+          radius: _radius,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 60),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+            child: Row(
+              children: [
+                AppIcon(LucideIcons.search, size: 21, color: colors.ink),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Search or enter an IMEI',
+                    style: AppType.body.copyWith(fontWeight: FontWeight.w500, color: colors.inkFaint),
                   ),
                 ),
-              ),
+              ],
             ),
-            Pressable(
-              onTap: () => Go.of(context).scan(),
-              label: 'Scan an IMEI',
-              radius: BorderRadius.circular(15),
-              child: Container(
-                width: 48,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: colors.accentSoft, borderRadius: BorderRadius.circular(15)),
-                child: AppIcon(LucideIcons.scanLine, size: 22, color: colors.accentInk),
-              ),
-            ),
-            const SizedBox(width: 6),
-          ],
+          ),
         ),
       ),
     );

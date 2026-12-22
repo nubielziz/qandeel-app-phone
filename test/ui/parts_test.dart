@@ -550,45 +550,10 @@ void main() {
     });
   });
 
-  group('IMEI', () {
-    List<double> shown(WidgetTester tester) => [
-      for (final digit in tester.widgetList<Opacity>(
-        find.descendant(of: find.byType(ImeiBoxes), matching: find.byType(Opacity)),
-      ))
-        digit.opacity,
-    ];
-
-    testWidgets('it is read as one number, digit by digit', (tester) async {
-      usePhone(tester);
-      await tester.pumpWidget(_column(const [ImeiBoxes(_imei)]));
-      expect(_spoken(tester), ['IMEI 3 5 3 0 1 2 3 4 5 6 7 8 9 0 1']);
-      expect(shown(tester), everyElement(1));
-    });
-
-    testWidgets('the digits land from left to right, and again for another number', (tester) async {
-      usePhone(tester);
-      await tester.pumpWidget(_column(const [ImeiBoxes(_imei, lands: true)]));
-      await _run(tester, Motion.digitStep * 8);
-      final half = shown(tester);
-      expect(half.first, greaterThan(0.9));
-      expect(half.last, 0);
-      for (var i = 1; i < half.length; i++) {
-        expect(half[i], lessThanOrEqualTo(half[i - 1]));
-      }
-
-      await tester.pumpWidget(_column(const [ImeiBoxes(_otherImei, lands: true)]));
-      expect(shown(tester), everyElement(0));
-      await _run(tester, const Duration(seconds: 1));
-      expect(shown(tester), everyElement(1));
-    });
-
-    testWidgets('without animations every digit is there at once', (tester) async {
-      usePhone(tester, stillMotion: true);
-      for (final imei in [_imei, _otherImei]) {
-        await tester.pumpWidget(_column([ImeiBoxes(imei, lands: true)]));
-        expect(shown(tester), everyElement(1));
-      }
-    });
+  testWidgets('an IMEI is read as one number, digit by digit', (tester) async {
+    usePhone(tester);
+    await tester.pumpWidget(_column(const [ImeiBoxes(_imei)]));
+    expect(_spoken(tester), ['IMEI 3 5 3 0 1 2 3 4 5 6 7 8 9 0 1']);
   });
 
   group('Cards and messages', () {
@@ -629,7 +594,7 @@ void main() {
       await tester.pumpWidget(
         _column([
           StageMessage(
-            icon: LucideIcons.scanLine,
+            icon: LucideIcons.listOrdered,
             title: 'No orders yet',
             text: 'Pick a service.',
             reference: 'Reference 4f1c',
@@ -675,7 +640,7 @@ void main() {
       AppField(controller: text, label: 'Email address', error: changed ? _problem : null),
       SwitchRow(title: 'Hide my balance', on: changed, onChanged: (_) {}),
       BellButton(unread: changed ? 1 : 0, onTap: () {}),
-      ImeiBoxes(changed ? _imei : _otherImei, lands: true),
+      ImeiBoxes(changed ? _imei : _otherImei),
       const Breathing(label: 'Loading', child: Bone()),
       const Expanded(child: NoticeHost(child: SizedBox.expand())),
     ]);

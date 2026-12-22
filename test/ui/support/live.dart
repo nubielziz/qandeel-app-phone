@@ -38,10 +38,6 @@ final class RecordingRoutes implements AppRoutes {
   final List<({int serviceId, String? imei, int? quantity})> ordersAgain = [];
   final List<({PlacedOrder order, Rect? from})> placedOrders = [];
   final List<String> searches = [];
-  int scans = 0;
-
-  /// What the camera finds for a box of a form.
-  String? scanned;
 
   @override
   void to(AppDestination destination, {bool replace = false}) {
@@ -66,12 +62,6 @@ final class RecordingRoutes implements AppRoutes {
 
   @override
   void search({String text = ''}) => searches.add(text);
-
-  @override
-  void scan() => scans++;
-
-  @override
-  Future<String?> scanImei() async => scanned;
 }
 
 final class FakePhone implements Phone {
@@ -135,7 +125,6 @@ final class FakeOwnerCheck implements OwnerCheck {
 
 final class FakeFileChoice implements FileChoice {
   UploadFile? photo;
-  String? photoPath;
   List<UploadFile> files = const [];
   ChoiceFailure? failure;
 
@@ -146,9 +135,6 @@ final class FakeFileChoice implements FileChoice {
 
   @override
   Future<UploadFile?> pickPhoto() async => _give(photo);
-
-  @override
-  Future<String?> pickPhotoPath() async => _give(photoPath);
 
   @override
   Future<List<UploadFile>> pickFiles({List<String> mimeTypes = const [], bool several = false}) async => _give(files);

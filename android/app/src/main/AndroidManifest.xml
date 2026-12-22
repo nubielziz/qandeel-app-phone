@@ -3,9 +3,6 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- The fingerprint that opens the app and confirms a payment. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
-    <!-- The camera only reads an IMEI or takes a picture: a tablet without one still runs the app. -->
-    <uses-feature android:name="android.hardware.camera" android:required="false"/>
-    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <application
         android:label="IMEI-HUB"
         android:name="${applicationName}"

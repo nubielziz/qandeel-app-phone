@@ -137,7 +137,7 @@ class _Needs extends StatelessWidget {
 
   /// What to type, as the order form checks it. A free text has no rule to tell.
   static String? _noteOf(OrderField field) => switch (field.type) {
-    OrderFieldType.imei => '15 digits, scan it or type it',
+    OrderFieldType.imei => '15 digits, type or paste it',
     OrderFieldType.imeiBulk => 'One IMEI per line, up to $maxImeis',
     OrderFieldType.imeisv => '16 digits',
     OrderFieldType.serial => field.required ? '5 to 30 letters and digits' : 'The serial number, if you have it',

@@ -3,7 +3,7 @@ import 'package:imei_hub/app/ui/motion/motion.dart';
 
 /// Repeats an animation while its part is on screen.
 ///
-/// Only loading, scanning and waiting may loop. The loop rests under another page, scrolled out of sight, in the background and
+/// Only loading and waiting may loop. The loop rests under another page, scrolled out of sight, in the background and
 /// when animations are off; it then stands at [rest].
 class Loop extends StatefulWidget {
   const Loop({

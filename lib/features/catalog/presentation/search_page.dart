@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
-import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -193,12 +192,7 @@ class _SearchBar extends StatelessWidget {
             ListenableBuilder(
               listenable: controller,
               builder: (context, _) => controller.text.isEmpty
-                  ? AppIconButton(
-                      LucideIcons.scanLine,
-                      label: 'Scan an IMEI',
-                      color: colors.accentInk,
-                      onTap: Go.of(context).scan,
-                    )
+                  ? const SizedBox(width: 12)
                   : AppIconButton(
                       LucideIcons.x,
                       label: 'Clear the search',

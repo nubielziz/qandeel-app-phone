@@ -1,14 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:flutter/semantics.dart' show OrdinalSortKey;
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/between.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
-import 'package:imei_hub/app/ui/orbit/orbit.dart';
-import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -27,28 +24,15 @@ enum AppTab {
   final LucideIcon icon;
 }
 
-/// The floating bar at the bottom of the tabs, with the scan button in its middle.
+/// The floating bar at the bottom of the tabs.
 class AppNavigationBar extends StatelessWidget {
-  const AppNavigationBar({
-    required this.tab,
-    required this.onTab,
-    required this.onScan,
-    super.key,
-    this.runningOrders = 0,
-  });
+  const AppNavigationBar({required this.tab, required this.onTab, super.key, this.runningOrders = 0});
 
   static const _height = 64.0;
   static const _side = 16.0;
-  static const _ring = 92.0;
-
-  /// How far the scan button and its ring reach over the bar.
-  static const _over = 25.0;
 
   final AppTab tab;
   final ValueChanged<AppTab> onTab;
-
-  /// Null while the camera page is not there.
-  final VoidCallback? onScan;
 
   /// The gold number on the Orders tab.
   final int runningOrders;
@@ -63,18 +47,6 @@ class AppNavigationBar extends StatelessWidget {
     final colors = context.colors;
     final corners = BorderRadius.circular(_height / 2);
     final below = _below(context);
-    // A screen reader goes from left to right: the scan button lies higher and would come first.
-    Widget item(AppTab entry) => Expanded(
-      child: Semantics(
-        sortKey: OrdinalSortKey(entry.index < 2 ? entry.index.toDouble() : entry.index + 1),
-        child: _TabItem(
-          entry,
-          chosen: entry == tab,
-          onTap: () => onTab(entry),
-          count: entry == AppTab.orders ? runningOrders : 0,
-        ),
-      ),
-    );
     return SizedBox(
       height: _height + below + 34,
       child: Stack(
@@ -99,47 +71,36 @@ class AppNavigationBar extends StatelessWidget {
             left: _side,
             right: _side,
             bottom: below,
-            height: _height + _over,
+            height: _height,
             child: Semantics(
               container: true,
               explicitChildNodes: true,
               label: 'Main navigation',
-              child: Stack(
-                alignment: Alignment.topCenter,
-                children: [
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: _height,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.over,
-                        borderRadius: corners,
-                        boxShadow: [
-                          ...colors.floatShadow,
-                          BoxShadow(color: colors.navigationLine, spreadRadius: 1),
-                        ],
-                      ),
-                      child: CustomPaint(
-                        foregroundPainter: TopLight(corners, colors.sheen),
-                        child: Row(
-                          children: [
-                            item(AppTab.home),
-                            item(AppTab.services),
-                            const Expanded(child: SizedBox()),
-                            item(AppTab.orders),
-                            item(AppTab.wallet),
-                          ],
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.over,
+                  borderRadius: corners,
+                  boxShadow: [
+                    ...colors.floatShadow,
+                    BoxShadow(color: colors.navigationLine, spreadRadius: 1),
+                  ],
+                ),
+                child: CustomPaint(
+                  foregroundPainter: TopLight(corners, colors.sheen),
+                  child: Row(
+                    children: [
+                      for (final entry in AppTab.values)
+                        Expanded(
+                          child: _TabItem(
+                            entry,
+                            chosen: entry == tab,
+                            onTap: () => onTab(entry),
+                            count: entry == AppTab.orders ? runningOrders : 0,
+                          ),
                         ),
-                      ),
-                    ),
+                    ],
                   ),
-                  Semantics(
-                    sortKey: const OrdinalSortKey(2),
-                    child: _ScanButton(onTap: onScan),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -169,41 +130,6 @@ class _PillPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PillPainter old) => old.on != on || old.color != color;
-}
-
-class _ScanButton extends StatelessWidget {
-  const _ScanButton({required this.onTap});
-
-  static const _value = AlwaysStoppedAnimation(OrbitValue(260));
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: AppNavigationBar._ring,
-    child: Orbit(
-      size: const Size.square(AppNavigationBar._ring),
-      value: _value,
-      track: null,
-      waits: false,
-      child: Pressable(
-        onTap: onTap,
-        label: 'Scan an IMEI',
-        radius: BorderRadius.circular(29),
-        child: Container(
-          width: 58,
-          height: 58,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: context.colors.primary,
-            shape: BoxShape.circle,
-            boxShadow: AppColors.primaryShadow,
-          ),
-          child: const AppIcon(LucideIcons.scanLine, size: 26, stroke: 2.2, color: AppColors.onPrimary),
-        ),
-      ),
-    ),
-  );
 }
 
 class _TabItem extends StatelessWidget {

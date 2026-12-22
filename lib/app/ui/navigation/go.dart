@@ -43,12 +43,6 @@ abstract interface class AppRoutes {
 
   /// Opens the search, with [text] already typed.
   void search({String text = ''});
-
-  /// Opens the camera to find the services for a phone.
-  void scan();
-
-  /// Opens the camera for a box of a form. Answers the IMEI, or null when it was closed.
-  Future<String?> scanImei();
 }
 
 /// Puts the [AppRoutes] over every page.

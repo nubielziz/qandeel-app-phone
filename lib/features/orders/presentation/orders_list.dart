@@ -332,20 +332,19 @@ class OrderStatusButtons extends StatelessWidget {
   );
 }
 
-/// No order yet: the two ways to the first one.
+/// No order yet: the way to the first one.
 class NoOrders extends StatelessWidget {
   const NoOrders({super.key});
 
   @override
   Widget build(BuildContext context) => StageMessage(
-    icon: LucideIcons.scanLine,
+    icon: LucideIcons.listOrdered,
     title: 'No orders yet',
-    text: 'Scan a device or pick a service. You follow the order here until its result is in.',
+    text: 'Pick a service. You follow the order here until its result is in.',
     actions: [
-      AppButton('Scan an IMEI', icon: LucideIcons.scanLine, kind: ButtonKind.stage, onTap: () => Go.of(context).scan()),
       AppButton(
         'Browse services',
-        kind: ButtonKind.stageQuiet,
+        kind: ButtonKind.stage,
         onTap: () => Go.of(context).to(const AppDestination.services()),
       ),
     ],

@@ -21,9 +21,6 @@ abstract interface class FileChoice {
   /// A picture from the gallery. Android's own picker needs no permission.
   Future<UploadFile?> pickPhoto();
 
-  /// The path of a picture from the gallery, to read a barcode from it.
-  Future<String?> pickPhotoPath();
-
   /// Documents or pictures of these kinds. An empty list takes every kind.
   Future<List<UploadFile>> pickFiles({List<String> mimeTypes = const [], bool several = false});
 }
@@ -44,10 +41,6 @@ final class DeviceFileChoice implements FileChoice {
     final photo = await _camera.pickImage(source: source, maxWidth: 2400, maxHeight: 2400, imageQuality: 88);
     return photo == null ? null : _read(photo);
   });
-
-  @override
-  Future<String?> pickPhotoPath() =>
-      _guarded(() async => (await _camera.pickImage(source: ImageSource.gallery, requestFullMetadata: false))?.path);
 
   @override
   Future<List<UploadFile>> pickFiles({List<String> mimeTypes = const [], bool several = false}) => _guarded(() async {

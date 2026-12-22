@@ -6,8 +6,6 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
-import 'package:imei_hub/app/ui/navigation/go.dart';
-import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
@@ -51,7 +49,6 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
 
   /// A valid IMEI stands in its boxes, until the person wants to type again.
   late bool _boxed = _isImei && isValidImei(widget.value);
-  bool _lands = false;
 
   bool get _isImei => widget.field.type == OrderFieldType.imei;
 
@@ -74,22 +71,8 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
   void _type(String typed) {
     widget.onChanged(typed);
     if (!_isImei || !isValidImei(typed)) return;
-    setState(() {
-      _boxed = true;
-      _lands = false;
-    });
+    setState(() => _boxed = true);
     FocusManager.instance.primaryFocus?.unfocus();
-  }
-
-  Future<void> _scan() async {
-    final imei = await Go.of(context).scanImei();
-    if (imei == null || !mounted) return;
-    _text.text = imei;
-    widget.onChanged(imei);
-    setState(() {
-      _boxed = isValidImei(imei);
-      _lands = _boxed;
-    });
   }
 
   void _edit() {
@@ -150,9 +133,6 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
       formatters: [LengthLimitingTextInputFormatter(input.maxLength)],
       tabular: input.keyboard != FieldKeyboard.text,
       onChanged: _type,
-      end: _isImei && enabled
-          ? AppIconButton(LucideIcons.scanLine, label: 'Scan the IMEI', onTap: () => unawaited(_scan()))
-          : null,
     );
   }
 
@@ -172,7 +152,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
           ],
         ),
         const SizedBox(height: 11),
-        ImeiBoxes(normalizeImei(widget.value), lands: _lands),
+        ImeiBoxes(normalizeImei(widget.value)),
         Opening(
           child: widget.error == null
               ? Padding(
@@ -190,20 +170,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
               : null,
         ),
         Remark(error: widget.error, padding: const EdgeInsets.only(top: 9)),
-        if (widget.enabled) ...[
-          const SizedBox(height: 13),
-          Row(
-            children: [
-              Expanded(
-                child: SoftButton('Scan again', icon: LucideIcons.scanLine, onTap: () => unawaited(_scan())),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SoftButton('Edit', icon: LucideIcons.pencil, onTap: _edit),
-              ),
-            ],
-          ),
-        ],
+        if (widget.enabled) ...[const SizedBox(height: 13), SoftButton('Edit', icon: LucideIcons.pencil, onTap: _edit)],
       ],
     );
   }

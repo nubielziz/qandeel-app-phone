@@ -149,7 +149,7 @@ Widget ordersTab() => AppPage(
         left: 0,
         right: 0,
         bottom: 0,
-        child: AppNavigationBar(tab: AppTab.orders, onTab: (_) {}, onScan: () {}, runningOrders: 2),
+        child: AppNavigationBar(tab: AppTab.orders, onTab: (_) {}, runningOrders: 2),
       ),
     ],
   ),

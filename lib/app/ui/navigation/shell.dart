@@ -7,10 +7,12 @@ import 'package:imei_hub/app/ui/parts/page.dart';
 
 /// The four tabs with the bar under them. A tab is built when it is first opened and keeps its place afterwards.
 class Shell extends StatefulWidget {
-  const Shell({required this.pageOf, super.key, this.onScan, this.runningOrders = 0});
+  const Shell({required this.pageOf, super.key, this.onOpen, this.runningOrders = 0});
 
   final Widget Function(AppTab tab) pageOf;
-  final VoidCallback? onScan;
+
+  /// Runs when the person goes to a tab.
+  final VoidCallback? onOpen;
   final int runningOrders;
 
   static ShellState of(BuildContext context) => context.findAncestorStateOfType<ShellState>()!;
@@ -23,10 +25,13 @@ class ShellState extends State<Shell> {
   AppTab _tab = AppTab.home;
   final Set<AppTab> _opened = {AppTab.home};
 
-  void open(AppTab tab) => setState(() {
-    _tab = tab;
-    _opened.add(tab);
-  });
+  void open(AppTab tab) {
+    setState(() {
+      _tab = tab;
+      _opened.add(tab);
+    });
+    widget.onOpen?.call();
+  }
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -48,7 +53,7 @@ class ShellState extends State<Shell> {
             left: 0,
             right: 0,
             bottom: 0,
-            child: AppNavigationBar(tab: _tab, onTab: open, onScan: widget.onScan, runningOrders: widget.runningOrders),
+            child: AppNavigationBar(tab: _tab, onTab: open, runningOrders: widget.runningOrders),
           ),
         ],
       ),

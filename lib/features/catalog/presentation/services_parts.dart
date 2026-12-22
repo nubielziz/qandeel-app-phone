@@ -16,7 +16,7 @@ import 'package:imei_hub/features/catalog/domain/chosen_categories.dart';
 import 'package:imei_hub/features/catalog/presentation/categories_sheet.dart';
 import 'package:imei_hub/features/shop/domain/service_type.dart';
 
-/// The way to the search of the shop, with the filters and the camera at its end. It shows the [text] searched for.
+/// The way to the search of the shop, with the filters at its end. It shows the [text] searched for.
 class ServicesSearchBox extends StatelessWidget {
   const ServicesSearchBox({
     required this.text,
@@ -24,7 +24,6 @@ class ServicesSearchBox extends StatelessWidget {
     required this.onSearch,
     required this.onClear,
     required this.onFilter,
-    required this.onScan,
     super.key,
   });
 
@@ -35,7 +34,6 @@ class ServicesSearchBox extends StatelessWidget {
   final VoidCallback onSearch;
   final VoidCallback onClear;
   final VoidCallback onFilter;
-  final VoidCallback onScan;
 
   @override
   Widget build(BuildContext context) {
@@ -81,14 +79,6 @@ class ServicesSearchBox extends StatelessWidget {
           if (text.isNotEmpty)
             AppIconButton(LucideIcons.x, label: 'Clear the search', size: 19, color: colors.inkFaint, onTap: onClear),
           _FilterButton(filters: filters, onTap: onFilter),
-          if (text.isEmpty)
-            AppIconButton(
-              LucideIcons.scanLine,
-              label: 'Scan an IMEI',
-              size: 21,
-              color: colors.accentInk,
-              onTap: onScan,
-            ),
           const SizedBox(width: 2),
         ],
       ),

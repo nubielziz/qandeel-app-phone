@@ -25,7 +25,7 @@ Widget servicesTab({ServicesDestination? start}) => AppPage(
         left: 0,
         right: 0,
         bottom: 0,
-        child: AppNavigationBar(tab: AppTab.services, onTab: (_) {}, onScan: () {}, runningOrders: 2),
+        child: AppNavigationBar(tab: AppTab.services, onTab: (_) {}, runningOrders: 2),
       ),
     ],
   ),

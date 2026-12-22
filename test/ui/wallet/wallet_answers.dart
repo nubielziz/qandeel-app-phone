@@ -30,7 +30,7 @@ class WalletTab extends StatelessWidget {
         WalletPage(returnedTopUp: returnedTopUp),
         Align(
           alignment: Alignment.bottomCenter,
-          child: AppNavigationBar(tab: AppTab.wallet, onTab: (_) {}, onScan: () {}, runningOrders: 2),
+          child: AppNavigationBar(tab: AppTab.wallet, onTab: (_) {}, runningOrders: 2),
         ),
       ],
     ),

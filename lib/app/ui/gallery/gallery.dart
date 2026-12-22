@@ -156,7 +156,7 @@ class _Contents extends ConsumerWidget {
                       entry(
                         LucideIcons.listOrdered,
                         'Lists and loading',
-                        'Also notifications and the scan',
+                        'Also notifications',
                         (_) => const ArrivalMotionPage(),
                       ),
                       entry(
@@ -233,7 +233,6 @@ class _Tabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Shell(
-    onScan: () => Navigator.pop(context),
     runningOrders: 2,
     pageOf: (tab) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

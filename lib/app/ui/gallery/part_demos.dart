@@ -339,13 +339,10 @@ class MessagesPage extends StatelessWidget {
     Demo(
       'Nothing here yet',
       builder: (_, _) => const StageMessage(
-        icon: LucideIcons.scanLine,
+        icon: LucideIcons.listOrdered,
         title: 'No orders yet',
-        text: 'Scan a device or pick a service. You follow the order here until its result is in.',
-        actions: [
-          AppButton('Scan an IMEI', onTap: _nothing, icon: LucideIcons.scanLine, kind: ButtonKind.stage),
-          AppButton('Browse services', onTap: _nothing, kind: ButtonKind.stageQuiet),
-        ],
+        text: 'Pick a service. You follow the order here until its result is in.',
+        actions: [AppButton('Browse services', onTap: _nothing, kind: ButtonKind.stage)],
       ),
     ),
     Demo(
@@ -369,7 +366,7 @@ class _NavigationState extends State<_Navigation> {
 
   @override
   Widget build(BuildContext context) =>
-      AppNavigationBar(tab: _tab, onTab: (tab) => setState(() => _tab = tab), onScan: _nothing, runningOrders: 2);
+      AppNavigationBar(tab: _tab, onTab: (tab) => setState(() => _tab = tab), runningOrders: 2);
 }
 
 /// The ring in its stages and sizes, the type and the icons.

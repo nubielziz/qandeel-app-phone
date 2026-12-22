@@ -222,8 +222,6 @@ final class AppColors extends ThemeExtension<AppColors> {
   static const markRefused = Color(0xffdc2626);
 
   static const scrim = Color(0x8f000000);
-  static const scanLine = Color(0xff3987e5);
-  static const scanShade = Color(0x94050506);
 
   final Color page;
 
@@ -314,9 +312,6 @@ final class AppColors extends ThemeExtension<AppColors> {
 
   /// Under the search bar that lies on the edge of the stage.
   List<BoxShadow> get liftShadow => [_shade(liftShade, 14, 32, -12), _shade(liftShadeNear, 2, 6, -2)];
-
-  /// Under the Scan button.
-  static final List<BoxShadow> primaryShadow = [_shade(const Color(0xbf2468c0), 10, 20, -8)];
 
   /// A shadow with the design's blur, which is twice the standard deviation; Flutter counts its radius in another way.
   static BoxShadow _shade(Color color, double down, double blur, double spread) => BoxShadow(

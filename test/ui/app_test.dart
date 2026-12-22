@@ -40,6 +40,14 @@ void main() {
   Future<void> start(WidgetTester tester) =>
       tester.pumpWidget(UncontrolledProviderScope(container: app.container, child: const ImeiHubApp()));
 
+  /// A test of the whole app, which is closed at its end so that nothing of it runs on.
+  void appTest(String name, Future<void> Function(WidgetTester tester) body) => testWidgets(name, (tester) async {
+    await body(tester);
+    await tester.pumpWidget(const SizedBox());
+    app.container.dispose();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   /// Lets answers arrive that are on their way, and the time go by frame by frame.
   Future<void> pass(WidgetTester tester, int milliseconds) async {
     await tester.runAsync(pumpEventQueue);
@@ -80,7 +88,7 @@ void main() {
   group('launch', () {
     double way(WidgetTester tester) => tester.widget<LaunchMark>(find.byType(LaunchMark)).way.value;
 
-    testWidgets('waits for the ring when the session is known first', (tester) async {
+    appTest('waits for the ring when the session is known first', (tester) async {
       usePhone(tester);
       await start(tester);
       expect(way(tester), 0);
@@ -93,7 +101,7 @@ void main() {
       expect(find.byType(WelcomePage), findsOneWidget);
     });
 
-    testWidgets('keeps the ball going around when the ring is drawn first', (tester) async {
+    appTest('keeps the ball going around when the ring is drawn first', (tester) async {
       usePhone(tester);
       final answer = Completer<FakeReply>();
       await restoring(tester, answer.future);
@@ -110,7 +118,7 @@ void main() {
       expect(find.byType(Shell), findsOneWidget);
     });
 
-    testWidgets('stands still without animations and leaves at once', (tester) async {
+    appTest('stands still without animations and leaves at once', (tester) async {
       usePhone(tester, stillMotion: true);
       final answer = Completer<FakeReply>();
       await restoring(tester, answer.future);
@@ -124,7 +132,7 @@ void main() {
       expect(find.byType(Shell), findsOneWidget);
     });
 
-    testWidgets('can be closed in the middle of the ring', (tester) async {
+    appTest('can be closed in the middle of the ring', (tester) async {
       usePhone(tester);
       await start(tester);
       await pass(tester, 300);
@@ -135,7 +143,7 @@ void main() {
   });
 
   group('without an account', () {
-    testWidgets('Welcome leaves out what leads nowhere', (tester) async {
+    appTest('Welcome leaves out what leads nowhere', (tester) async {
       usePhone(tester);
       await tester.pumpWidget(themed(WelcomePage(onBrowse: () {})));
       expect(find.text('Create an account'), findsNothing);
@@ -150,7 +158,7 @@ void main() {
       expect(opened, ['up', 'in']);
     });
 
-    testWidgets('each area says one name, and in the shop the open tab says its own', (tester) async {
+    appTest('each area says one name, and in the shop the open tab says its own', (tester) async {
       usePhone(tester);
       final semantics = tester.ensureSemantics();
       List<String> names() => [
@@ -171,7 +179,7 @@ void main() {
       ('Welcome', WelcomePage, problemReply(401, 'UNAUTHORIZED')),
       ('the unreachable page', UnreachablePage, FakeReply.unreachable()),
     ]) {
-      testWidgets('$name leads to the tabs, also with the largest text on the smallest phone', (tester) async {
+      appTest('$name leads to the tabs, also with the largest text on the smallest phone', (tester) async {
         usePhone(tester, size: smallPhone, text: textSizes.last);
         await restoring(tester, answer);
         await open(tester);
@@ -186,7 +194,7 @@ void main() {
     }
   });
 
-  testWidgets('trying again is busy until the answer is there, and works as often as it takes', (tester) async {
+  appTest('trying again is busy until the answer is there, and works as often as it takes', (tester) async {
     usePhone(tester);
     await restoring(tester, problemReply(500, 'INTERNAL_ERROR'));
     await open(tester);
@@ -195,21 +203,22 @@ void main() {
     for (final (reply, next) in [(problemReply(500, 'INTERNAL_ERROR'), UnreachablePage), (_account(), Shell)]) {
       final answer = Completer<FakeReply>();
       app.api.on('GET', _me, (_) => answer.future);
-      final asked = app.api.requests.length;
+      int asked() => app.api.requests.where((request) => request.path == _me).length;
+      final before = asked();
       await tester.runAsync(() => tester.tap(find.text('Try again')));
       await pass(tester, 300);
       expect(find.bySemanticsLabel('Try again, please wait'), findsOneWidget);
       await tester.runAsync(() => tester.tap(find.text('Try again'), warnIfMissed: false));
       answer.complete(reply);
       await pass(tester, 1000);
-      expect(app.api.requests, hasLength(asked + 1));
+      expect(asked(), before + 1);
       expect(find.byType(next), findsOneWidget);
       expect(find.bySemanticsLabel('Try again, please wait'), findsNothing);
     }
     expect(find.byType(UnreachablePage), findsNothing);
   });
 
-  testWidgets('looking around while trying again keeps the tabs when the account comes', (tester) async {
+  appTest('looking around while trying again keeps the tabs when the account comes', (tester) async {
     usePhone(tester);
     await restoring(tester, FakeReply.unreachable());
     await open(tester);
@@ -232,7 +241,7 @@ void main() {
     void end() =>
         app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 403, code: ApiCodes.accountSuspended));
 
-    testWidgets('closes the pages over the tabs and says once why', (tester) async {
+    appTest('closes the pages over the tabs and says once why', (tester) async {
       usePhone(tester);
       await signIn(tester);
       await open(tester);
@@ -252,9 +261,7 @@ void main() {
       expect(find.text(reason), findsNothing);
     });
 
-    testWidgets('by signing out in the middle of a tab change leads to Welcome, also after looking around', (
-      tester,
-    ) async {
+    appTest('by signing out in the middle of a tab change leads to Welcome, also after looking around', (tester) async {
       usePhone(tester);
       await open(tester);
       await tester.tap(find.text('Browse services'));
@@ -288,7 +295,7 @@ void main() {
       expect(openTab(tester), AppTab.home);
     });
 
-    testWidgets('during the fade before it still ends in the right area', (tester) async {
+    appTest('during the fade before it still ends in the right area', (tester) async {
       usePhone(tester);
       await signIn(tester);
       await open(tester);
@@ -303,7 +310,7 @@ void main() {
     });
   });
 
-  testWidgets('back closes a page, then leads home, and only from there out of the app', (tester) async {
+  appTest('back closes a page, then leads home, and only from there out of the app', (tester) async {
     usePhone(tester);
     final calls = <MethodCall>[];
     final messenger = tester.binding.defaultBinaryMessenger
@@ -402,9 +409,7 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
     });
 
-    testWidgets('tell a screen reader which one is open, how many orders run and that the scan is not there', (
-      tester,
-    ) async {
+    testWidgets('tell a screen reader which one is open and how many orders run', (tester) async {
       usePhone(tester);
       await tester.pumpWidget(shell());
       final home = find.semantics.byLabel(RegExp('^home '));
@@ -418,10 +423,6 @@ void main() {
           isSemantics(isButton: true, isEnabled: true, hasTapAction: true, isSelected: open);
       expect(tester.getSemantics(find.bySemanticsLabel('Orders, 2 running')), tab(open: true));
       expect(tester.getSemantics(find.bySemanticsLabel('Home')), tab(open: false));
-      expect(
-        tester.getSemantics(find.bySemanticsLabel('Scan an IMEI')),
-        isSemantics(isButton: true, isEnabled: false, hasTapAction: false),
-      );
     });
   });
 
@@ -455,7 +456,7 @@ void main() {
       expect(app.jsonStore.values['theme'], '"light"');
     });
 
-    testWidgets('fades over the whole app and turns around from where it is', (tester) async {
+    appTest('fades over the whole app and turns around from where it is', (tester) async {
       usePhone(tester);
       await signIn(tester);
       await open(tester);

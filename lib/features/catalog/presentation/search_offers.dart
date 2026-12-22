@@ -68,26 +68,6 @@ class _Start extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppPage.side),
-        child: Pressable(
-          onTap: Go.of(context).scan,
-          child: Surface(
-            radius: 16,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: Row(
-                children: [
-                  AppIcon(LucideIcons.scanLine, size: 22, color: context.colors.accentInk),
-                  const SizedBox(width: 12),
-                  const Expanded(child: Text('Scan an IMEI', style: AppType.bodyStrong)),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
       if (options.recent.isNotEmpty) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(AppPage.side, 12, AppPage.side, 0),

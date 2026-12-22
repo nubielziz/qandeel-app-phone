@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:imei_hub/app/ui/gallery/demo.dart';
 import 'package:imei_hub/app/ui/gallery/part_demos.dart';
 import 'package:imei_hub/app/ui/gallery/samples.dart';
-import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/arrival.dart';
 import 'package:imei_hub/app/ui/motion/new_row.dart';
@@ -22,7 +21,6 @@ import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
-import 'package:imei_hub/app/ui/parts/scan_frame.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
@@ -310,7 +308,7 @@ class _TouchMotionPageState extends State<TouchMotionPage> {
   );
 }
 
-/// Content that arrives: lists, loading, notifications and the scan.
+/// Content that arrives: lists, loading and notifications.
 class ArrivalMotionPage extends StatelessWidget {
   const ArrivalMotionPage({super.key});
 
@@ -338,12 +336,6 @@ class ArrivalMotionPage extends StatelessWidget {
       'A live notification',
       note: 'The row slides in and the bell swings once',
       builder: (_, _) => const _Notifications(),
-    ),
-    Demo(
-      'Scan',
-      note: 'The line sweeps, the frame snaps onto the number, the digits land',
-      replays: true,
-      builder: (_, _) => const ScanDemo(),
     ),
   ]);
 }
@@ -456,94 +448,6 @@ class _NotificationsState extends State<_Notifications> {
               ),
           ],
         ),
-      ),
-    ],
-  );
-}
-
-/// The camera page's frame over a plain ground.
-class ScanDemo extends StatefulWidget {
-  const ScanDemo({super.key});
-
-  @override
-  State<ScanDemo> createState() => _ScanDemoState();
-}
-
-class _ScanDemoState extends State<ScanDemo> {
-  late final Timer _timer = Timer(const Duration(milliseconds: 2600), () => setState(() => _found = true));
-  bool _found = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer;
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: ColoredBox(
-          color: const Color(0xff3a3d42),
-          child: SizedBox(
-            height: 210,
-            width: double.infinity,
-            child: LayoutBuilder(
-              builder: (context, room) {
-                final middle = Offset(room.maxWidth / 2, 105);
-                return Stack(
-                  children: [
-                    Positioned(
-                      left: middle.dx - 110,
-                      top: 118,
-                      width: 220,
-                      child: Text(
-                        'IMEI ${Samples.imei}',
-                        textAlign: TextAlign.center,
-                        style: AppType.smallStrong.tabular.copyWith(color: AppColors.onStage),
-                      ),
-                    ),
-                    Positioned.fill(
-                      child: ScanFrame(
-                        frame: Rect.fromCenter(center: middle, width: 270, height: 150),
-                        found: _found
-                            ? Rect.fromCenter(
-                                center: const Offset(0, 127) + Offset(middle.dx, 0),
-                                width: 220,
-                                height: 44,
-                              )
-                            : null,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      SizedBox(
-        height: 92,
-        child: _found
-            ? const Surface(padding: EdgeInsets.fromLTRB(12, 12, 12, 10), child: ImeiBoxes(Samples.imei, lands: true))
-            : Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AppIcon(LucideIcons.scanLine, size: 18, color: context.colors.inkFaint),
-                    const SizedBox(width: 8),
-                    Text('Looking for a number', style: AppType.small.copyWith(color: context.colors.inkFaint)),
-                  ],
-                ),
-              ),
       ),
     ],
   );

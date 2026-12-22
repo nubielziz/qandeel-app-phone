@@ -104,7 +104,7 @@ void main() {
   });
 
   group('before a search', () {
-    testScreen('starts in the field, with the camera, the recent and the popular searches', (screen) async {
+    testScreen('starts in the field, with the recent and the popular searches', (screen) async {
       await openShop(screen, recent: _recent);
       await screen.show(const SearchPage());
       expect(_isFocused(screen), isTrue);
@@ -112,9 +112,6 @@ void main() {
       for (final text in ['Recent searches', ..._recent, 'Popular searches', 'icloud', 'alien tool']) {
         expect(find.text(text), findsOneWidget);
       }
-      await screen.tap(find.text('Scan an IMEI'));
-      await screen.tap(find.bySemanticsLabel('Scan an IMEI').first);
-      expect(screen.routes.scans, 2);
     });
 
     testScreen('a recent search is made again, or put in the field for another word', (screen) async {

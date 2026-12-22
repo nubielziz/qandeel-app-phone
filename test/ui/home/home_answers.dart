@@ -30,11 +30,7 @@ Widget homeInShell({int runningOrders = 0}) => ProviderScope(
       (path) => AssetImage('assets/${_pictures[int.parse(path.split('.').first.split('').last)]}'),
     ),
   ],
-  child: Shell(
-    pageOf: (tab) => tab == AppTab.home ? const HomePage() : const SizedBox(),
-    onScan: () {},
-    runningOrders: runningOrders,
-  ),
+  child: Shell(pageOf: (tab) => tab == AppTab.home ? const HomePage() : const SizedBox(), runningOrders: runningOrders),
 );
 
 String media(int number) => '/store/v1/media/${'a' * 63}$number.webp';

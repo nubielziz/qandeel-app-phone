@@ -249,7 +249,6 @@ class _ServicesPageState extends ConsumerState<ServicesPage> {
                       onSearch: () => Go.of(context).search(text: query.search),
                       onClear: () => _show(query.changed(search: '')),
                       onFilter: () => unawaited(_filter(query, plain)),
-                      onScan: () => Go.of(context).scan(),
                     ),
                   if (info?.imei != null)
                     const Padding(padding: EdgeInsets.only(top: 12), child: ImeiNote())

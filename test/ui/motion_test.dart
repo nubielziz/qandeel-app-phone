@@ -16,9 +16,7 @@ import 'package:imei_hub/app/ui/motion/rolling_text.dart';
 import 'package:imei_hub/app/ui/motion/swap.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/orbit/orbit_shape.dart';
-import 'package:imei_hub/app/ui/parts/imei_boxes.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
-import 'package:imei_hub/app/ui/parts/scan_frame.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
@@ -749,80 +747,6 @@ void main() {
     });
   });
 
-  group('a scan', () {
-    const waiting = Rect.fromLTWH(20, 20, 300, 160);
-    const number = Rect.fromLTWH(60, 90, 220, 40);
-    Widget frame(Rect? found) => themed(
-      Center(
-        child: SizedBox(
-          width: 340,
-          height: 200,
-          child: ScanFrame(frame: waiting, found: found),
-        ),
-      ),
-    );
-
-    Rect window(WidgetTester tester) =>
-        (tester.drawn(ScanFrame).firstWhere((call) => call.memberName == #drawDRRect).positionalArguments[1] as RRect)
-            .outerRect;
-    bool sweeps(WidgetTester tester) => tester.drawn(ScanFrame).any((call) => call.memberName == #drawRRect);
-
-    testWidgets('snaps onto the number with one light touch and stops looking', (tester) async {
-      usePhone(tester);
-      final touches = tester.touches();
-      await tester.pumpWidget(frame(null));
-      await tester.play(200);
-      expect((window(tester), sweeps(tester), tester.hasRunningAnimations), (waiting, true, true));
-
-      await tester.pumpWidget(frame(number));
-      expect((window(tester), sweeps(tester)), (waiting, false));
-      await tester.play(60);
-      final moved = window(tester);
-      expect(moved.left, inExclusiveRange(waiting.left, number.left));
-      await tester.pumpWidget(frame(number.translate(4, 0)));
-      expect(window(tester), moved);
-      await tester.rest();
-      expect((window(tester), tester.hasRunningAnimations), (number.translate(4, 0), false));
-      expect(touches, ['HapticFeedbackType.lightImpact']);
-    });
-
-    testWidgets('that loses the number in the middle goes back from where the frame is', (tester) async {
-      usePhone(tester);
-      await tester.pumpWidget(frame(null));
-      await tester.pumpWidget(frame(number));
-      await tester.play(60);
-      final before = window(tester);
-      await tester.pumpWidget(frame(null));
-      expect((window(tester), sweeps(tester)), (before, true));
-      await tester.rest();
-      expect(window(tester), waiting);
-      await tester.pumpWidget(const SizedBox());
-    });
-
-    testWidgets('lets the digits land from left to right, and tells the whole number at once', (tester) async {
-      usePhone(tester);
-      Widget boxes(String imei) => themed(ImeiBoxes(imei, lands: true));
-      double shown(int index) => tester
-          .widgetList<Opacity>(find.descendant(of: find.byType(ImeiBoxes), matching: find.byType(Opacity)))
-          .elementAt(index)
-          .opacity;
-      await tester.pumpWidget(boxes('353012345678901'));
-      expect(find.semantics.byLabel('IMEI 3 5 3 0 1 2 3 4 5 6 7 8 9 0 1'), findsOneWidget);
-      await tester.play(200);
-      expect(shown(0), greaterThan(shown(3)));
-      expect(shown(3), greaterThan(shown(6)));
-      expect(shown(14), 0);
-      await tester.play(520);
-      expect([for (var i = 0; i < 15; i++) shown(i)], everyElement(1));
-
-      await tester.pumpWidget(boxes('353012345678901'));
-      expect(shown(14), 1);
-      await tester.pumpWidget(boxes('490154203237518'));
-      expect(shown(14), 0);
-      await tester.pumpWidget(const SizedBox());
-    });
-  });
-
   testWidgets('without animations every part shows its end at once', (tester) async {
     usePhone(tester, stillMotion: true);
     late double pill;
@@ -850,15 +774,6 @@ void main() {
             Shake(signal: after, child: const Text('Field')),
             Swing(signal: after, child: const Text('Bell')),
             const Breathing(label: 'Loading orders', child: RowBones(count: 1)),
-            SizedBox(
-              width: 300,
-              height: 100,
-              child: ScanFrame(
-                frame: const Rect.fromLTWH(0, 0, 300, 100),
-                found: after ? const Rect.fromLTWH(50, 50, 200, 30) : null,
-              ),
-            ),
-            SizedBox(child: after ? const ImeiBoxes('353012345678901', lands: true) : null),
           ],
         ),
       ),
@@ -872,7 +787,6 @@ void main() {
     for (final text in ['New page', 'Risen', 'New row', 'Message', r'$9.80']) {
       expect(tester.seen(find.text(text)), 1, reason: text);
     }
-    expect(tester.seen(find.text('3').first), 1);
     expect(tester.getSize(find.byType(NewRow)).height, 60);
     expect(tester.getSize(find.byType(Opening)).height, 40);
     expect(pill, 1);

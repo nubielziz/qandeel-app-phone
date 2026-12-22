@@ -57,11 +57,10 @@ abstract final class Motion {
   /// Digits turn to a new amount.
   static const roll = Duration(milliseconds: 300);
 
-  // The loops: only while the app loads, scans or waits.
+  // The loops: only while the app loads or waits.
   static const halo = Duration(milliseconds: 2400);
   static const breath = Duration(milliseconds: 1600);
   static const orbit = Duration(milliseconds: 1400);
-  static const sweep = Duration(milliseconds: 1800);
 
   /// Skeletons and spinners wait this long, so a fast answer shows none.
   static const patience = Duration(milliseconds: 200);
@@ -72,9 +71,6 @@ abstract final class Motion {
   /// Between two cards that rise one after another, and how many of them do.
   static const step = Duration(milliseconds: 30);
   static const steps = 8;
-
-  /// Between two digits that land in their boxes.
-  static const digitStep = Duration(milliseconds: 28);
 
   static const enterCurve = Curves.easeOutCubic;
   static const exitCurve = Curves.easeInCubic;
@@ -111,12 +107,6 @@ abstract final class Motion {
 
   /// A sheet leaves, quicker than it came.
   static final leave = SpringDescription.withDurationAndBounce(duration: const Duration(milliseconds: 260));
-
-  /// The scan frame closes on a number.
-  static final snap = SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 340),
-    bounce: 0.28,
-  );
 }
 
 extension MotionOfContext on BuildContext {
