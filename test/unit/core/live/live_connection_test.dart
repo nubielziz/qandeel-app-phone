@@ -499,6 +499,19 @@ void main() {
       h.expectNextAttemptAfter(_seconds(120));
     });
 
+    _test('coming back starts the back-off over', (h) {
+      h.start();
+      for (var i = 0; i < 5; i++) {
+        h.last.fail(const NetworkFailure());
+        h.untilNextAttempt();
+      }
+      h.connection.pause();
+      h.elapse(const Duration(hours: 1));
+      h.connection.resume();
+      h.last.fail(const NetworkFailure());
+      h.expectNextAttemptAfter(_seconds(5));
+    });
+
     _test('that is away when the connection starts keeps it closed until it comes back', (h) {
       h.connection.pause();
       h.start();
@@ -571,6 +584,37 @@ void main() {
       h.start();
       h.last.ready(resumed: true);
       expect(h.readAgain, [ReadAgainReason.ready]);
+    });
+
+    for (final (what, missed) in <(String, void Function(_Harness))>[
+      ('the network failed', (h) => h.last.fail(const NetworkFailure())),
+      ('the API was in maintenance', (h) => h.last.refuse(503)),
+      ('the API asked for a wait', (h) => h.last.refuse(429)),
+      ('the API said goodbye', (h) => h.last.bye('shutdown')),
+      (
+        'the app was left',
+        (h) => h.connection
+          ..pause()
+          ..resume(),
+      ),
+    ]) {
+      _test('after a first ready that came late because $what', (h) {
+        h.start();
+        missed(h);
+        h.untilNextAttempt();
+        h.last.ready();
+        expect(h.readAgain, [ReadAgainReason.ready]);
+      });
+    }
+
+    _test('after a start that follows a refusal, but not after one that follows a stop', (h) {
+      h.start();
+      h.last.refuse(403);
+      h.open();
+      expect(h.readAgain, [ReadAgainReason.ready]);
+      h.connection.stop();
+      h.open();
+      expect(h.readAgain, hasLength(1));
     });
   });
 
