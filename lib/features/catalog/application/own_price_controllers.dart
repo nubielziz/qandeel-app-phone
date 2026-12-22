@@ -58,11 +58,26 @@ final class OwnPricesController extends Notifier<Map<int, OwnPriceState>> with B
     return () => _wanted.remove(id);
   }
 
+  /// Reads the prices on screen again now, for a person who asks for it. What is shown stays until the answer is there.
+  Future<void> refresh() async {
+    // Applies an account change that is due.
+    state;
+    if (!_merchant) return;
+    _outdate();
+    _queued?.cancel();
+    await _read();
+  }
+
   void _schedule() {
     if (_merchant) _queued ??= Timer(Duration.zero, _read);
   }
 
   void _readAgain() {
+    _outdate();
+    _schedule();
+  }
+
+  void _outdate() {
     _round++;
     _reading.clear();
     _readAt.clear();
@@ -72,7 +87,6 @@ final class OwnPricesController extends Notifier<Map<int, OwnPriceState>> with B
       for (final MapEntry(:key, :value) in state.entries)
         if (_wanted.contains(key)) key: value,
     };
-    _schedule();
   }
 
   Future<void> _read() async {

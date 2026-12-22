@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/money/money.dart';
@@ -47,7 +48,7 @@ void main() {
 
     app.container
         .read(merchantOrderFilterProvider.notifier)
-        .apply(const MerchantOrderFilter(status: OrderStatus.pending, from: '2026-11-01'));
+        .apply(const MerchantOrderFilter(statuses: {OrderStatus.pending}, from: '2026-11-01'));
     expect(app.container.read(merchantOrdersProvider).value, isNull);
     await pumpEventQueue();
     expect(ids(), [2]);
@@ -57,26 +58,53 @@ void main() {
     expect(sent.query['_start'], ['0']);
   });
 
-  test('a live order event reads the first page again, also after more pages were loaded', () {
-    fakeAsync((time) {
-      app.api
-        ..on('GET', '/client/orders', (_) => _page([3, 2], 3))
-        ..on('GET', '/client/orders', (_) => _page([1], 3))
-        ..on('GET', '/client/orders', (_) => _page([4, 3], 4));
-      app.signIn(AccountFamily.client).ignore();
-      time.elapse(Duration.zero);
-      app.watch(merchantOrdersProvider);
-      time.elapse(Duration.zero);
-      app.container.read(merchantOrdersProvider.notifier).loadMore().ignore();
-      time.elapse(Duration.zero);
-      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
-      time.elapse(const Duration(seconds: 1));
-      expect(ids(), [4, 3]);
-      expect(app.container.read(merchantOrdersProvider).requireValue.hasMore, isTrue);
-    });
-  });
+  /// The orders on screen of a [family] account, as 'id status'.
+  List<String> shown(AccountFamily family) => family.isMerchant
+      ? [
+          for (final order in app.container.read(merchantOrdersProvider).requireValue.items)
+            '${order.id} ${order.status.name}',
+        ]
+      : [
+          for (final order in app.container.read(retailOrdersProvider).requireValue.items)
+            '${order.id} ${order.status.name}',
+        ];
 
-  test('the retail list reads 20 rows a page, of one status or all', () async {
+  for (final (family, route, pages) in [
+    (AccountFamily.client, '/client/orders', 75),
+    (AccountFamily.store, '/store/v1/me/orders', 60),
+  ]) {
+    test('a live event reads every loaded order of a ${family.name} account again, so nobody loses their place', () {
+      fakeAsync((time) {
+        final row = (contractRoute('GET', route).example! as List<dynamic>).first as Map<String, dynamic>;
+        final rows = [
+          for (var id = 90; id > 0; id--) {...row, 'id': id, 'status': 'processing'},
+        ];
+        app.api.on('GET', route, (request) => pageOf(rows, request));
+        app.signIn(family).ignore();
+        time.elapse(Duration.zero);
+        family.isMerchant ? app.watch(merchantOrdersProvider) : app.watch(retailOrdersProvider);
+        time.elapse(Duration.zero);
+        for (var page = 2; page <= 3; page++) {
+          (family.isMerchant
+                  ? app.container.read(merchantOrdersProvider.notifier).loadMore()
+                  : app.container.read(retailOrdersProvider.notifier).loadMore())
+              .ignore();
+          time.elapse(Duration.zero);
+        }
+        expect(shown(family), [for (var id = 90; id > 90 - pages; id--) '$id processing']);
+
+        rows[55] = {...rows[55], 'status': 'completed'};
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 1));
+        expect(shown(family), [for (var id = 90; id > 90 - pages; id--) id == 35 ? '35 completed' : '$id processing']);
+        final sent = app.api.sent('GET', route);
+        expect(sent, hasLength(4));
+        expect((sent.last.query['_start']!.single, sent.last.query['_end']!.single), ('0', '$pages'));
+      });
+    });
+  }
+
+  test('the retail list reads 20 rows a page, of the chosen statuses or all', () async {
     app.api.example('GET', '/store/v1/me/orders');
     await app.signIn(AccountFamily.store);
     app.watch(retailOrdersProvider);
@@ -87,9 +115,100 @@ void main() {
     });
     expect(app.container.read(retailOrdersProvider).requireValue.items.single.number, 'SF-4021');
 
-    app.container.read(retailOrderStatusProvider.notifier).choose(OrderStatus.rejected);
+    final statuses = app.container.read(retailOrderStatusesProvider.notifier);
+    for (final (chosen, sent) in [
+      ({OrderStatus.rejected}, ['rejected']),
+      (OrderStatus.inProgress, ['pending', 'processing']),
+      (<OrderStatus>{}, null),
+    ]) {
+      statuses.choose(chosen);
+      await pumpEventQueue();
+      expect(app.api.sent('GET', '/store/v1/me/orders').last.query['status'], sent);
+    }
+    final asked = app.api.sent('GET', '/store/v1/me/orders').length;
+    statuses.choose({});
     await pumpEventQueue();
-    expect(app.api.sent('GET', '/store/v1/me/orders').last.query['status'], ['rejected']);
+    expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(asked), reason: 'nothing else was chosen');
+  });
+
+  for (final (family, route) in [
+    (AccountFamily.client, '/client/orders'),
+    (AccountFamily.store, '/store/v1/me/orders'),
+  ]) {
+    test('the orders in progress of a ${family.name} account are the total of one row, kept when a read fails', () {
+      fakeAsync((time) {
+        app.api.on('GET', route, (_) => FakeReply(200, <Object>[], {'x-total-count': '4'}));
+        app.signIn(family).ignore();
+        time.elapse(Duration.zero);
+        app.watch(ordersInProgressProvider);
+        time.elapse(Duration.zero);
+        expect(app.container.read(ordersInProgressProvider).requireValue, 4);
+        expect(app.api.sent('GET', route).single.query, {
+          '_start': ['0'],
+          '_end': ['1'],
+          'status': ['pending', 'processing'],
+        });
+
+        app.api.problem('GET', route, 500, 'INTERNAL_ERROR');
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 1));
+        expect(app.api.sent('GET', route), hasLength(2));
+        expect(app.container.read(ordersInProgressProvider).requireValue, 4);
+      });
+    });
+  }
+
+  for (final (what, provider, query) in [
+    (
+      'the five latest orders',
+      latestRetailOrdersProvider,
+      {
+        '_start': ['0'],
+        '_end': ['5'],
+      },
+    ),
+    (
+      'the orders in progress',
+      retailOrdersInProgressProvider,
+      {
+        '_start': ['0'],
+        '_end': ['20'],
+        'status': ['pending', 'processing'],
+      },
+    ),
+  ]) {
+    test('$what of a customer are the same whatever the list is narrowed to, and follow order events', () {
+      fakeAsync((time) {
+        app.api.example('GET', '/store/v1/me/orders', total: 29);
+        app.signIn(AccountFamily.store).ignore();
+        time.elapse(Duration.zero);
+        app.watch(retailOrderStatusesProvider);
+        app.container.read(retailOrderStatusesProvider.notifier).choose({OrderStatus.rejected});
+        app.watch(provider);
+        time.elapse(Duration.zero);
+        expect(app.api.sent('GET', '/store/v1/me/orders').single.query, query);
+        expect(app.container.read(provider).requireValue.total, 29);
+        expect(app.container.read(provider).requireValue.items.single.number, 'SF-4021');
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 1));
+        expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(2));
+      });
+    });
+  }
+
+  test('the number, the latest orders and those in progress are gone after a sign-out', () async {
+    app.api.example('GET', '/store/v1/me/orders', total: 9);
+    await app.signIn(AccountFamily.store);
+    app
+      ..watch(ordersInProgressProvider)
+      ..watch(latestRetailOrdersProvider)
+      ..watch(retailOrdersInProgressProvider);
+    await pumpEventQueue();
+    app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+    await pumpEventQueue();
+    expect(app.container.read(ordersInProgressProvider).value, isNull);
+    expect(app.container.read(latestRetailOrdersProvider).value, isNull);
+    expect(app.container.read(retailOrdersInProgressProvider).value, isNull);
   });
 
   test('a retail account never calls the merchant routes', () async {

@@ -72,6 +72,38 @@ void main() {
       expect(app.api.requests.map((request) => request.path).toSet(), {'/store/v1/config'});
     });
 
+    test('are read once at a start whose settings have another rate than the stored ones', () async {
+      final config = contractRoute('GET', '/store/v1/config').example! as Map<String, dynamic>;
+      app.api
+        ..example('GET', _sections)
+        ..on('GET', _list, (_) => pageOfCards(1, 3, total: 3));
+      app
+        ..watch(homeSectionsProvider)
+        ..watch(catalogOverviewProvider);
+      await pumpEventQueue();
+      final stored = Map.of(app.jsonStore.values);
+
+      now = now.add(const Duration(days: 1));
+      app = TestApp(clock: () => now)..jsonStore.values.addAll(stored);
+      app.api
+        ..reply('GET', '/store/v1/config', {
+          ...config,
+          'currencies': [
+            for (final currency in (config['currencies'] as List).cast<Map<String, dynamic>>())
+              {...currency, 'fxRate': '${currency['fxRate']}1'},
+          ],
+        })
+        ..example('GET', _sections)
+        ..on('GET', _list, (_) => pageOfCards(1, 3, total: 3));
+      app
+        ..watch(homeSectionsProvider)
+        ..watch(catalogOverviewProvider);
+      await pumpEventQueue();
+      expect(app.api.sent('GET', '/store/v1/config'), hasLength(1));
+      expect(app.api.sent('GET', _sections), hasLength(1));
+      expect(app.api.sent('GET', _list), hasLength(1));
+    });
+
     test('are read once the shop settings can be', () async {
       app = TestApp();
       app.api

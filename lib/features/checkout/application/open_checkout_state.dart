@@ -96,8 +96,8 @@ final class CheckoutAwaitingPayment extends OpenCheckoutState {
   /// The page to open again, or null when it was handed out before this state was built.
   final PaymentPage? payment;
 
-  /// What starts the same purchase again, or null when the service is not on sale. Offer it only once the wait has timed out:
-  /// earlier it invites a second payment.
+  /// What starts the same purchase again; null while the service is looked up, when that failed and when it is not on sale.
+  /// Offer it only once the wait has timed out: earlier it invites a second payment.
   final CheckoutStart? restart;
 }
 
@@ -106,7 +106,7 @@ final class CheckoutExpired extends OpenCheckoutState {
 
   final Checkout checkout;
 
-  /// What starts the same purchase again, or null when the service is not on sale.
+  /// What starts the same purchase again; null while the service is looked up, when that failed and when it is not on sale.
   final CheckoutStart? restart;
 }
 
@@ -119,6 +119,7 @@ final class CheckoutOpen extends OpenCheckoutState {
     required this.marketing,
     required this.unticked,
     required this.payment,
+    required this.paymentStarted,
     required this.problem,
     required this.restart,
   });
@@ -136,6 +137,10 @@ final class CheckoutOpen extends OpenCheckoutState {
   /// The required agreements still to tick, after a try to pay without them.
   final Set<ConsentPurpose> unticked;
   final PaymentProgress payment;
+
+  /// A payment page was already handed out, now or in an earlier run of the app, so its money may be on the way: show
+  /// `paymentWaitProvider` first and offer to pay again only after `WaitTimedOut`.
+  final bool paymentStarted;
   final CheckoutProblem? problem;
 
   /// What opens a new checkout for the same purchase. It is there when [balance] or [problem] says to open one, unless the

@@ -4,6 +4,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
@@ -35,7 +36,7 @@ void main() {
   late TestApp app;
   late SupportServer server;
 
-  /// The rows a list read answers now.
+  /// The tickets a list read finds now.
   late List<Map<String, Object?>> rows;
 
   setUp(() {
@@ -44,7 +45,7 @@ void main() {
     server = SupportServer(app);
     rows = [_row(1)];
     for (final path in ['/store/v1/me/tickets', '/client/tickets']) {
-      app.api.on('GET', path, (_) => FakeReply(200, rows, {'x-total-count': '${rows.length}'}));
+      app.api.on('GET', path, (request) => pageOf(rows, request));
     }
   });
 
@@ -116,6 +117,31 @@ void main() {
         expect(reads('/store/v1/me/tickets'), 3);
       });
     });
+
+    test('keeps the rows the person scrolled to when an event comes, at most 50 to a request', () {
+      fakeAsync((time) {
+        rows = [for (var number = 0; number < 200; number++) _row(number)];
+        signIn(time, AccountFamily.store);
+        app.watch(ticketListProvider);
+        time.elapse(Duration.zero);
+        for (var page = 0; page < 2; page++) {
+          app.container.read(ticketListProvider.notifier).loadMore();
+          time.elapse(Duration.zero);
+        }
+
+        rows[60] = _row(60, hasUnread: true);
+        send(time, updatedFrame('open', 3));
+        time.elapse(const Duration(seconds: 1));
+        final list = app.container.read(ticketListProvider).requireValue.items;
+        expect(list.map((row) => row.number), [for (var number = 0; number < 75; number++) 'T-$number']);
+        expect(list[60].hasUnread, isTrue);
+        final again = app.api.sent('GET', '/store/v1/me/tickets').skip(3);
+        expect(again.map((request) => '${request.query['_start']}-${request.query['_end']}'), [
+          '[0]-[50]',
+          '[50]-[75]',
+        ]);
+      });
+    });
   });
 
   group('the unread dot', () {
@@ -142,20 +168,67 @@ void main() {
       });
     });
 
-    test('takes nothing from an event before the first answer', () {
-      fakeAsync((time) {
-        final first = Completer<FakeReply>();
-        app = TestApp(clock: () => now);
-        server = SupportServer(app);
-        app.api.on('GET', '/client/tickets', (_) => first.future);
+    group('knows more than an answer that is older than an event', () {
+      late Completer<FakeReply> answer;
+
+      /// Holds the next read of the list back.
+      void hold() {
+        answer = Completer<FakeReply>();
+        app.api.on('GET', '/client/tickets', (_) => answer.future);
+      }
+
+      void answers(FakeAsync time, List<Map<String, Object?>> rows) {
+        answer.complete(FakeReply(200, rows, {'x-total-count': '${rows.length}'}));
+        time.elapse(Duration.zero);
+      }
+
+      /// Shows the dot and holds the read of a navigation back.
+      void navigate(FakeAsync time) {
         signIn(time, AccountFamily.client);
         app.watch(unreadTicketsProvider);
         time.elapse(Duration.zero);
-        send(time, updatedFrame('open', 3, number: 'T-9', hasUnread: true));
-        expect(dot(), isFalse);
-        first.complete(FakeReply(200, <Object>[], const {'x-total-count': '0'}));
+        hold();
+        now = now.add(const Duration(seconds: 15));
+        app.container.read(unreadTicketsProvider.notifier).onNavigation().ignore();
         time.elapse(Duration.zero);
-        expect(dot(), isFalse);
+        expect(reads('/client/tickets'), 2);
+      }
+
+      test('a reply that came during a read', () {
+        fakeAsync((time) {
+          navigate(time);
+          send(time, updatedFrame('pending', 3, number: 'T-1', hasUnread: true));
+          expect(dot(), isTrue);
+          answers(time, [_row(1)]);
+          expect(dot(), isTrue);
+          expect(reads('/client/tickets'), 2);
+        });
+      });
+
+      test('what the person read during a read', () {
+        fakeAsync((time) {
+          rows = [_row(1, hasUnread: true)];
+          navigate(time);
+          send(time, readFrame('you', 3, number: 'T-1'));
+          expect(dot(), isFalse);
+          answers(time, [_row(1, hasUnread: true)]);
+          expect(dot(), isFalse);
+        });
+      });
+
+      test('a reply that came during the first read, before which nothing is known', () {
+        fakeAsync((time) {
+          app = TestApp(clock: () => now);
+          server = SupportServer(app);
+          hold();
+          signIn(time, AccountFamily.client);
+          app.watch(unreadTicketsProvider);
+          time.elapse(Duration.zero);
+          send(time, updatedFrame('pending', 3, number: 'T-1', hasUnread: true));
+          expect(dot(), isFalse);
+          answers(time, [_row(1)]);
+          expect(dot(), isTrue);
+        });
       });
     });
 
@@ -208,6 +281,25 @@ void main() {
       });
     });
 
+    test('and the list go on after an answer without a key it should have', () async {
+      app.api.example('GET', '/store/v1/me');
+      rows = [_row(1)..remove('lastMessageFrom')];
+      await app.signIn(AccountFamily.store);
+      app
+        ..watch(unreadTicketsProvider)
+        ..watch(ticketListProvider);
+      await pumpEventQueue();
+      expect(app.container.read(ticketListProvider).error, isA<InvalidResponseFailure>());
+      expect(dot(), isFalse);
+
+      rows = [_row(1, hasUnread: true)];
+      now = now.add(const Duration(minutes: 1));
+      await app.container.read(unreadTicketsProvider.notifier).onNavigation();
+      await app.container.read(ticketListProvider.notifier).refresh();
+      expect(dot(), isTrue);
+      expect(app.container.read(ticketListProvider).requireValue.items, hasLength(1));
+    });
+
     test('stops after a 401 or 403 and keeps the last value after another failure', () async {
       rows = [_row(1, hasUnread: true)];
       await app.signIn(AccountFamily.client);
@@ -228,6 +320,17 @@ void main() {
       await controller.onNavigation();
       expect(reads('/client/tickets'), asked);
       expect(dot(), isTrue);
+
+      // The refusal can have come from the network the phone was in: a return asks once more.
+      app.api.reply('GET', '/client/tickets', <Object>[], headers: {'x-total-count': '0'});
+      app.container.read(appActiveProvider.notifier).report(active: false);
+      app.container.read(appActiveProvider.notifier).report(active: true);
+      await pumpEventQueue();
+      expect(reads('/client/tickets'), asked + 1);
+      expect(dot(), isFalse);
+      now = now.add(const Duration(minutes: 1));
+      await controller.onNavigation();
+      expect(reads('/client/tickets'), asked + 2);
     });
 
     test('is off while signed out, with no request, and goes with a sign-out', () async {

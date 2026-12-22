@@ -366,6 +366,24 @@ void main() {
     });
   });
 
+  test('a refusal of the network the phone was in is over at the next return', () {
+    _run((h) {
+      h.listen();
+      h.fail(403, code: 'HTTP_403');
+      h.wait(_minute);
+      h.wait(const Duration(minutes: 5));
+      expect((h.count, h.reads), (3, 2));
+      h.answer(0);
+      h
+        ..active(false)
+        ..active(true)
+        ..wait(_minute);
+      expect(h.count, 0);
+      h.refresh();
+      expect(h.count, 0);
+    });
+  });
+
   group('the live stream', () {
     test('slows the reads to five minutes while open, and they are a minute apart again after it closes', () {
       _run((h) {

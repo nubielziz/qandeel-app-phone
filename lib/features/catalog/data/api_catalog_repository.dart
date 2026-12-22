@@ -1,4 +1,5 @@
 import 'package:imei_hub/core/cache/cached_resource.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/json/json.dart';
 import 'package:imei_hub/core/links/app_link.dart';
@@ -27,7 +28,7 @@ import 'package:imei_hub/features/catalog/domain/service.dart';
 import 'package:imei_hub/features/catalog/domain/suggestions.dart';
 
 final class ApiCatalogRepository implements CatalogRepository {
-  const ApiCatalogRepository(this._api, this._store, this._links, this._now);
+  const ApiCatalogRepository(this._api, this._store, this._links, this._now, {required this._onCurrencyRefused});
 
   static const _recentKey = 'preference.recentSearches';
 
@@ -42,6 +43,20 @@ final class ApiCatalogRepository implements CatalogRepository {
   final AppLinks _links;
   final DateTime Function() _now;
 
+  /// The shop does not offer the currency any more that prices were asked in. It can go at any time, also by itself when its
+  /// rate gets old.
+  final void Function() _onCurrencyRefused;
+
+  /// An answer with prices in the currency of the request.
+  Future<T> _priced<T>(Future<T> answer) async {
+    try {
+      return await answer;
+    } on ApiFailure catch (failure) {
+      if (failure.field('currency') != null) _onCurrencyRefused();
+      rethrow;
+    }
+  }
+
   @override
   Future<ServiceDetail> service(
     String slug, {
@@ -49,11 +64,13 @@ final class ApiCatalogRepository implements CatalogRepository {
     String? buyerCountry,
     String? region,
     RequestCancellation? cancellation,
-  }) => _api.get(
-    '/store/v1/services/${segment(slug)}',
-    query: {'currency': currency, 'buyerCountry': buyerCountry, 'region': region},
-    decode: (json) => object(ServiceDetailDto.fromJson)(json).toDomain(),
-    cancellation: cancellation,
+  }) => _priced(
+    _api.get(
+      '/store/v1/services/${segment(slug)}',
+      query: {'currency': currency, 'buyerCountry': buyerCountry, 'region': region},
+      decode: (json) => object(ServiceDetailDto.fromJson)(json).toDomain(),
+      cancellation: cancellation,
+    ),
   );
 
   @override
@@ -70,25 +87,27 @@ final class ApiCatalogRepository implements CatalogRepository {
     required int start,
     required int limit,
     RequestCancellation? cancellation,
-  }) => _api.list(
-    '/store/v1/services',
-    query: listQuery(
-      start: start,
-      limit: limit,
-      sort: switch (query.sort) {
-        ServiceSort.group => const [('group', SortOrder.asc)],
-        ServiceSort.popular => const [('popular', SortOrder.desc)],
-        ServiceSort.newest => const [('listedAt', SortOrder.desc)],
-        ServiceSort.priceAsc => const [('price', SortOrder.asc)],
-        ServiceSort.priceDesc => const [('price', SortOrder.desc)],
-        ServiceSort.title => const [('title', SortOrder.asc)],
-        // Only a search has a best match.
-        ServiceSort.relevance => const [],
-      },
-      filters: {..._filters(query), 'currency': currency},
+  }) => _priced(
+    _api.list(
+      '/store/v1/services',
+      query: listQuery(
+        start: start,
+        limit: limit,
+        sort: switch (query.sort) {
+          ServiceSort.group => const [('group', SortOrder.asc)],
+          ServiceSort.popular => const [('popular', SortOrder.desc)],
+          ServiceSort.newest => const [('listedAt', SortOrder.desc)],
+          ServiceSort.priceAsc => const [('price', SortOrder.asc)],
+          ServiceSort.priceDesc => const [('price', SortOrder.desc)],
+          ServiceSort.title => const [('title', SortOrder.asc)],
+          // Only a search has a best match.
+          ServiceSort.relevance => const [],
+        },
+        filters: {..._filters(query), 'currency': currency},
+      ),
+      decodeItem: (json) => object(ServiceDto.fromJson)(json).toDomain(),
+      cancellation: cancellation,
     ),
-    decodeItem: (json) => object(ServiceDto.fromJson)(json).toDomain(),
-    cancellation: cancellation,
   );
 
   @override
@@ -105,11 +124,13 @@ final class ApiCatalogRepository implements CatalogRepository {
   Stream<Page<Service>> _listed({String? currency, RequestCancellation? cancellation}) async* {
     var read = 0;
     for (var start = 0; start < _mostRows; start += _pageRows) {
-      final page = await _api.list(
-        '/store/v1/services',
-        query: listQuery(start: start, limit: _pageRows, filters: {'currency': currency}),
-        decodeItem: (json) => object(ServiceDto.fromJson)(json).toDomain(),
-        cancellation: cancellation,
+      final page = await _priced(
+        _api.list(
+          '/store/v1/services',
+          query: listQuery(start: start, limit: _pageRows, filters: {'currency': currency}),
+          decodeItem: (json) => object(ServiceDto.fromJson)(json).toDomain(),
+          cancellation: cancellation,
+        ),
       );
       yield page;
       read += page.items.length;
@@ -123,26 +144,28 @@ final class ApiCatalogRepository implements CatalogRepository {
     required String currency,
     required int page,
     RequestCancellation? cancellation,
-  }) => _api.get(
-    '/store/v1/search',
-    query: {
-      'q': query.search,
-      'page': page,
-      'perPage': _searchRows,
-      'currency': currency,
-      ..._filters(query),
-      // Best match and best sellers have one direction, so the route takes none for them.
-      ...switch (query.sort) {
-        ServiceSort.popular => const {'sort': 'popular'},
-        ServiceSort.newest => const {'sort': 'listedAt', 'order': 'desc'},
-        ServiceSort.priceAsc => const {'sort': 'price', 'order': 'asc'},
-        ServiceSort.priceDesc => const {'sort': 'price', 'order': 'desc'},
-        ServiceSort.title => const {'sort': 'title', 'order': 'asc'},
-        ServiceSort.relevance || ServiceSort.group => const <String, Object>{},
+  }) => _priced(
+    _api.get(
+      '/store/v1/search',
+      query: {
+        'q': query.search,
+        'page': page,
+        'perPage': _searchRows,
+        'currency': currency,
+        ..._filters(query),
+        // Best match and best sellers have one direction, so the route takes none for them.
+        ...switch (query.sort) {
+          ServiceSort.popular => const {'sort': 'popular'},
+          ServiceSort.newest => const {'sort': 'listedAt', 'order': 'desc'},
+          ServiceSort.priceAsc => const {'sort': 'price', 'order': 'asc'},
+          ServiceSort.priceDesc => const {'sort': 'price', 'order': 'desc'},
+          ServiceSort.title => const {'sort': 'title', 'order': 'asc'},
+          ServiceSort.relevance || ServiceSort.group => const <String, Object>{},
+        },
       },
-    },
-    decode: (json) => object(SearchDto.fromJson)(json).toDomain(),
-    cancellation: cancellation,
+      decode: (json) => object(SearchDto.fromJson)(json).toDomain(),
+      cancellation: cancellation,
+    ),
   );
 
   /// The filters both lists take.
@@ -158,12 +181,14 @@ final class ApiCatalogRepository implements CatalogRepository {
   };
 
   @override
-  Future<SuggestAnswer> suggest(String text, {String? currency, RequestCancellation? cancellation}) => _api.get(
-    // The route requires `q` also when it is empty, and a query leaves empty values out.
-    text.isEmpty ? '/store/v1/search/suggest?q=' : '/store/v1/search/suggest',
-    query: {'q': text, 'currency': currency},
-    decode: (json) => object(SuggestDto.fromJson)(json).toDomain(),
-    cancellation: cancellation,
+  Future<SuggestAnswer> suggest(String text, {String? currency, RequestCancellation? cancellation}) => _priced(
+    _api.get(
+      // The route requires `q` also when it is empty, and a query leaves empty values out.
+      text.isEmpty ? '/store/v1/search/suggest?q=' : '/store/v1/search/suggest',
+      query: {'q': text, 'currency': currency},
+      decode: (json) => object(SuggestDto.fromJson)(json).toDomain(),
+      cancellation: cancellation,
+    ),
   );
 
   @override
@@ -188,7 +213,7 @@ final class ApiCatalogRepository implements CatalogRepository {
   CachedResource<List<HomeSection>> homeSections({required String currency}) => CachedResource(
     store: _store,
     key: 'catalog.home.$currency',
-    load: () => _api.get('/store/v1/home-sections', query: {'currency': currency}, decode: (json) => json),
+    load: () => _priced(_api.get('/store/v1/home-sections', query: {'currency': currency}, decode: (json) => json)),
     decode: (json) => object(HomeSectionsDto.fromJson)(json).toDomain(_links),
     now: _now,
   );

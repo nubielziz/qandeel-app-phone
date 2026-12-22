@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/session/account_family.dart';
@@ -7,6 +5,7 @@ import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/state/refreshable_notifier.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/orders/application/open_order_notifier.dart';
+import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
 import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/orders/domain/merchant_order.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
@@ -28,16 +27,20 @@ final class MerchantOrderController extends OpenOrderNotifier<MerchantOrderDetai
     final repository = watchOrdersOf(ref, AccountFamily.client);
     // The action lives as long as the order is on screen, so the timed reads see it running.
     ref.listen(orderActionProvider(orderId), (_, _) {});
-    ref.refreshOnLive({'order'}, () => unawaited(refresh()));
     return (cancellation) => repository.merchantOrder(orderId, cancellation: cancellation);
   }
 
   @override
   OrderStatus? statusOf(MerchantOrderDetail order) => order.order.status;
 
-  /// The API sends a merchant no live event for the result of an order, so the lists and the wallet hear of it from here.
   @override
-  void movedOn() => ref.read(liveBusProvider).add(ordersChanged);
+  OrderStatus? listedStatus() {
+    final listed = ref.read(merchantOrdersProvider.exists) ? ref.read(merchantOrdersProvider).value?.items : null;
+    final latest = ref.read(orderDashboardProvider.exists)
+        ? ref.read(orderDashboardProvider).value?.latestOrders
+        : null;
+    return [...?listed, ...?latest].where((order) => order.id == orderId).firstOrNull?.status;
+  }
 
   @override
   DateTime? cancelDeadline(MerchantOrderDetail order) => order.order.canCancel ? order.order.cancelUntil : null;
@@ -65,8 +68,8 @@ final class OrderActionController extends AccountActionNotifier<void> {
     final bus = ref.read(liveBusProvider);
     try {
       await action(ref.read(ordersRepositoryProvider));
-    } on ApiFailure catch (failure) {
-      if (_movedOn.contains(failure.code)) bus.add(ordersChanged);
+    } on Failure catch (failure) {
+      if (failure.isOutcomeUnknown || _movedOn.contains(failure.code)) bus.add(ordersChanged);
       rethrow;
     }
     bus.add(ordersChanged);

@@ -483,8 +483,12 @@ void main() {
       expect(await listed(MerchantOrderFilter(search: imeis[3])), [one.id]);
       expect(await listed(MerchantOrderFilter(search: '${special.id}')), contains(special.id));
       expect(await listed(MerchantOrderFilter(search: special.serviceName)), [special.id]);
-      expect(await listed(const MerchantOrderFilter(status: OrderStatus.completed)), [one.id]);
-      expect(await listed(const MerchantOrderFilter(status: OrderStatus.rejected)), [special.id]);
+      expect(await listed(const MerchantOrderFilter(statuses: {OrderStatus.completed})), [one.id]);
+      expect(await listed(const MerchantOrderFilter(statuses: {OrderStatus.rejected})), [special.id]);
+      expect(
+        await listed(const MerchantOrderFilter(statuses: {OrderStatus.completed, OrderStatus.rejected})),
+        unorderedEquals([one.id, special.id]),
+      );
       expect(await listed(const MerchantOrderFilter(type: ServiceType.server)), isEmpty);
       expect((await listed(const MerchantOrderFilter(sort: OrderSort.totalDown))).first, special.id);
       expect((await listed(const MerchantOrderFilter(sort: OrderSort.oldest))).first, lessThan(special.id));
@@ -506,7 +510,7 @@ void main() {
       }
 
       expect(await exported(const MerchantOrderFilter()), hasLength(28));
-      final done = await exported(const MerchantOrderFilter(status: OrderStatus.completed));
+      final done = await exported(const MerchantOrderFilter(statuses: {OrderStatus.completed}));
       expect(done, hasLength(2));
       expect(done.last, contains(imeis[3]));
     });

@@ -26,6 +26,37 @@ void main() {
     expect(await next.family(), AccountFamily.store);
   });
 
+  test('a value is decoded, and used as it stands when it cannot be', () async {
+    for (final (value, token) in [('a%2Bb', 'a+b'), ('%E0%A4%A', '%E0%A4%A'), ('%E0%A4', '%E0%A4'), ('100%', '100%')]) {
+      final cookies = start();
+      await answerSets(cookies, value);
+      expect(await cookies.csrfToken(), token);
+      expect(await cookies.family(), AccountFamily.store);
+    }
+  });
+
+  test('a session taken off the device serves this run of the app, and nothing brings it back', () async {
+    final cookies = start();
+    // A cookie that stays on the device: with it there is a record that every later change writes again.
+    await cookies.jar.saveFromResponse(api, [
+      Cookie('__Host-gsm_store_link', 'browser')
+        ..path = '/'
+        ..secure = true,
+    ]);
+    await answerSets(cookies, 'csrf-1');
+    await cookies.clearStored();
+    expect(await cookies.csrfToken(), 'csrf-1');
+    expect(await start().family(), isNull);
+    await answerSets(cookies, 'csrf-2');
+    expect(await cookies.csrfToken(), 'csrf-2');
+    expect(await start().family(), isNull);
+
+    await cookies.clearSession();
+    expect(await cookies.family(), isNull);
+    await answerSets(cookies, 'csrf-3');
+    expect(await start().csrfToken(), 'csrf-3');
+  });
+
   test('a damaged record is no session, and does not keep the next one from being stored', () async {
     for (final damaged in ['{"/":', '[]', '{"/":{"csrf_token_store":7}}']) {
       await answerSets(start(), 'csrf-1');

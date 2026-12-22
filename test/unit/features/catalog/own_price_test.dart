@@ -55,6 +55,7 @@ void main() {
       await pumpEventQueue();
       expect(price(3), const OwnPriceState.public());
       expect(app.container.read(publicPricesShownProvider), isTrue);
+      await app.container.read(ownPricesProvider.notifier).refresh();
       expect(reads(), isEmpty);
     });
   });
@@ -202,6 +203,24 @@ void main() {
         expect(reads().last.query['ids'], ['3']);
         expect(price(3), _own('1'));
       });
+    });
+
+    test('reads the shown prices again when the person asks, and waits for the answer', () async {
+      app.api
+        ..on('GET', _route, (request) => _prices(request, price: '3.0000'))
+        ..on('GET', _route, (request) => _prices(request, price: '4.0000'));
+      await app.signIn(AccountFamily.client);
+      card(3);
+      card(5).close();
+      await pumpEventQueue();
+      expect(price(3), _own('3.0000'));
+
+      final refreshing = app.container.read(ownPricesProvider.notifier).refresh();
+      expect(price(3), _own('3.0000'), reason: 'it stays until the answer is there');
+      await refreshing;
+      expect(price(3), _own('4.0000'));
+      expect(reads(), hasLength(2));
+      expect(reads().last.query['ids'], ['3']);
     });
 
     test('drops an answer that was on its way when the prices changed', () {

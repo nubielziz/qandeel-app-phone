@@ -58,7 +58,10 @@ final class LiveConnection {
   Timer? _retry;
   Timer? _watchdog;
   String? _cursor;
-  bool _wasReady = false;
+
+  /// Events may have passed unheard: the connection was open before, had to wait for its turn, or the app was away. The next
+  /// `ready` then has everything on screen read again.
+  bool _hasGap = false;
   int _attempts = 0;
   int _refusals = 0;
   DateTime? _lastAttempt;
@@ -81,7 +84,7 @@ final class LiveConnection {
     _started = true;
     _cursor = null;
     _seen.clear();
-    _wasReady = false;
+    _hasGap = _status == LiveStatus.stopped;
     _attempts = 0;
     _refusals = 0;
     _lastAttempt = null;
@@ -105,15 +108,19 @@ final class LiveConnection {
     if (_paused) return;
     _paused = true;
     if (!_started) return;
+    _hasGap = true;
     _drop();
     _publish(LiveStatus.idle);
   }
 
-  /// Connects again after [pause]: at once, unless a long wait is running or the last try was a moment ago.
+  /// Connects again after [pause]: at once, unless a long wait is running or the last try was a moment ago. The back-off
+  /// starts over.
   void resume() {
     if (!_paused) return;
     _paused = false;
     if (!_started) return;
+    _attempts = 0;
+    _refusals = 0;
     final gap = _left(_lastAttempt, _resumeGap);
     final held = _left(_heldSince, _heldFor);
     final wait = gap > held ? gap : held;
@@ -196,8 +203,8 @@ final class LiveConnection {
   void _onReady({required bool resumed}) {
     _attempts = 0;
     _refusals = 0;
-    final again = _wasReady || resumed;
-    _wasReady = true;
+    final again = _hasGap || resumed;
+    _hasGap = true;
     _publish(LiveStatus.open);
     if (again) _readAgain.add(ReadAgainReason.ready);
   }
@@ -251,6 +258,7 @@ final class LiveConnection {
   }
 
   void _waitFor(Duration wait) {
+    _hasGap = true;
     _drop();
     _publish(LiveStatus.waiting);
     _retry = Timer(wait, _connect);

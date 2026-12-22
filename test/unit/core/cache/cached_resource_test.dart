@@ -6,6 +6,7 @@ import 'package:imei_hub/core/cache/cached_resource.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/json/json.dart';
+import 'package:imei_hub/core/lifecycle/app_activity.dart';
 
 import '../../../support/test_app.dart';
 
@@ -19,6 +20,7 @@ final class _Dates extends CachedNotifier<DateTime> {
     key: 'dates',
     load: () async => answer,
     decode: (json) => parseTime((json! as Json)['at'] as String),
+    now: ref.watch(clockProvider),
   );
 }
 
@@ -76,6 +78,66 @@ void main() {
       expect(await dates.refresh(), isA<InvalidResponseFailure>());
       expect(app.container.read(_datesProvider).value, DateTime.utc(2026, 12, 1, 10), reason: 'it stays on screen');
       expect((await app.jsonStore.read('dates') as Json?)?['data'], good, reason: 'the good copy stays on disk');
+    });
+  });
+
+  group('coming back to the app', () {
+    var now = DateTime.utc(2026);
+    late TestApp app;
+
+    Future<void> start(Object? json) async {
+      now = DateTime.utc(2026);
+      answer = json;
+      app = TestApp(clock: () => now)..container.listen(_datesProvider, (_, _) {}, onError: (_, _) {});
+      await pumpEventQueue();
+    }
+
+    Future<void> away(Duration duration) async {
+      app.container.read(appActiveProvider.notifier).report(active: false);
+      now = now.add(duration);
+      app.container.read(appActiveProvider.notifier).report(active: true);
+      await pumpEventQueue();
+    }
+
+    DateTime? shown() => app.container.read(_datesProvider).value;
+
+    test('reads an old answer again, and leaves a young one alone', () async {
+      await start(good);
+      answer = {'at': '2026-12-02T10:00:00.000Z'};
+      await away(const Duration(seconds: 20));
+      expect(shown(), DateTime.utc(2026, 12, 1, 10));
+      await away(const Duration(seconds: 20));
+      expect(shown(), DateTime.utc(2026, 12, 2, 10));
+
+      answer = {'at': '2026-12-03T10:00:00.000Z'};
+      await away(const Duration(seconds: 20));
+      expect(shown(), DateTime.utc(2026, 12, 2, 10), reason: 'its age counts from the last read');
+      await away(const Duration(days: 2));
+      expect(shown(), DateTime.utc(2026, 12, 3, 10));
+    });
+
+    test('during the first read brings an answer that stays when that read fails after all', () async {
+      final first = Completer<Object?>();
+      await start(first.future);
+      answer = good;
+      await away(Duration.zero);
+      expect(shown(), DateTime.utc(2026, 12, 1, 10));
+
+      first.completeError(const NetworkFailure());
+      await pumpEventQueue();
+      expect(app.container.read(_datesProvider), AsyncData(DateTime.utc(2026, 12, 1, 10)));
+      expect(await app.container.read(_datesProvider.future), DateTime.utc(2026, 12, 1, 10));
+      answer = {'at': '2026-12-02T10:00:00.000Z'};
+      expect(await app.container.read(_datesProvider.notifier).refresh(), isNull);
+      expect(shown(), DateTime.utc(2026, 12, 2, 10));
+    });
+
+    test('reads again what could not be read before', () async {
+      await start(wrong.values.first);
+      expect(app.container.read(_datesProvider).hasError, isTrue);
+      answer = good;
+      await away(Duration.zero);
+      expect(shown(), DateTime.utc(2026, 12, 1, 10));
     });
   });
 

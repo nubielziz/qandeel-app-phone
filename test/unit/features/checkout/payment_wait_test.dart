@@ -3,13 +3,17 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/features/checkout/application/checkout_providers.dart';
 import 'package:imei_hub/features/checkout/application/countdown_controller.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_controller.dart';
 import 'package:imei_hub/features/checkout/application/open_checkout_state.dart';
 import 'package:imei_hub/features/checkout/application/payment_wait_controller.dart';
+import 'package:imei_hub/features/checkout/domain/checkout.dart';
 import 'package:imei_hub/features/checkout/domain/unfinished_checkout.dart';
+import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/notifications/domain/live_event.dart';
 import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
@@ -90,6 +94,23 @@ void main() {
     });
   });
 
+  test('a checkout that already says paid is not loaded again when the wait receives the payment', () {
+    _waiting((time, app) {
+      app.watch(openCheckoutProvider(token));
+      time.elapse(_short);
+      app.api.reply('GET', session, _paid);
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'payment'));
+      time.elapse(const Duration(milliseconds: 500));
+      expect(app.container.read(openCheckoutProvider(token)), isA<CheckoutPaid>());
+      expect(app.waiting, isA<WaitingForPayment>());
+      final states = <OpenCheckoutState>[];
+      app.container.listen(openCheckoutProvider(token), (_, next) => states.add(next));
+      time.elapse(const Duration(seconds: 10));
+      expect(app.waiting, isA<PaymentReceived>());
+      expect(states, everyElement(isA<CheckoutPaid>()));
+    });
+  });
+
   test('waits longer after a 429 and after a failure, and goes on', () {
     _waiting((time, app) {
       app.api.problem('GET', session, 429, 'RATE_LIMITED', headers: {'retry-after': '20'});
@@ -121,18 +142,199 @@ void main() {
     });
   });
 
-  test('gives up after 2 minutes until "check again"', () {
+  test('says after 2 minutes that nothing came, and asks every 15 seconds from then on', () {
     _waiting((time, app) {
       time.elapse(const Duration(minutes: 2));
       expect((app.waiting as WaitTimedOut).reference, token.substring(0, 8));
+      expect(app.asked, hasLength(41));
+      time.elapse(const Duration(seconds: 14));
+      expect(app.asked, hasLength(41));
+      time.elapse(const Duration(seconds: 46));
+      expect(app.asked, hasLength(45));
+      expect(app.waiting, isA<WaitTimedOut>());
+    });
+  });
+
+  test('"check again" starts the 2 minutes again', () {
+    _waiting((time, app) {
+      time.elapse(const Duration(minutes: 2));
       final asked = app.asked.length;
-      expect(asked, 41);
-      time.elapse(const Duration(minutes: 1));
-      expect(app.asked, hasLength(asked));
       app.container.read(paymentWaitProvider(token).notifier).checkAgain();
+      expect(app.waiting, isA<WaitingForPayment>());
       time.elapse(const Duration(seconds: 3));
       expect(app.asked, hasLength(asked + 2));
+      time.elapse(const Duration(seconds: 114));
       expect(app.waiting, isA<WaitingForPayment>());
+      time.elapse(const Duration(seconds: 4));
+      expect(app.waiting, isA<WaitTimedOut>());
+    });
+  });
+
+  test('a payment that comes after the 2 minutes is shown, also to who never left the app', () {
+    _waiting((time, app) {
+      time.elapse(const Duration(minutes: 4));
+      expect(app.waiting, isA<WaitTimedOut>());
+      app.api.reply('GET', session, _paid);
+      time.elapse(const Duration(seconds: 15));
+      expect(app.waiting, isA<PaymentReceived>());
+      final asked = app.asked.length;
+      time.elapse(const Duration(minutes: 5));
+      expect(app.asked, hasLength(asked));
+    });
+  });
+
+  test('after the 2 minutes a failed read changes nothing, and a 429 is given its time', () {
+    _waiting((time, app) {
+      time.elapse(const Duration(minutes: 2));
+      final asked = app.asked.length;
+      app.api.problem('GET', session, 429, 'RATE_LIMITED', headers: {'retry-after': '40'});
+      time.elapse(const Duration(seconds: 15));
+      expect(app.waiting, isA<WaitTimedOut>());
+      expect(app.asked, hasLength(asked + 1));
+      app.api.problem('GET', session, 500, 'INTERNAL_ERROR');
+      time.elapse(const Duration(seconds: 39));
+      expect(app.asked, hasLength(asked + 1));
+      time.elapse(const Duration(seconds: 1));
+      expect(app.asked, hasLength(asked + 2));
+      expect(app.waiting, isA<WaitTimedOut>());
+      time.elapse(const Duration(seconds: 15));
+      expect(app.asked, hasLength(asked + 3));
+    });
+  });
+
+  test('a wait that ran out starts again when the app comes back', () {
+    _waiting((time, app) {
+      time.elapse(const Duration(minutes: 2));
+      final asked = app.asked.length;
+      app.appIs(active: false);
+      time.elapse(const Duration(minutes: 4));
+      app.api.reply('GET', session, _paid);
+      app.appIs(active: true);
+      expect(app.waiting, isA<WaitingForPayment>());
+      time.elapse(_short);
+      expect(app.asked, hasLength(asked + 1));
+      expect(app.waiting, isA<PaymentReceived>());
+      app
+        ..appIs(active: false)
+        ..appIs(active: true);
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+      time.elapse(const Duration(seconds: 30));
+      expect(app.asked, hasLength(asked + 1));
+      expect(app.waiting, isA<PaymentReceived>());
+    });
+  });
+
+  test('after the 2 minutes a live event asks at once, for a signed-in customer', () {
+    fakeAsync((time) {
+      final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+      app.api.reply('GET', session, checkoutJson());
+      signInRetail(app).ignore();
+      time.elapse(_short);
+      app.watch(paymentWaitProvider(token));
+      time.elapse(const Duration(minutes: 3));
+      expect(app.waiting, isA<WaitTimedOut>());
+      final asked = app.asked.length;
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'ticket'));
+      time.elapse(const Duration(seconds: 1));
+      expect(app.asked, hasLength(asked));
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+      time.elapse(const Duration(seconds: 3));
+      expect(app.asked, hasLength(asked + 1));
+      expect(app.waiting, isA<WaitTimedOut>());
+      app.api.reply('GET', session, _paid);
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'payment'));
+      time.elapse(const Duration(seconds: 1));
+      expect(app.asked, hasLength(asked + 2));
+      expect(app.waiting, isA<PaymentReceived>());
+      time.elapse(const Duration(seconds: 30));
+      expect(app.asked, hasLength(asked + 2));
+    });
+  });
+
+  test('a live event changes nothing while the wait asks by itself, nor while the app is away', () {
+    fakeAsync((time) {
+      final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+      app.api.reply('GET', session, checkoutJson());
+      signInRetail(app).ignore();
+      time.elapse(_short);
+      app.watch(paymentWaitProvider(token));
+      time.elapse(_short);
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+      time.elapse(const Duration(seconds: 2));
+      expect(app.asked, hasLength(1));
+
+      time.elapse(const Duration(minutes: 3));
+      expect(app.waiting, isA<WaitTimedOut>());
+      app.appIs(active: false);
+      final asked = app.asked.length;
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+      time.elapse(const Duration(minutes: 1));
+      expect(app.asked, hasLength(asked));
+    });
+  });
+
+  test('the app coming back after the session ended, before a frame, asks nothing with what is over', () {
+    fakeAsync((time) {
+      final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+      app.api.reply('GET', session, checkoutJson());
+      signInRetail(app).ignore();
+      time.elapse(_short);
+      app.watch(paymentWaitProvider(token));
+      time.elapse(const Duration(minutes: 3));
+      expect(app.waiting, isA<WaitTimedOut>());
+      final asked = app.asked.length;
+      app.appIs(active: false);
+      // Both in one turn: the wait has not followed the session yet.
+      app.container.read(sessionSignalsProvider).end(const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+      app.appIs(active: true);
+      time.elapse(_short);
+      expect(app.waiting, isA<WaitingForPayment>());
+      expect(app.asked, hasLength(asked + 1));
+    });
+  });
+
+  test('a payment page that is opened again starts a wait that ran out again', () {
+    fakeAsync((time) {
+      final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+      app.api
+        ..reply('GET', session, checkoutJson())
+        ..reply('POST', consents, {
+          'records': <Object>[],
+          'consent': {
+            'required': ['terms', 'privacy', 'withdrawal_waiver'],
+            'granted': ['terms', 'privacy', 'withdrawal_waiver'],
+            'complete': true,
+          },
+        }, status: 201)
+        ..reply('POST', payRoute, {
+          'payment': {
+            'id': 1,
+            'reference': 'PAY-1',
+            'status': 'pending',
+            'method': 'card',
+            'currency': 'GBP',
+            'amount': '3.8400',
+          },
+          'gateway': {'code': 'card', 'name': 'Card gateway', 'supports3ds': true},
+          'paymentUrl': 'https://pay.example/c/1',
+        }, status: 201);
+      app.watch(openCheckoutProvider(token));
+      time.elapse(_short);
+      final checkout = app.container.read(openCheckoutProvider(token).notifier);
+      for (final purpose in [ConsentPurpose.terms, ConsentPurpose.privacy, ConsentPurpose.withdrawalWaiver]) {
+        checkout.accept(purpose, true);
+      }
+      checkout.pay().ignore();
+      time.elapse(_short);
+      app.watch(paymentWaitProvider(token));
+      time.elapse(const Duration(minutes: 3));
+      expect(app.waiting, isA<WaitTimedOut>());
+      final asked = app.asked.length;
+      checkout.openPaymentPage().ignore();
+      time.elapse(_short);
+      expect(app.launcher.tabs, hasLength(2));
+      expect(app.waiting, isA<WaitingForPayment>());
+      expect(app.asked, hasLength(asked + 1));
     });
   });
 
