@@ -19,8 +19,10 @@ abstract class RetailOrder with _$RetailOrder {
     required String? imei,
     required int quantity,
 
-    /// In the currency of the accounts, like [taxAmount].
+    /// The amount before tax, in the currency of the accounts.
     required Money totalPrice,
+
+    /// The tax of the order, which comes on top of [totalPrice] when it is above zero.
     required Money taxAmount,
 
     /// The currency the buyer saw when ordering.

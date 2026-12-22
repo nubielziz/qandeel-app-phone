@@ -188,6 +188,31 @@ void main() {
     expect(app.api.sent('GET', topUpsRoute), hasLength(2));
   });
 
+  test('a lost answer reads the wallet and the newest top-ups again, also when the form was closed', () async {
+    app.api.reply('GET', walletRoute, walletJson());
+    app.api.example('GET', topUpsRoute);
+    app.watch(walletProvider);
+    app.watch(latestTopUpsProvider);
+    await pumpEventQueue();
+    app.api.on('POST', topUpsRoute, (_) => FakeReply.unreachable());
+    await send();
+    await pumpEventQueue();
+    expect(app.api.sent('GET', walletRoute), hasLength(2));
+    expect(app.api.sent('GET', topUpsRoute), hasLength(2));
+
+    final answer = Completer<FakeReply>();
+    app.api.on('POST', topUpsRoute, (_) => answer.future);
+    final sending = send();
+    await pumpEventQueue();
+    form.close();
+    await pumpEventQueue();
+    answer.complete(FakeReply.unreachable());
+    await sending;
+    await pumpEventQueue();
+    expect(app.api.sent('GET', walletRoute), hasLength(3));
+    expect(app.api.sent('GET', topUpsRoute), hasLength(3));
+  });
+
   test('a sign-out on the way leaves nothing and opens nothing', () async {
     final answer = Completer<FakeReply>();
     app.api.on('POST', topUpsRoute, (_) => answer.future);

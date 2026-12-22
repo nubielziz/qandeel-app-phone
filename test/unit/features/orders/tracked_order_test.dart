@@ -12,14 +12,17 @@ import 'package:imei_hub/core/storage/access_tokens.dart';
 import 'package:imei_hub/core/storage/secure_store.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
 import 'package:imei_hub/features/notifications/domain/live_event.dart';
+import 'package:imei_hub/features/orders/application/order_list_controllers.dart';
 import 'package:imei_hub/features/orders/application/tracked_order_controllers.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/tracked_order.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
+import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 
 import '../../../support/contract.dart';
 import '../../../support/fake_api.dart';
 import '../../../support/test_app.dart';
+import '../wallet/samples.dart' show walletJson;
 
 const _route = '/store/v1/orders/{token}';
 const _token = 'Tq8Zr3LmV1xN7cHk2YwB5d';
@@ -151,6 +154,27 @@ void main() {
     expect(reads(), 2);
     expect(shown(), isNull);
   });
+
+  run(
+    'tells a customer\'s list and wallet of a status they do not show, with no live stream',
+    family: AccountFamily.store,
+    () {
+      final row = (contractRoute('GET', '/store/v1/me/orders').example! as List<dynamic>).first as Map<String, dynamic>;
+      app.api
+        ..reply('GET', '/store/v1/me/orders', [
+          {...row, 'status': 'processing', 'trackingToken': _token},
+        ])
+        ..reply('GET', '/store/v1/me/wallet', walletJson());
+      app
+        ..watch(retailOrdersProvider)
+        ..watch(walletProvider);
+      settle();
+      open(_answer('completed'));
+      time.elapse(second);
+      expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(2));
+      expect(app.api.sent('GET', '/store/v1/me/wallet'), hasLength(2));
+    },
+  );
 
   group('a secure store that cannot be written', () {
     /// The app over a store that refuses every write.
