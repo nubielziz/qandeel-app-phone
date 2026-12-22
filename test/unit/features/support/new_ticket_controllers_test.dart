@@ -275,6 +275,19 @@ void main() {
       expect(await choices(null), [(12, 'SF-12')]);
     });
 
+    test('are read in silence when the form is closed meanwhile', () async {
+      final answer = Completer<FakeReply>();
+      app.api.on('GET', '/store/v1/me/orders', (_) => answer.future);
+      await app.signIn(AccountFamily.store);
+      final form = app.container.listen(ticketOrderChoicesProvider(null), (_, _) {});
+      await pumpEventQueue();
+      form.close();
+      await pumpEventQueue();
+      answer.complete(problemReply(500, 'INTERNAL_ERROR'));
+      await pumpEventQueue();
+      expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(1));
+    });
+
     test('start empty for another account, and an answer of the one before is dropped', () async {
       final late = Completer<FakeReply>();
       app.api

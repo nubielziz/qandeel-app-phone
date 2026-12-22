@@ -193,6 +193,7 @@ void main() {
       time.elapse(const Duration(minutes: 4));
       app.api.reply('GET', session, _paid);
       app.appIs(active: true);
+      expect(app.waiting, isA<WaitingForPayment>());
       time.elapse(_short);
       expect(app.asked, hasLength(asked + 1));
       expect(app.waiting, isA<PaymentReceived>());
@@ -230,6 +231,28 @@ void main() {
       expect(app.waiting, isA<PaymentReceived>());
       time.elapse(const Duration(seconds: 30));
       expect(app.asked, hasLength(asked + 2));
+    });
+  });
+
+  test('a live event changes nothing while the wait asks by itself, nor while the app is away', () {
+    fakeAsync((time) {
+      final app = checkoutApp(clock: time.getClock(beforeExpiry).now);
+      app.api.reply('GET', session, checkoutJson());
+      signInRetail(app).ignore();
+      time.elapse(_short);
+      app.watch(paymentWaitProvider(token));
+      time.elapse(_short);
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+      time.elapse(const Duration(seconds: 2));
+      expect(app.asked, hasLength(1));
+
+      time.elapse(const Duration(minutes: 3));
+      expect(app.waiting, isA<WaitTimedOut>());
+      app.appIs(active: false);
+      final asked = app.asked.length;
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+      time.elapse(const Duration(minutes: 1));
+      expect(app.asked, hasLength(asked));
     });
   });
 

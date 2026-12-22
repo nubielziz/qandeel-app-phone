@@ -271,6 +271,33 @@ void main() {
       expect((app.created.single.body! as Map)['region'], 'QC');
     });
 
+    test('another country drops the region and what was said about it', () async {
+      final app = _guest(
+        config: configJson(
+          taxRates: [
+            for (final (country, region) in [('CA', 'QC'), ('US', 'TX')])
+              {'country': country, 'region': region, 'ratePercent': '10.0000', 'taxType': 'gst', 'label': region},
+          ],
+        ),
+      );
+      app.api.problem('POST', sessions, 422, 'VALIDATION_ERROR', errors: [(field: 'region', code: 'required')]);
+      await app.open();
+      await app.fill();
+      app.controller.setCountry('CA');
+      await app.submit();
+      expect(app.form.errors, {'region': 'This field is required.'});
+      app.controller.setCountry('US');
+      expect(app.form.errors, isEmpty);
+
+      app.controller
+        ..setRegion('TX')
+        ..setCountry('CA')
+        ..setCountry('US');
+      expect(app.form.region, '');
+      await settle();
+      expect(app.priceReads.last.query.containsKey('region'), isFalse);
+    });
+
     test('the total is the price times the quantity, with tax once the country is known', () async {
       final app = _guest(service: serviceJson(rule(1, 10)));
       await app.open();

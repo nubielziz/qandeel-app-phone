@@ -177,26 +177,29 @@ void main() {
     });
   });
 
-  run(
-    'tells a customer\'s list and wallet of a status they do not show, with no live stream',
-    family: AccountFamily.store,
-    () {
-      final row = (contractRoute('GET', '/store/v1/me/orders').example! as List<dynamic>).first as Map<String, dynamic>;
-      app.api
-        ..reply('GET', '/store/v1/me/orders', [
-          {...row, 'status': 'processing', 'trackingToken': _token},
-        ])
-        ..reply('GET', '/store/v1/me/wallet', walletJson());
-      app
-        ..watch(retailOrdersProvider)
-        ..watch(walletProvider);
-      settle();
-      open(_answer('completed'));
-      time.elapse(second);
-      expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(2));
-      expect(app.api.sent('GET', '/store/v1/me/wallet'), hasLength(2));
-    },
-  );
+  for (final (name, behind) in [('list', retailOrdersProvider), ('newest orders', latestRetailOrdersProvider)]) {
+    run(
+      'tells a customer\'s $name and wallet of a status they do not show, with no live stream',
+      family: AccountFamily.store,
+      () {
+        final row =
+            (contractRoute('GET', '/store/v1/me/orders').example! as List<dynamic>).first as Map<String, dynamic>;
+        app.api
+          ..reply('GET', '/store/v1/me/orders', [
+            {...row, 'status': 'processing', 'trackingToken': _token},
+          ])
+          ..reply('GET', '/store/v1/me/wallet', walletJson());
+        app
+          ..watch<Object>(behind)
+          ..watch(walletProvider);
+        settle();
+        open(_answer('completed'));
+        time.elapse(second);
+        expect(app.api.sent('GET', '/store/v1/me/orders'), hasLength(2));
+        expect(app.api.sent('GET', '/store/v1/me/wallet'), hasLength(2));
+      },
+    );
+  }
 
   group('a secure store that cannot be written', () {
     /// The app over a store that refuses every write.
