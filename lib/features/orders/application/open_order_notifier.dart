@@ -57,11 +57,17 @@ abstract class OpenOrderNotifier<T> extends RefreshableNotifier<T> {
 
     _known = listedStatus();
     // These make everybody read again, so what is found next is no news to anyone. When that read fails, the others'
-    // reads may have failed too: the status known before is kept, to tell them what a later read finds.
+    // reads may have failed too: they are told what another read found meanwhile, or else what a later one finds.
     ref.refreshOnLive({'order'}, () async {
       final before = _known;
       _known = null;
-      if (await refresh() != null && ref.mounted) _known ??= before;
+      if (await refresh() == null || !ref.mounted) return;
+      final found = _known;
+      if (found == null) {
+        _known = before;
+      } else if (before != null && found != before) {
+        ref.read(liveBusProvider).add(ordersChanged);
+      }
     });
 
     OrderStatus? status() => switch (state.value) {

@@ -289,6 +289,24 @@ void main() {
       });
     });
 
+    test('what another read finds while the read of an event fails is told then', () {
+      run((time, app) {
+        openAll(time, app);
+        time.elapse(half - const Duration(seconds: 10));
+        final answer = Completer<FakeReply>();
+        app.api
+          ..on('GET', _route, (_) => answer.future)
+          ..reply('GET', _route, orderAnswer(status: 'rejected'));
+        app.container.read(liveBusProvider).add(const LiveNotice(category: 'order'));
+        time.elapse(const Duration(seconds: 11));
+        expect(shown(app).status, OrderStatus.rejected);
+        expect(readsOfAll(app), [3, 2, 2, 2]);
+        answer.complete(problemReply(500, 'INTERNAL_ERROR'));
+        time.elapse(second);
+        expect(readsOfAll(app), [4, 3, 3, 3]);
+      });
+    });
+
     test('a cancelled order is read once more, not told twice', () {
       run((time, app) {
         openAll(time, app);

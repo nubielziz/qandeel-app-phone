@@ -94,6 +94,23 @@ void main() {
     });
   });
 
+  test('a checkout that already says paid is not loaded again when the wait receives the payment', () {
+    _waiting((time, app) {
+      app.watch(openCheckoutProvider(token));
+      time.elapse(_short);
+      app.api.reply('GET', session, _paid);
+      app.container.read(liveBusProvider).add(const LiveNotice(category: 'payment'));
+      time.elapse(const Duration(milliseconds: 500));
+      expect(app.container.read(openCheckoutProvider(token)), isA<CheckoutPaid>());
+      expect(app.waiting, isA<WaitingForPayment>());
+      final states = <OpenCheckoutState>[];
+      app.container.listen(openCheckoutProvider(token), (_, next) => states.add(next));
+      time.elapse(const Duration(seconds: 10));
+      expect(app.waiting, isA<PaymentReceived>());
+      expect(states, everyElement(isA<CheckoutPaid>()));
+    });
+  });
+
   test('waits longer after a 429 and after a failure, and goes on', () {
     _waiting((time, app) {
       app.api.problem('GET', session, 429, 'RATE_LIMITED', headers: {'retry-after': '20'});
