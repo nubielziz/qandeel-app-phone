@@ -2,19 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/common/transfer_steps.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/haptics.dart';
-import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
-import 'package:imei_hub/app/ui/parts/page.dart';
-import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
@@ -48,13 +46,10 @@ class InvoicePage extends ConsumerStatefulWidget {
 
 class _InvoicePageState extends ConsumerState<InvoicePage> {
   final _reference = TextEditingController();
-  final _referenceFocus = FocusNode();
-  final _methodField = GlobalKey();
-  final _fileBox = GlobalKey();
+  final _boxes = FormBoxes(const []);
 
   /// The method the person says they used, for an invoice that names none.
   int? _methodId;
-  int _attempt = 0;
 
   PaymentWatch _watch = PaymentWatch.off;
   Timer? _nextLook;
@@ -68,7 +63,7 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
   void dispose() {
     _nextLook?.cancel();
     _reference.dispose();
-    _referenceFocus.dispose();
+    _boxes.dispose();
     super.dispose();
   }
 
@@ -139,17 +134,9 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
       _reference.clear();
       return;
     }
-    setState(() => _attempt++);
-    // The field was locked while the receipt was on its way: it takes the focus once it is open again.
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
     final refused = _refusalsOf(ref.read(invoiceReceiptProvider(widget.id)).failure);
-    if (refused.containsKey('gatewayId')) {
-      bringIntoView(_methodField);
-    } else if (refused.containsKey('fileId')) {
-      bringIntoView(_fileBox);
-    } else if (refused.containsKey('reference')) {
-      _referenceFocus.requestFocus();
+    if (const ['gatewayId', 'fileId', 'reference'].where(refused.containsKey).firstOrNull case final first?) {
+      setState(() => _boxes.leadTo(first));
     }
   }
 
@@ -194,56 +181,40 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
     final stage = detail == null ? null : _stageOf(detail, receipt, method);
     final refusals = _refusalsOf(receipt.failure);
     final reference = receipt.failure == null ? null : failureReference(receipt.failure!);
-    final bar = switch (stage) {
-      _Stage.transfer => SendReceiptBar(
-        slot: _slot,
-        busy: receipt.isRunning,
-        onSend: () => _send(detail!),
-        refusal: refusals[null],
-        reference: reference,
-      ),
-      _Stage.online => OnlinePaymentBar(page: detail!.paymentPage!, onOpened: _follow, onCheck: _check),
+    final button = switch (stage) {
+      _Stage.transfer => SendReceiptButton(slot: _slot, busy: receipt.isRunning, onSend: () => _send(detail!)),
+      _Stage.online => OnlinePaymentButtons(page: detail!.paymentPage!, onOpened: _follow, onCheck: _check),
       _ => null,
     };
-    return AppPage(
-      bar: TopBar(detail == null ? 'Invoice' : 'Invoice ${detail.invoice.number}'),
-      bottom: Opening(child: bar),
-      child: PullToRefresh(
-        onRefresh: _refresh,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            AppPage.side,
-            4,
-            AppPage.side,
-            24 + (bar == null ? MediaQuery.paddingOf(context).bottom : 0),
-          ),
-          child: Loaded(
-            value,
-            waiting: const PaymentBones(label: 'Loading the invoice'),
-            onRetry: () => ref.invalidate(provider),
-            failure: (failure) => _Unread(failure, onRetry: () => ref.invalidate(provider)),
-            builder: (detail) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PaymentFrame(
+      detail == null ? 'Invoice' : 'Invoice ${detail.invoice.number}',
+      button: button,
+      refusal: stage == _Stage.transfer ? Refusal(refusals[null], reference: reference) : null,
+      onRefresh: _refresh,
+      child: Loaded(
+        value,
+        waiting: const PaymentBones(label: 'Loading the invoice'),
+        onRetry: () => ref.invalidate(provider),
+        failure: (failure) => _Unread(failure, onRetry: () => ref.invalidate(provider)),
+        builder: (detail) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InvoiceHead(detail, method: method, badge: _badgeOf(stage!)),
+            const SizedBox(height: 12),
+            // The form may be gone by the time its refusal is read: the invoice moved on.
+            if (stage != _Stage.transfer)
+              Refusal(refusals[null], reference: reference, padding: const EdgeInsets.only(bottom: 12)),
+            PaymentCards(
+              state: stage,
               children: [
-                InvoiceHead(detail, method: method, badge: _badgeOf(stage!)),
-                const SizedBox(height: 12),
-                // The form may be gone by the time its refusal is read: the invoice moved on.
-                if (stage != _Stage.transfer)
-                  Refusal(refusals[null], reference: reference, padding: const EdgeInsets.only(bottom: 12)),
-                PaymentCards(
-                  state: stage,
-                  children: [
-                    ..._cards(detail, stage, receipt, refusals),
-                    if (invoiceFacts(context, ref, detail.invoice) case final facts when facts.isNotEmpty)
-                      PaymentFacts(facts),
-                    if (detail.payments.isNotEmpty) InvoicePayments(detail.payments),
-                    if (detail.invoice.pdfFileId case final file?) InvoiceDocument(file),
-                  ],
-                ),
+                ..._cards(detail, stage, receipt, refusals),
+                if (invoiceFacts(context, ref, detail.invoice) case final facts when facts.isNotEmpty)
+                  PaymentFacts(facts),
+                if (detail.payments.isNotEmpty) InvoicePayments(detail.payments),
+                if (detail.invoice.pdfFileId case final file?) InvoiceDocument(file),
               ],
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -279,9 +250,8 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
         InvoiceTransfer(
           detail: detail,
           method: knownMethod(ref, _methodId),
-          methodField: _methodField,
+          boxes: _boxes,
           methodError: refusals['gatewayId'],
-          attempt: _attempt,
           onMethod: receipt.isRunning
               ? null
               : (method) {
@@ -293,11 +263,9 @@ class _InvoicePageState extends ConsumerState<InvoicePage> {
           number: 2,
           slot: _slot,
           reference: _reference,
-          focus: _referenceFocus,
-          box: _fileBox,
+          boxes: _boxes,
           fileError: refusals['fileId'],
           referenceError: refusals['reference'],
-          attempt: _attempt,
           enabled: !receipt.isRunning,
           onChanged: _forgetRefusal,
         ),

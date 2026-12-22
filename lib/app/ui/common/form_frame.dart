@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/common/form_boxes.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
+import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
@@ -39,7 +40,9 @@ class FormFrame extends StatelessWidget {
   final Widget? _child;
   final Widget Function(Widget? end)? _scroll;
   final EdgeInsets padding;
-  final Widget button;
+
+  /// Null while the page has nothing to send. Its bar opens and closes.
+  final Widget? button;
 
   /// Without a padding of its own.
   final Refusal? refusal;
@@ -56,7 +59,7 @@ class FormFrame extends StatelessWidget {
     builder: (context, room) {
       final typing = View.of(context).viewInsets.bottom > 0;
       final low = MediaQuery.sizeOf(context).height < _low;
-      final end = low
+      final end = low && button != null
           ? Padding(
               padding: EdgeInsets.fromLTRB(
                 AppPage.side,
@@ -85,8 +88,15 @@ class FormFrame extends StatelessWidget {
             ),
           ),
           if (!low)
-            BottomBar(
-              child: _end(context, typing: typing, most: room.maxHeight / 3),
+            NoticeFloor(
+              onKeyboard: true,
+              child: Opening(
+                child: button == null
+                    ? null
+                    : BottomBar(
+                        child: _end(context, typing: typing, most: room.maxHeight / 3),
+                      ),
+              ),
             ),
         ],
       );
@@ -113,7 +123,7 @@ class FormFrame extends StatelessWidget {
             ],
           ),
         ),
-      button,
+      ?button,
       Opening(
         child: switch (last) {
           final last? when !typing => Container(

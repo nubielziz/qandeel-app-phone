@@ -11,9 +11,11 @@ import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/wallet/presentation/top_up_page.dart';
+import 'package:material_ui/material_ui.dart' show TextField;
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
+import '../common/on_its_side.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 
@@ -152,6 +154,27 @@ void main() {
     expect(screen.tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus, isTrue);
     expect(find.text('This reference was already used. Check the reference on your receipt.'), findsOneWidget);
   });
+
+  for (final (size, keyboard) in onItsSide) {
+    testScreen('the reference and why it was refused stay in sight on a phone ${size.width.toInt()} wide', size: size, (
+      screen,
+    ) async {
+      await _signIn(screen, _topUp());
+      await showOnItsSide(screen, const TopUpPage(42));
+      await _addReceipt(screen);
+      screen.api.problem('POST', _receiptPath, 422, 'VALIDATION_FAILED', errors: [(field: 'reference', code: 'taken')]);
+      await screen.tap(find.byType(EditableText));
+      await moveKeyboard(screen, keyboard);
+      expectInSight(screen.tester, find.byType(TextField));
+
+      await screen.type(find.byType(EditableText), 'TRX5521');
+      await moveKeyboard(screen, 0);
+      await screen.tap(find.text('Send receipt'));
+      await moveKeyboard(screen, keyboard);
+      expectInSight(screen.tester, find.byType(TextField));
+      expectInSight(screen.tester, find.textContaining('already'));
+    });
+  }
 
   testScreen('cancels after a question', (screen) async {
     await _open(screen, _topUp());

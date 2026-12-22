@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../support/contract.dart';
 import '../../support/fake_api.dart';
+import '../common/on_its_side.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 import '../support/spoken.dart';
@@ -432,6 +433,25 @@ void main() {
         screen.tester.getRect(_field).top,
         greaterThan(screen.tester.getRect(find.text('Two-step verification')).bottom),
       );
+    });
+  }
+
+  for (final (size, keyboard) in onItsSide) {
+    testScreen('the code and why it was refused stay in sight on a phone ${size.width.toInt()} wide', size: size, (
+      screen,
+    ) async {
+      await _off(screen);
+      screen.api.problem('POST', _enable, 422, 'VALIDATION_FAILED', errors: [(field: 'code', code: 'invalid')]);
+      await showOnItsSide(screen, const TwoFactorPage());
+      await screen.tap(_field);
+      await moveKeyboard(screen, keyboard);
+      expectInSight(screen.tester, find.byType(TextField));
+
+      await screen.type(_field, '123456');
+      await screen.tester.testTextInput.receiveAction(TextInputAction.done);
+      await screen.settle();
+      expectInSight(screen.tester, find.byType(TextField));
+      expectInSight(screen.tester, find.text(_refused));
     });
   }
 

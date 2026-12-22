@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
+import 'package:imei_hub/app/ui/common/form_boxes.dart';
+import 'package:imei_hub/app/ui/common/form_frame.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/device/file_choice.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
@@ -19,6 +21,7 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/refusal.dart';
 import 'package:imei_hub/app/ui/parts/remark.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
@@ -43,18 +46,49 @@ String methodLine(String name, MethodKind kind) => switch (kind) {
   MethodKind.unknown => name,
 };
 
-/// Scrolls to the part of a form that was refused and has no field to focus.
-void bringIntoView(GlobalKey part) {
-  final context = part.currentContext;
-  if (context == null) return;
-  unawaited(
-    Scrollable.ensureVisible(
-      context,
-      alignment: 0.3,
-      duration: context.motion(Motion.change),
-      curve: Motion.enterCurve,
-    ),
-  );
+/// The page around a payment: a pull reads it again, and it ends with what there is to do.
+class PaymentFrame extends StatelessWidget {
+  const PaymentFrame(
+    this.title, {
+    required this.button,
+    required this.refusal,
+    required this.onRefresh,
+    required this.child,
+    super.key,
+  });
+
+  final String title;
+
+  /// Null while there is nothing to do.
+  final Widget? button;
+  final Refusal? refusal;
+  final Future<void> Function() onRefresh;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final below = button == null ? MediaQuery.paddingOf(context).bottom : 0.0;
+    return AppPage(
+      bar: TopBar(title),
+      child: FormFrame.around(
+        refusal: refusal,
+        button: button,
+        scroll: (end) => PullToRefresh(
+          onRefresh: onRefresh,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(padding: EdgeInsets.fromLTRB(AppPage.side, 4, AppPage.side, 24 + below), child: child),
+                ?end,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The head of a payment: the picture of its method, the amount, and how the payment stands.
@@ -243,29 +277,25 @@ class ReceiptStep extends StatelessWidget {
     required this.number,
     required this.slot,
     required this.reference,
-    required this.focus,
-    required this.box,
+    required this.boxes,
     required this.onChanged,
     super.key,
     this.fileError,
     this.referenceError,
-    this.attempt = 0,
     this.enabled = true,
   });
 
   final int number;
   final UploadSlot slot;
   final TextEditingController reference;
-  final FocusNode focus;
 
-  /// Finds the place of the file, for [bringIntoView].
-  final GlobalKey box;
+  /// Leads to the file or to the reference when it was refused.
+  final FormBoxes boxes;
 
   /// Another file or another reference: what was refused before no longer counts.
   final VoidCallback onChanged;
   final String? fileError;
   final String? referenceError;
-  final int attempt;
 
   /// False while the receipt is being sent.
   final bool enabled;
@@ -278,20 +308,26 @@ class ReceiptStep extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ReceiptBox(key: box, slot: slot, error: fileError, attempt: attempt, enabled: enabled, onChanged: onChanged),
+        boxes.box(
+          'fileId',
+          ReceiptBox(slot: slot, error: fileError, attempt: boxes.attempt, enabled: enabled, onChanged: onChanged),
+        ),
         const SizedBox(height: 16),
-        AppField(
-          label: 'Reference',
-          optional: true,
-          controller: reference,
-          focus: focus,
-          hint: 'As shown on the receipt',
-          error: referenceError,
-          attempt: attempt,
-          enabled: enabled,
-          action: TextInputAction.done,
-          formatters: [LengthLimitingTextInputFormatter(64)],
-          onChanged: (_) => onChanged(),
+        boxes.box(
+          'reference',
+          AppField(
+            label: 'Reference',
+            optional: true,
+            controller: reference,
+            focus: boxes.focusOf('reference'),
+            hint: 'As shown on the receipt',
+            error: referenceError,
+            attempt: boxes.attempt,
+            enabled: enabled,
+            action: TextInputAction.done,
+            formatters: [LengthLimitingTextInputFormatter(64)],
+            onChanged: (_) => onChanged(),
+          ),
         ),
       ],
     ),
@@ -605,24 +641,13 @@ class _Progress extends StatelessWidget {
   );
 }
 
-/// The bar that sends the receipt. Until a file is there it says what is missing.
-class SendReceiptBar extends ConsumerWidget {
-  const SendReceiptBar({
-    required this.slot,
-    required this.busy,
-    required this.onSend,
-    super.key,
-    this.refusal,
-    this.reference,
-  });
+/// The button that sends the receipt. Until a file is there it says what is missing.
+class SendReceiptButton extends ConsumerWidget {
+  const SendReceiptButton({required this.slot, required this.busy, required this.onSend, super.key});
 
   final UploadSlot slot;
   final bool busy;
   final VoidCallback onSend;
-
-  /// Why the receipt as a whole was refused, and the small print for the support.
-  final String? refusal;
-  final String? reference;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -632,22 +657,7 @@ class SendReceiptBar extends ConsumerWidget {
       UploadRunning() => ('Uploading your receipt', null),
       _ => ('Add your receipt to continue', null),
     };
-    return BottomBar(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // A long sentence in a large text scrolls, so that it never covers the page.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.35),
-            child: SingleChildScrollView(
-              child: Refusal(refusal, reference: reference, padding: const EdgeInsets.only(bottom: 12)),
-            ),
-          ),
-          AppButton(label, icon: icon, busy: busy, onTap: upload is UploadDone ? onSend : null),
-        ],
-      ),
-    );
+    return AppButton(label, icon: icon, busy: busy, onTap: upload is UploadDone ? onSend : null);
   }
 }
 
@@ -775,18 +785,18 @@ class OnlinePaymentCard extends StatelessWidget {
 }
 
 /// The two things to do about an open online payment: go to its page, or ask whether it arrived.
-class OnlinePaymentBar extends ConsumerStatefulWidget {
-  const OnlinePaymentBar({required this.page, required this.onOpened, required this.onCheck, super.key});
+class OnlinePaymentButtons extends ConsumerStatefulWidget {
+  const OnlinePaymentButtons({required this.page, required this.onOpened, required this.onCheck, super.key});
 
   final Uri page;
   final VoidCallback onOpened;
   final Future<void> Function() onCheck;
 
   @override
-  ConsumerState<OnlinePaymentBar> createState() => _OnlinePaymentBarState();
+  ConsumerState<OnlinePaymentButtons> createState() => _OnlinePaymentButtonsState();
 }
 
-class _OnlinePaymentBarState extends ConsumerState<OnlinePaymentBar> {
+class _OnlinePaymentButtonsState extends ConsumerState<OnlinePaymentButtons> {
   bool _opening = false;
   bool _checking = false;
 
@@ -812,16 +822,14 @@ class _OnlinePaymentBarState extends ConsumerState<OnlinePaymentBar> {
   }
 
   @override
-  Widget build(BuildContext context) => BottomBar(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppButton('Continue to payment', icon: LucideIcons.externalLink, onTap: _open),
-        const SizedBox(height: 10),
-        AppButton('Check again', icon: LucideIcons.refreshCw, kind: ButtonKind.outline, busy: _checking, onTap: _check),
-      ],
-    ),
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      AppButton('Continue to payment', icon: LucideIcons.externalLink, onTap: _open),
+      const SizedBox(height: 10),
+      AppButton('Check again', icon: LucideIcons.refreshCw, kind: ButtonKind.outline, busy: _checking, onTap: _check),
+    ],
   );
 }
 
