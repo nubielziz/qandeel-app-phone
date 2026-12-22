@@ -30,11 +30,36 @@ jobs:
         run: |
           flutter pub get
           dart run build_runner build
-      - name: Build for the emulator, and compile the driver
+      - name: What Gradle downloaded before
+        id: downloads
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: >-
+            gradle-${{ github.workflow }}-${{
+            hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/*.properties', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ github.workflow }}-
+            gradle-
+      - name: Build for the emulator
+        run: tool/build_apk.sh --target-platform android-x64 --dart-define-from-file=config/development.json
+      # What a failed build got is kept under a name of its own, so that the next complete one is kept too.
+      - name: Keep what Gradle downloaded
+        if: always() && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: >-
+            ${{ steps.downloads.outputs.cache-primary-key }}${{
+            job.status != 'success' && format('-part-{0}', github.run_id) || '' }}
+      - name: Compile the driver
         run: |
           set -o pipefail
-          { flutter build apk --release --target-platform android-x64 --dart-define-from-file=config/development.json &&
-            dart compile exe test/device/try_app.dart -o try_app; } 2>&1 | tee "$RUNNER_TEMP/output"
+          dart compile exe test/device/try_app.dart -o try_app 2>&1 | tee "$RUNNER_TEMP/output"
       - name: The end of the output, as a note on the commit
         if: failure()
         run: |
