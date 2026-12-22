@@ -310,14 +310,18 @@ void main() {
     });
 
     test('ends at an empty piece, whatever total comes with it', () async {
-      await list().loadMore();
+      all = [for (var i = 1; i <= 15; i++) i];
+      while (state().hasMore) {
+        await list().loadMore();
+      }
+      expect(state().items, hasLength(15));
       reads.clear();
       fetch = (start, limit, _) async {
         reads.add((start, limit));
-        return start == 0 ? slice(all, 0, limit) : const Page(items: [], total: 12);
+        return start == 0 ? slice(all, 0, limit) : const Page(items: [], total: 15);
       };
       await list().reread();
-      expect(reads, [(0, 7), (7, 2)]);
+      expect(reads, [(0, 7), (7, 7)]);
       expect(state().items, [1, 2, 3, 4, 5, 6, 7]);
       expect((state().total, state().hasMore), (7, false));
     });
