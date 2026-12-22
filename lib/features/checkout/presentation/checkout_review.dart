@@ -15,6 +15,7 @@ import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/pay_guard.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -140,12 +141,17 @@ class _CheckoutReviewState extends ConsumerState<CheckoutReview> {
         onReopen: () => widget.onRestart(open?.restart),
         button: HandoverSource(
           key: _handover,
-          child: AppButton(
-            open == null ? 'Pay' : 'Pay $total',
-            icon: LucideIcons.lock,
-            large: true,
-            busy: open?.payment is PaymentSending,
-            onTap: open?.choice == null ? null : () => unawaited(_pay(due)),
+          child: PayGuard(
+            // In dollars: another way to pay only writes the same price in another currency.
+            amount: open == null ? null : due,
+            onPay: open?.choice == null ? null : () => unawaited(_pay(due)),
+            builder: (pay) => AppButton(
+              open == null ? 'Pay' : 'Pay $total',
+              icon: LucideIcons.lock,
+              large: true,
+              busy: open?.payment is PaymentSending,
+              onTap: pay,
+            ),
           ),
         ),
         note: Semantics(

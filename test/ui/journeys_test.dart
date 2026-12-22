@@ -32,6 +32,8 @@ void main() {
     app.router.orderAgain(serviceId, imei: imei);
     await app.pass();
     await app.tap(find.text('Continue to payment'));
+    // A tap in the first moment of the review would count as the second one of a double tap.
+    await app.pass();
     await app.tap(find.text(r'Pay $0.47'));
     await app.pass(1500);
     expect(app.api.sent('POST', ordersRoute), hasLength(1));

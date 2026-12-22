@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/orbit/pay_handover.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/pay_guard.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
@@ -63,12 +64,16 @@ class OrderReviewStep extends ConsumerWidget {
         children: [
           HandoverSource(
             key: payButton,
-            child: AppButton(
-              stale ? 'Reload price' : 'Pay $total',
-              icon: stale ? LucideIcons.refreshCw : (asksOwner ? LucideIcons.fingerprintPattern : null),
-              large: true,
-              busy: busy,
-              onTap: onPay,
+            child: PayGuard(
+              amount: stale || form.isReloading ? null : total,
+              onPay: onPay,
+              builder: (pay) => AppButton(
+                stale ? 'Reload price' : 'Pay $total',
+                icon: stale ? LucideIcons.refreshCw : (asksOwner ? LucideIcons.fingerprintPattern : null),
+                large: true,
+                busy: busy,
+                onTap: stale ? onPay : pay,
+              ),
             ),
           ),
           Opening(

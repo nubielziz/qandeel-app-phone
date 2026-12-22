@@ -6,6 +6,7 @@ import 'package:imei_hub/app/ui/device/owner_check.dart';
 import 'package:imei_hub/app/ui/device/phone_settings.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/field.dart';
+import 'package:imei_hub/app/ui/parts/pay_guard.dart';
 import 'package:imei_hub/app/ui/parts/plate.dart';
 import 'package:imei_hub/core/files/file_types.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
@@ -21,6 +22,7 @@ import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 import 'merchant_answers.dart';
+import 'quick_taps.dart';
 
 const _filesRoute = '/client/files';
 const _continue = 'Continue to payment';
@@ -53,7 +55,11 @@ Future<void> _showReview(LiveScreen screen, {String available = '3193.8500'}) as
   await _toReview(screen);
 }
 
-Future<void> _pay(LiveScreen screen, [String total = r'$0.47']) => screen.tap(find.text('Pay $total'));
+/// Pays as someone does who has seen the amount.
+Future<void> _pay(LiveScreen screen, [String total = r'$0.47']) async {
+  await screen.pass(PayGuard.quiet.inMilliseconds);
+  await screen.tap(find.text('Pay $total'));
+}
 
 Future<void> _chooseFile(LiveScreen screen) async {
   await screen.tap(find.text('Choose a file'));
@@ -361,6 +367,76 @@ void main() {
       expect(find.text(r'$3,193.85'), findsNothing);
       expect(find.text(r'$3,193.38'), findsNothing);
       expect(find.text(r'−$0.47'), findsOneWidget);
+    });
+  });
+
+  group('quick taps', () {
+    for (final still in [false, true]) {
+      final how = still ? 'without animations' : 'with animations';
+      for (final gaps in [
+        for (final gap in [100, 200, 300, 400]) [gap],
+        [250, 250, 250, 250, 250],
+      ]) {
+        testScreen('on "Continue to payment" after ${gaps.join(', ')} ms $how pay nothing', stillMotion: still, (
+          screen,
+        ) async {
+          await merchantWith(screen);
+          screen.api.on('POST', ordersRoute, placedAnswer);
+          await screen.show(_filled);
+          await tapInARow(screen, find.text(_continue), gaps);
+          expect(find.text('Review and pay'), findsOneWidget);
+          expect(screen.api.sent('POST', ordersRoute), isEmpty);
+          expect(screen.routes.placedOrders, isEmpty);
+          // From here on one tap is enough.
+          await screen.tap(find.text(r'Pay $0.47'));
+          expect(screen.api.sent('POST', ordersRoute), hasLength(1));
+          expect(screen.routes.placedOrders, hasLength(1));
+        });
+      }
+
+      testScreen('that come back to the review $how pay nothing', stillMotion: still, (screen) async {
+        await _showReview(screen);
+        await screen.pass();
+        await screen.tester.binding.handlePopRoute();
+        await screen.pass(1000);
+        await tapInARow(screen, find.text(_continue), [400]);
+        expect(screen.api.sent('POST', ordersRoute), isEmpty);
+      });
+    }
+
+    testScreen('on "Pay" do not take a price that changed meanwhile', (screen) async {
+      await _showReview(screen);
+      await screen.pass();
+      screen.api
+        ..reply('GET', serviceRoute, serviceAnswer(price: '0.5200'))
+        ..problem(
+          'POST',
+          ordersRoute,
+          409,
+          'PRICE_CHANGED',
+          extensions: {'listedPrice': '0.4700', 'currentPrice': '0.5200'},
+        );
+      await tapInARow(screen, find.text(r'Pay $0.47'), [300]);
+      expect(find.text(r'Pay $0.52'), findsOneWidget);
+      expect(screen.api.sent('POST', ordersRoute), hasLength(1));
+    });
+
+    testScreen('on "Reload price" do not pay the price that was read', (screen) async {
+      await _showReview(screen);
+      screen.api
+        ..on('GET', serviceRoute, (_) => FakeReply.unreachable())
+        ..problem(
+          'POST',
+          ordersRoute,
+          409,
+          'PRICE_CHANGED',
+          extensions: {'listedPrice': '0.4700', 'currentPrice': '0.5200'},
+        );
+      await _pay(screen);
+      screen.api.reply('GET', serviceRoute, serviceAnswer(price: '0.5200'));
+      await tapInARow(screen, find.text('Reload price'), [300]);
+      expect(find.text(r'Pay $0.52'), findsOneWidget);
+      expect(screen.api.sent('POST', ordersRoute), hasLength(1));
     });
   });
 

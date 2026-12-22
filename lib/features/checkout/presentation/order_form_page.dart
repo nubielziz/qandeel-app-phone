@@ -18,6 +18,7 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/pay_guard.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/validation/order_field.dart';
 import 'package:imei_hub/features/catalog/domain/merchant_service.dart';
@@ -236,7 +237,11 @@ class _SlidingSteps extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           _at(-place, details, shown: !review),
-          _at(1 - place, payment, shown: review),
+          _at(
+            1 - place,
+            PayGuardPlace(reached: review && place == 1, child: payment),
+            shown: review,
+          ),
         ],
       ),
     ),
