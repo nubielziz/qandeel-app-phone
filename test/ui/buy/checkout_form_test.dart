@@ -17,6 +17,7 @@ import '../../support/fake_api.dart';
 import '../support/live.dart';
 import '../support/pump.dart';
 import 'checkout_helpers.dart';
+import 'quick_taps.dart';
 
 const _imei = '356938035643809';
 final _continue = find.widgetWithText(AppButton, 'Continue to payment');
@@ -263,6 +264,41 @@ void main() {
       final last = screen.api.sent('GET', serviceRoute).last.query;
       expect(last.values.expand((value) => value), containsAll(['US', 'NY']));
     });
+  });
+
+  group('quick taps on "Continue to payment"', () {
+    for (final still in [false, true]) {
+      final how = still ? 'without animations' : 'with animations';
+      for (final (wait, gaps) in [
+        for (final gap in [100, 200, 300, 400]) (0, [gap]),
+        for (final gap in [400, 500, 600, 700]) (300, [gap]),
+        (300, [250, 250, 250, 250, 250]),
+      ]) {
+        testScreen('after ${gaps.join(', ')} ms $how, with an answer after $wait ms, pay nothing', stillMotion: still, (
+          screen,
+        ) async {
+          final checkout = agreed(griffinCheckout);
+          screen
+            ..shop()
+            ..api.on('POST', sessions, (_) async {
+              await Future<void>.delayed(Duration(milliseconds: wait));
+              return FakeReply(201, checkout);
+            })
+            ..api.reply('GET', session, checkout)
+            ..api.reply('POST', balanceRoute, balanceAnswer);
+          await screen.customer();
+          await _show(screen, imei: _imei);
+          await tapInARow(screen, _continue, gaps);
+          expect(find.text('Review and pay'), findsOneWidget);
+          expect(find.text(r'Pay $43.30'), findsOneWidget);
+          expect(screen.api.sent('POST', balanceRoute), isEmpty);
+          // From here on one tap is enough.
+          await screen.tap(find.text(r'Pay $43.30'));
+          expect(screen.api.sent('POST', balanceRoute), hasLength(1));
+          expect(screen.routes.placedOrders, hasLength(1));
+        });
+      }
+    }
   });
 
   group('no form', () {

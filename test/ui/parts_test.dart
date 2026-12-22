@@ -25,6 +25,7 @@ import 'package:imei_hub/app/ui/parts/keypad.dart';
 import 'package:imei_hub/app/ui/parts/messages.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
+import 'package:imei_hub/app/ui/parts/pay_guard.dart';
 import 'package:imei_hub/app/ui/parts/refresh.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/sheet.dart';
@@ -181,6 +182,100 @@ void main() {
       final colour = (ground.decoration! as BoxDecoration).color;
       expect(colour, tester.element(button).colors.primary);
       expect([AppColors.light.primary, AppColors.dark.primary], isNot(contains(colour)));
+    });
+  });
+
+  group('A button that pays', () {
+    var paid = 0;
+    setUp(() => paid = 0);
+    final button = find.byType(AppButton);
+    Widget pay(String? amount) => Column(
+      children: [
+        PayGuard(
+          amount: amount,
+          onPay: () => paid++,
+          builder: (pay) => AppButton('Pay ${amount ?? ''}', onTap: pay),
+        ),
+      ],
+    );
+
+    /// Opens a page over the one that is there.
+    void push(WidgetTester tester, Widget page) => unawaited(
+      tester.state<NavigatorState>(find.byType(Navigator)).push(MaterialPageRoute<void>(builder: (_) => page)),
+    );
+
+    testWidgets('takes a tap only once it was seen, and looks the same until then', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(themed(pay(r'$5')));
+      expect(_stop(r'Pay $5'), isSemantics(isButton: true, isEnabled: true, hasTapAction: true));
+      Color? ground() =>
+          (tester.widget<Container>(find.descendant(of: button, matching: find.byType(Container))).decoration!
+                  as BoxDecoration)
+              .color;
+      final colour = ground();
+      await tester.pump(PayGuard.quiet - const Duration(milliseconds: 1));
+      tester.semantics.tap(_stop(r'Pay $5'));
+      expect(paid, 0);
+      // That tap was too early, so a second one in the same series is as well.
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(paid, 0);
+      await tester.pump(PayGuard.quiet);
+      expect(ground(), colour);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(paid, 1);
+      await tester.tap(button);
+      expect(paid, 2);
+    });
+
+    testWidgets('waits again for another amount, not for the same one', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(themed(pay(null)));
+      await tester.pump(PayGuard.quiet);
+      await tester.tap(button);
+      expect(paid, 0);
+      await tester.pumpWidget(themed(pay(r'$5')));
+      await tester.pump(PayGuard.quiet);
+      await tester.pumpWidget(themed(pay(r'$5')));
+      await tester.tap(button);
+      expect(paid, 1);
+      await tester.pumpWidget(themed(pay(r'$6')));
+      await tester.tap(button);
+      expect(paid, 1);
+      await tester.pump(PayGuard.quiet);
+      await tester.tap(button);
+      expect(paid, 2);
+    });
+
+    testWidgets('counts from the end of the way of its page, and again when a page over it closes', (tester) async {
+      usePhone(tester);
+      await tester.pumpWidget(themed(const SizedBox()));
+      push(tester, SafeArea(child: pay(r'$5')));
+      await tester.pump();
+      // The first frame of a page is out of sight.
+      await tester.pump();
+      final way = ModalRoute.of(tester.element(button))!.animation!;
+      while (!way.isCompleted) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pump(PayGuard.quiet - const Duration(milliseconds: 20));
+      await tester.tap(button);
+      expect(paid, 0);
+      await tester.pump(PayGuard.quiet);
+      await tester.tap(button);
+      expect(paid, 1);
+
+      push(tester, const SizedBox());
+      await tester.pumpAndSettle();
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(button, warnIfMissed: false);
+      expect(paid, 1);
+      await tester.pump(PayGuard.quiet);
+      await tester.tap(button);
+      expect(paid, 2);
     });
   });
 
