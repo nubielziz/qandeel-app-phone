@@ -209,6 +209,8 @@ class _SheetState extends State<_Sheet> {
             decoration: BoxDecoration(
               color: ground,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              // In the dark its ground is nearly that of the page behind it.
+              boxShadow: [if (list && dark) BoxShadow(color: colors.lineStrong, spreadRadius: 1)],
             ),
             padding: EdgeInsets.only(
               top: 10,

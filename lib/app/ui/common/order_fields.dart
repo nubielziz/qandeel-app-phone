@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
+import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/opening.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/parts/choices.dart';
@@ -46,11 +47,14 @@ class OrderFieldBox extends StatefulWidget {
 
 class _OrderFieldBoxState extends State<OrderFieldBox> {
   late final TextEditingController _text = TextEditingController(text: widget.value);
+  FocusNode? _own;
 
   /// A valid IMEI stands in its boxes, until the person wants to type again.
   late bool _boxed = _isImei && isValidImei(widget.value);
 
   bool get _isImei => widget.field.type == OrderFieldType.imei;
+
+  FocusNode get _focus => widget.focus ?? (_own ??= FocusNode());
 
   @override
   void didUpdateWidget(OrderFieldBox old) {
@@ -60,11 +64,14 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
       text: widget.value,
       selection: TextSelection.collapsed(offset: widget.value.length),
     );
+    // It came from outside, such as the number of the search.
+    _boxed = _isImei && isValidImei(widget.value);
   }
 
   @override
   void dispose() {
     _text.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
@@ -76,8 +83,19 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
   }
 
   void _edit() {
+    // Else a node that a form had focused already would not open the keyboard.
+    _focus.unfocus();
     setState(() => _boxed = false);
-    WidgetsBinding.instance.addPostFrameCallback((_) => widget.focus?.requestFocus());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  /// A form moves the focus to its first wrong box, also when that one shows an IMEI and has nothing to type into.
+  void _comeIntoView(bool focused) {
+    if (focused) {
+      context.findRenderObject()!.showOnScreen(duration: context.motion(Motion.change), curve: Motion.enterCurve);
+    }
   }
 
   Future<void> _choose() async {
@@ -91,14 +109,15 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
       ],
       chosen: widget.value,
     );
-    if (chosen != null) widget.onChanged(chosen);
+    if (chosen != null && mounted) widget.onChanged(chosen);
   }
 
   @override
   Widget build(BuildContext context) {
     final OrderFieldBox(:field, :value, :error, :attempt, :enabled) = widget;
     final label = field.required ? field.label : '${field.label} (optional)';
-    if (field.type == OrderFieldType.select) {
+    // A list without choices takes any text, as the shop's own check does.
+    if (field.type == OrderFieldType.select && field.options.isNotEmpty) {
       return ChoiceField(
         label: label,
         value: value.isEmpty ? null : value,
@@ -112,7 +131,7 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
     return AppField(
       label: label,
       controller: _text,
-      focus: widget.focus,
+      focus: _focus,
       error: error,
       attempt: attempt,
       enabled: enabled,
@@ -152,7 +171,13 @@ class _OrderFieldBoxState extends State<OrderFieldBox> {
           ],
         ),
         const SizedBox(height: 11),
-        ImeiBoxes(normalizeImei(widget.value)),
+        Focus(
+          focusNode: _focus,
+          skipTraversal: true,
+          includeSemantics: false,
+          onFocusChange: _comeIntoView,
+          child: ImeiBoxes(normalizeImei(widget.value)),
+        ),
         Opening(
           child: widget.error == null
               ? Padding(
@@ -271,13 +296,18 @@ class _LongChoiceState<T> extends State<_LongChoice<T>> {
       child: rows.isEmpty
           ? Padding(
               padding: const EdgeInsets.only(top: 30),
-              child: Text(
-                'Nothing found.',
-                textAlign: TextAlign.center,
-                style: AppType.body.copyWith(color: context.colors.inkSoft),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  'Nothing found.',
+                  textAlign: TextAlign.center,
+                  style: AppType.body.copyWith(color: context.colors.inkSoft),
+                ),
               ),
             )
           : ListView.builder(
+              // The answers of a search start at their top.
+              key: ValueKey(wanted),
               padding: EdgeInsets.fromLTRB(10, 0, 10, ListSheet.endOf(context)),
               itemCount: rows.length,
               itemBuilder: (context, index) => RadioRow(

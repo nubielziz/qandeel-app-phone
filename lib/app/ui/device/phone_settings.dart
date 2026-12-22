@@ -27,15 +27,17 @@ final class PhoneSettings {
 final class PhoneSettingsController extends Notifier<PhoneSettings?> {
   static const _key = 'phone_settings';
 
+  late Future<void> _restored;
+
   @override
   PhoneSettings? build() {
-    unawaited(_restore(ref));
+    _restored = _restore(ref);
     return null;
   }
 
   Future<void> _restore(Ref ref) async {
     final stored = await ref.read(jsonStoreProvider).read(_key);
-    if (!ref.mounted || state != null) return;
+    if (!ref.mounted) return;
     state = switch (stored) {
       final Map<String, Object?> values => PhoneSettings(
         unlock: values['unlock'] == true,
@@ -47,7 +49,14 @@ final class PhoneSettingsController extends Notifier<PhoneSettings?> {
   }
 
   void change(PhoneSettings Function(PhoneSettings settings) edit) {
-    final next = state = edit(state ?? const PhoneSettings());
+    final settings = state;
+    if (settings == null) {
+      // The other settings are not known yet, and must not be lost.
+      final ref = this.ref;
+      unawaited(_restored.then((_) => ref.mounted ? change(edit) : null));
+      return;
+    }
+    final next = state = edit(settings);
     unawaited(
       ref.read(jsonStoreProvider).write(_key, {
         'unlock': next.unlock,

@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
@@ -7,6 +6,7 @@ import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The [ServiceCard]s of one row of a grid, or under each other when the text is large.
 class ServiceRow extends StatelessWidget {
@@ -42,6 +42,7 @@ class ServiceCard extends StatelessWidget {
     required this.picture,
     required this.onTap,
     super.key,
+    this.priceName,
     this.time,
     this.fills = false,
     this.heroTag,
@@ -49,6 +50,9 @@ class ServiceCard extends StatelessWidget {
   });
 
   static const pictureHeight = 108.0;
+
+  /// Stands in place of a price that is none.
+  static const notAvailable = 'Not available';
 
   /// The least room of the name: with three lines the prices of two cards stand side by side.
   static double nameHeightOf(BuildContext context) =>
@@ -58,6 +62,9 @@ class ServiceCard extends StatelessWidget {
 
   /// Null while it is still being read: a grey shape stands there.
   final String? price;
+
+  /// What a screen reader says when [price] is no amount: a dash, or none yet.
+  final String? priceName;
   final String? time;
   final Widget picture;
 
@@ -87,9 +94,7 @@ class ServiceCard extends StatelessWidget {
         ),
         border: Border(bottom: BorderSide(color: colors.line)),
       ),
-      child: fills
-          ? SizedBox.expand(child: picture)
-          : FractionallySizedBox(widthFactor: 0.62, heightFactor: 0.56, child: picture),
+      child: fills ? SizedBox.expand(child: picture) : CardLogo(picture),
     );
     return Pressable(
       onTap: onTap,
@@ -137,9 +142,12 @@ class ServiceCard extends StatelessWidget {
                           final price? => FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: Text(price, style: AppType.price.tabular),
+                            child: Text(price, semanticsLabel: priceName, style: AppType.price.tabular),
                           ),
-                          null => const Align(alignment: Alignment.centerLeft, child: Bone(width: 58, height: 16)),
+                          null => Semantics(
+                            label: priceName,
+                            child: const Align(alignment: Alignment.centerLeft, child: Bone(width: 58, height: 16)),
+                          ),
                         },
                       ),
                       const SizedBox(width: 8),
@@ -152,7 +160,8 @@ class ServiceCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Semantics(
-                          label: available ? null : 'Not available',
+                          // Once is enough.
+                          label: available || price == notAvailable ? null : notAvailable,
                           child: AppIcon(
                             LucideIcons.shoppingCart,
                             size: 17,
@@ -171,6 +180,31 @@ class ServiceCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A logo in the head of a [ServiceCard]. Logos are drawn for white, so the dark theme puts a light plate under it.
+class CardLogo extends StatelessWidget {
+  const CardLogo(this.logo, {super.key});
+
+  final Widget logo;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Theme.of(context).brightness == Brightness.light
+        ? FractionallySizedBox(widthFactor: 0.62, heightFactor: 0.56, child: logo)
+        : Container(
+            constraints: const BoxConstraints(minWidth: 66, minHeight: 44, maxWidth: 118, maxHeight: 66),
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: context.colors.plate,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: const [
+                BoxShadow(color: Color(0xb3000000), offset: Offset(0, 10), blurRadius: 20, spreadRadius: -10),
+              ],
+            ),
+            child: logo,
+          ),
+  );
 }
 
 /// An order that is on its way, with its ring.

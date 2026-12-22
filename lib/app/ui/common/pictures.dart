@@ -20,6 +20,7 @@ class ApiPicture extends ConsumerWidget {
     this.fit = BoxFit.cover,
     this.width = 220,
     this.label,
+    this.ground,
   });
 
   /// As the API wrote it. Anything but a media path shows [instead].
@@ -33,6 +34,9 @@ class ApiPicture extends ConsumerWidget {
   /// What it shows, for a picture that says something the text beside it does not.
   final String? label;
 
+  /// The light plate a logo lies on: the white around the logo takes this colour.
+  final Color? ground;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final path = mediaPath(this.path);
@@ -44,6 +48,8 @@ class ApiPicture extends ConsumerWidget {
         policy: ResizeImagePolicy.fit,
       ),
       fit: fit,
+      color: ground,
+      colorBlendMode: BlendMode.modulate,
       width: double.infinity,
       height: double.infinity,
       excludeFromSemantics: label == null,
@@ -69,15 +75,24 @@ class ApiPicture extends ConsumerWidget {
   }
 }
 
-/// A file of the app: a logo or a picture of a kind of service.
-class _Asset extends StatelessWidget {
-  const _Asset(this.file, {this.fit = BoxFit.contain});
+/// The ink of an icon that stands where a logo would: its plate is light in both themes.
+final _onPlate = AppColors.light.accentInk;
+
+/// A logo of the app on its plate. Some have a white ground of their own, which takes the colour of the plate.
+class _Logo extends StatelessWidget {
+  const _Logo(this.file);
 
   final String file;
-  final BoxFit fit;
 
   @override
-  Widget build(BuildContext context) => Image.asset(file, fit: fit, excludeFromSemantics: true, gaplessPlayback: true);
+  Widget build(BuildContext context) => Image.asset(
+    file,
+    fit: BoxFit.contain,
+    color: context.colors.plate,
+    colorBlendMode: BlendMode.modulate,
+    excludeFromSemantics: true,
+    gaplessPlayback: true,
+  );
 }
 
 /// How a service is pictured, as on the website: its own picture, else the logo of its brand or carrier, else the picture of its
@@ -114,22 +129,21 @@ final class ServiceArt {
 
   static String _photoOf(String type) => 'assets/images/service-$type.webp';
 
-  /// The picture for a frame about [width] wide. The margin of a logo is the frame's.
-  Widget picture({double width = 220}) {
+  /// The picture for a frame about [width] wide. The margin of a logo is the frame's. A frame that [fills] gives a logo none, so
+  /// one that stands in for a photo that is not there gets its own from [framed].
+  Widget picture({double width = 220, Widget Function(Widget logo) framed = _withMargin}) {
     final own = switch ((_logo, _photo)) {
-      (final logo?, _) => _Asset(logo),
-      (_, final photo?) => _Asset(photo, fit: BoxFit.cover),
+      (final logo?, _) => _Logo(logo),
+      (_, final photo?) => Image.asset(photo, fit: BoxFit.cover, excludeFromSemantics: true, gaplessPlayback: true),
       _ => _KindIcon(_type),
     };
     final path = _path;
     if (path == null) return own;
-    return ApiPicture(
-      path,
-      width: width,
-      // In the frame of a photo a logo needs a margin of its own.
-      instead: _logo == null ? own : FractionallySizedBox(widthFactor: 0.62, heightFactor: 0.56, child: own),
-    );
+    return ApiPicture(path, width: width, instead: _logo == null && _photo != null ? own : framed(own));
   }
+
+  static Widget _withMargin(Widget logo) =>
+      Center(child: FractionallySizedBox(widthFactor: 0.62, heightFactor: 0.56, child: logo));
 
   @override
   bool operator ==(Object other) =>
@@ -166,7 +180,7 @@ class _KindIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      FittedBox(child: AppIcon(iconOfType(type), size: 32, stroke: 1.8, color: context.colors.accentInk));
+      FittedBox(child: AppIcon(iconOfType(type), size: 32, stroke: 1.8, color: _onPlate));
 }
 
 /// The picture of a way to pay: the one staff uploaded, else the logo of its company, else an icon.
@@ -195,17 +209,17 @@ class PaymentPicture extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final own = switch (paymentLogo(preset)) {
-      final logo? => _Asset(logo),
+      final logo? => _Logo(logo),
       null => FittedBox(
         child: AppIcon(switch (kind) {
           PaymentIconKind.bank => LucideIcons.landmark,
           PaymentIconKind.crypto => LucideIcons.coins,
           PaymentIconKind.transfer => LucideIcons.banknote,
           PaymentIconKind.card => LucideIcons.creditCard,
-        }, color: context.colors.accentInk),
+        }, color: _onPlate),
       ),
     };
-    return ApiPicture(logoPath, instead: own, fit: BoxFit.contain, width: 64);
+    return ApiPicture(logoPath, instead: own, fit: BoxFit.contain, width: 64, ground: context.colors.plate);
   }
 }
 

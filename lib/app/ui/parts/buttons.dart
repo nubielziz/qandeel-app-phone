@@ -160,7 +160,8 @@ class _BusyState extends State<_Busy> {
           maxHeight: double.infinity,
           child: AnimatedSwitcher(
             duration: context.motion(Motion.exit),
-            child: _shown ? OrbitSpinner(color: widget.color) : const SizedBox.shrink(),
+            // Without a key Flutter takes both for the same child, and the spinner would not fade.
+            child: _shown ? OrbitSpinner(key: const ValueKey('spinner'), color: widget.color) : const SizedBox.shrink(),
           ),
         ),
       ),

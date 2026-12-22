@@ -11,6 +11,7 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/format/phone/country.dart';
 import 'package:imei_hub/core/format/phone/country_search.dart';
 import 'package:imei_hub/core/format/phone/phone_number.dart';
+import 'package:imei_hub/core/money/money.dart';
 
 /// The country of a form. It opens the list of the countries that can be chosen.
 class CountryField extends StatelessWidget {
@@ -95,15 +96,24 @@ class PhoneField extends StatefulWidget {
 
   /// The number of [value] without the calling code of [country], written as it was typed.
   static String nationalPart(String value, String country) {
-    var left = dialLabel(country)!.replaceAll(RegExp(r'\D'), '').length;
-    if (value.trimLeft().startsWith('00')) left += 2;
+    // Read in Latin digits, which keep their places: an Arabic keyboard types others.
+    final digits = latinDigits(value);
+    var left = dialLabel(country)!.replaceAll(_notDigit, '').length;
+    if (digits.replaceAll(_notDigitNorPlus, '').startsWith('00')) left += 2;
     var end = 0;
-    while (end < value.length && left > 0) {
-      if (RegExp(r'\d').hasMatch(value[end])) left--;
+    while (end < digits.length && left > 0) {
+      if (_digit.hasMatch(digits[end])) left--;
       end++;
     }
-    return value.substring(end).trimLeft();
+    return value.substring(end).replaceFirst(_leftover, '');
   }
+
+  static final _digit = RegExp(r'\d');
+  static final _notDigit = RegExp(r'\D');
+  static final _notDigitNorPlus = RegExp(r'[^\d+]');
+
+  /// What stood between the calling code and the number.
+  static final _leftover = RegExp(r'^[\s.)-]+');
 
   @override
   State<PhoneField> createState() => _PhoneFieldState();
@@ -111,33 +121,61 @@ class PhoneField extends StatefulWidget {
 
 class _PhoneFieldState extends State<PhoneField> {
   final _number = TextEditingController();
+  FocusNode? _own;
+
+  /// The country whose calling code stands at the start. The code only changes with a whole number or a choice, so nothing that is
+  /// typed ever leaves the box.
   String? _country;
+
+  /// The country the digits so far belong to: behind a shared calling code the first ones tell it.
+  String? _flag;
 
   /// What the form got last. The same value coming back is no reason to touch what is being typed.
   String? _sent;
 
+  FocusNode get _focus => widget.focus ?? (_own ??= FocusNode());
+
   @override
   void initState() {
     super.initState();
-    _read(widget.value);
+    _read(widget.value, [widget.country]);
   }
 
   @override
   void didUpdateWidget(PhoneField old) {
     super.didUpdateWidget(old);
-    if (widget.value != old.value && widget.value != _sent) _read(widget.value);
+    final PhoneField(:value, :country) = widget;
+    if (value != old.value && value != _sent) {
+      _sent = null;
+      _read(value, [country, _flag]);
+    } else if (country != null &&
+        country != old.country &&
+        country != _flag &&
+        _countryOf(value, [country]) == country) {
+      // The form went from one country to another with the same calling code.
+      _read(value, [country]);
+    }
   }
 
   @override
   void dispose() {
     _number.dispose();
+    _own?.dispose();
     super.dispose();
   }
 
+  /// The country of a whole number. The first of [hints] that fits decides between countries that share a calling code.
+  static String? _countryOf(String value, List<String?> hints) {
+    for (final hint in hints) {
+      if (hint != null && phoneCountry(value, hint: hint) == hint) return hint;
+    }
+    return phoneCountry(value);
+  }
+
   /// Shows a whole number: the country at the start, the rest in the box.
-  void _read(String value) {
-    _country = phoneCountry(value, hint: _country ?? widget.country);
-    _show(_country == null ? value : PhoneField.nationalPart(value, _country!));
+  void _read(String value, List<String?> hints) {
+    final country = _country = _flag = _countryOf(value, hints);
+    _show(country == null ? value : PhoneField.nationalPart(value, country));
   }
 
   void _show(String text) {
@@ -150,13 +188,15 @@ class _PhoneFieldState extends State<PhoneField> {
 
   void _type(String text) {
     final country = _country;
-    // A pasted number brings its own country.
-    final whole = internationalDigits(text) != null || country == null ? text : withCountry(text, country);
-    final next = phoneCountry(whole, hint: country ?? widget.country);
-    setState(() {
-      if (next != country || internationalDigits(text) != null) _read(whole);
+    if (country == null || internationalDigits(text) != null) {
+      // A number typed or pasted with a calling code brings its own country.
+      setState(() => _read(text, [_flag, widget.country]));
+      _send(text);
+    } else {
+      final whole = withCountry(text, country);
+      setState(() => _flag = _countryOf(whole, [country]));
       _send(whole);
-    });
+    }
   }
 
   void _send(String value) {
@@ -165,15 +205,17 @@ class _PhoneFieldState extends State<PhoneField> {
   }
 
   Future<void> _choose() async {
-    final chosen = await showCountrySheet(context, countries: dialCountries, chosen: _country);
+    final chosen = await showCountrySheet(context, countries: dialCountries, chosen: _flag);
     if (chosen == null || !mounted) return;
-    final whole = _country == null ? _number.text : withCountry(_number.text, _country!);
-    final next = withCountry(whole, chosen);
+    final country = _country;
+    final whole = withCountry(country == null ? _number.text : withCountry(_number.text, country), chosen);
     setState(() {
-      _country = chosen;
-      _show(PhoneField.nationalPart(next, chosen));
-      _send(next);
+      _country = _flag = chosen;
+      _show(PhoneField.nationalPart(whole, chosen));
     });
+    _send(whole);
+    // The number is what comes next.
+    _focus.requestFocus();
   }
 
   @override
@@ -183,7 +225,7 @@ class _PhoneFieldState extends State<PhoneField> {
     return AppField(
       label: widget.label,
       controller: _number,
-      focus: widget.focus,
+      focus: _focus,
       error: widget.error,
       attempt: widget.attempt,
       note: widget.note,
@@ -206,7 +248,7 @@ class _PhoneFieldState extends State<PhoneField> {
           Pressable(
             onTap: widget.enabled ? _choose : null,
             radius: BorderRadius.circular(13),
-            label: dial == null ? 'Choose the calling code' : 'Calling code $dial, ${countryName(_country!)}',
+            label: dial == null ? 'Choose the calling code' : 'Calling code $dial, ${countryName(_flag!)}',
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 50),
               child: Padding(
@@ -214,7 +256,7 @@ class _PhoneFieldState extends State<PhoneField> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Flag(_country),
+                    Flag(_flag),
                     if (dial != null) ...[
                       const SizedBox(width: 7),
                       Text(

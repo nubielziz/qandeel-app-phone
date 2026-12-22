@@ -34,22 +34,24 @@ class ImeiHubApp extends ConsumerWidget {
   const ImeiHubApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
-    title: 'IMEI-HUB',
-    debugShowCheckedModeBanner: false,
-    theme: _light,
-    darkTheme: _dark,
-    themeMode: ref.watch(themeChoiceProvider),
-    themeAnimationDuration: Motion.change,
-    themeAnimationCurve: Motion.changeCurve,
-    navigatorObservers: [ref.watch(appRouterProvider)],
-    builder: (context, child) => Go(
-      routes: ref.watch(appRouterProvider),
-      child: AppLockGate(
-        child: NoticeHost(child: NotificationToasts(child: child!)),
+  Widget build(BuildContext context, WidgetRef ref) => AppLockBack(
+    child: MaterialApp(
+      title: 'IMEI-HUB',
+      debugShowCheckedModeBanner: false,
+      theme: _light,
+      darkTheme: _dark,
+      themeMode: ref.watch(themeChoiceProvider),
+      themeAnimationDuration: Motion.change,
+      themeAnimationCurve: Motion.changeCurve,
+      navigatorObservers: [ref.watch(appRouterProvider)],
+      builder: (context, child) => Go(
+        routes: ref.watch(appRouterProvider),
+        child: AppLockGate(
+          child: NoticeHost(child: NotificationToasts(child: child!)),
+        ),
       ),
+      home: const _StageView(),
     ),
-    home: const _StageView(),
   );
 }
 

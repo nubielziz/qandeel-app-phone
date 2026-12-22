@@ -22,7 +22,13 @@ Future<void> saveFile(BuildContext context, WidgetRef ref, DownloadedFile file) 
       action: (
         label: 'Open',
         onTap: () async {
-          if (!await phone.open(saved)) notices.problem('No app on this phone opens this file.');
+          var opened = false;
+          try {
+            opened = await phone.open(saved);
+          } on PlatformException {
+            // An app that does not let itself be started is as good as none.
+          }
+          if (!opened) notices.problem('No app on this phone opens this file.');
         },
       ),
     );
