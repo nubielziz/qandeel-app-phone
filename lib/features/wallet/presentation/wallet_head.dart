@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/account_marks.dart';
@@ -16,7 +15,6 @@ import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/money/money.dart';
@@ -25,7 +23,6 @@ import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/wallet.dart';
 import 'package:imei_hub/features/wallet/domain/wallet_rules.dart';
-import 'package:imei_hub/features/wallet/presentation/wallet_rows.dart';
 
 /// Whether "Hide my balance" covers every amount that tells the balance; also until the setting is read.
 bool hidesBalance(WidgetRef ref) =>
@@ -40,39 +37,35 @@ class WalletHead extends ConsumerWidget {
   static const _inside = EdgeInsets.fromLTRB(AppPage.side, 6, AppPage.side, 0);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => AnnotatedRegion<SystemUiOverlayStyle>(
-    // Light signs of the status bar, as long as the head lies under them.
-    value: systemBars(context, overDark: true, ground: context.colors.page),
-    child: Stage(
-      radius: Stage.headCorners,
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _TitleRow(),
-          Loaded(
-            ref.watch(walletProvider),
-            waiting: Padding(padding: _inside, child: _Bones(family)),
-            onRetry: () => ref.invalidate(walletProvider),
-            failure: (failure) => FailureMessage(failure, card: false, onRetry: () => ref.invalidate(walletProvider)),
-            builder: (wallet) => switch (wallet) {
-              final MerchantWallet wallet => Padding(padding: _inside, child: _Merchant(wallet)),
-              final RetailWallet wallet => switch (walletCapabilities(wallet)) {
-                WalletCapabilities(show: false) => const StageMessage(
-                  icon: LucideIcons.wallet,
-                  title: 'The store balance is paused',
-                  text: 'Adding funds and paying with your store balance are not available at the moment.',
-                  card: false,
-                ),
-                final allows => Padding(
-                  padding: _inside,
-                  child: _Customer(wallet, canAddFunds: allows.canAddFunds),
-                ),
-              },
+  Widget build(BuildContext context, WidgetRef ref) => Stage(
+    radius: Stage.headCorners,
+    padding: const EdgeInsets.only(bottom: 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _TitleRow(),
+        Loaded(
+          ref.watch(walletProvider),
+          waiting: Padding(padding: _inside, child: _Bones(family)),
+          onRetry: () => ref.invalidate(walletProvider),
+          failure: (failure) => FailureMessage(failure, card: false, onRetry: () => ref.invalidate(walletProvider)),
+          builder: (wallet) => switch (wallet) {
+            final MerchantWallet wallet => Padding(padding: _inside, child: _Merchant(wallet)),
+            final RetailWallet wallet => switch (walletCapabilities(wallet)) {
+              WalletCapabilities(show: false) => const StageMessage(
+                icon: LucideIcons.wallet,
+                title: 'The store balance is paused',
+                text: 'Adding funds and paying with your store balance are not available at the moment.',
+                card: false,
+              ),
+              final allows => Padding(
+                padding: _inside,
+                child: _Customer(wallet, canAddFunds: allows.canAddFunds),
+              ),
             },
-          ),
-        ],
-      ),
+          },
+        ),
+      ],
     ),
   );
 }
@@ -304,7 +297,7 @@ class _Figure extends ConsumerWidget {
         fit: BoxFit.scaleDown,
         child: hidesBalance(ref)
             ? const Text('••••', semanticsLabel: 'Hidden', style: AppType.bodyStrong)
-            : Text(walletAmount(ref, amount), style: AppType.bodyStrong.tabular),
+            : Text(moneyText(ref, amount), style: AppType.bodyStrong.tabular),
       ),
     ),
   );

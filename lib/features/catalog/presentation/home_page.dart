@@ -52,16 +52,10 @@ class _HomePageState extends ConsumerState<HomePage> {
   Future<void> _refresh() => refreshOrTell(context, _readAgain);
 
   bool _onPage(Notification note, {required double bar}) {
-    switch (note) {
-      case ScrollUpdateNotification(:final metrics, depth: 0) || ScrollMetricsNotification(:final metrics, depth: 0)
-          when metrics.axis == Axis.vertical:
-        _stage.follow(metrics, bar: bar);
-      // A page that is shorter than the screen says nothing when its head grows or shrinks.
-      case SizeChangedLayoutNotification():
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _stage.measure(bar: bar);
-        });
-      case _:
+    if (note
+        case ScrollUpdateNotification(:final metrics, depth: 0) || ScrollMetricsNotification(:final metrics, depth: 0)
+        when metrics.axis == Axis.vertical) {
+      _stage.follow(metrics, bar: bar);
     }
     return false;
   }
@@ -115,9 +109,9 @@ class _HomePageState extends ConsumerState<HomePage> {
       onNotification: (note) => _onPage(note, bar: bar),
       child: Stack(
         children: [
-          Positioned(top: 0, left: 0, right: 0, child: HomeBackdrop(_stage)),
           PullToRefresh(
             top: bar,
+            onStage: true,
             onRefresh: _refresh,
             child: ListView.builder(
               padding: EdgeInsets.zero,

@@ -166,7 +166,7 @@ class _ReplyBoxState extends ConsumerState<_ReplyBox> {
               const SizedBox(width: 4),
               Expanded(
                 child: Material(
-                  color: colors.sunken,
+                  color: colors.reply,
                   borderRadius: BorderRadius.circular(24),
                   child: Semantics(
                     label: 'Your reply',
@@ -225,7 +225,7 @@ class _SendButton extends StatelessWidget {
           width: 48,
           height: 48,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: Color.lerp(colors.control, colors.primary, ready), shape: BoxShape.circle),
+          decoration: BoxDecoration(color: Color.lerp(colors.sendIdle, colors.primary, ready), shape: BoxShape.circle),
           child: child,
         ),
         child: LoadingSwap(

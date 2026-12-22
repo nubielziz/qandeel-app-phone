@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/motion/take_back.dart';
+import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_theme.dart';
@@ -183,7 +184,7 @@ class _SheetState extends State<_Sheet> {
         ? colors.surface
         : colors.page;
     return AnnotatedRegion(
-      value: systemBars(context, overDark: dark, ground: ground),
+      value: systemBars(context, ground: ground),
       sized: true,
       child: RawGestureDetector(
         excludeFromSemantics: true,
@@ -259,9 +260,13 @@ class _SheetState extends State<_Sheet> {
 
 /// The content of a sheet that asks or tells one thing: a title, a text and its buttons. It scrolls when the text is large.
 class SheetMessage extends StatelessWidget {
-  const SheetMessage({required this.title, required this.actions, super.key, this.text, this.child});
+  const SheetMessage({required this.title, required this.actions, super.key, this.icon, this.text, this.child});
 
+  /// An [IconTile] over the title, for a question that weighs more than others.
+  final Widget? icon;
   final String title;
+
+  /// Every line of it is a paragraph.
   final String? text;
 
   /// More than words, for example a field.
@@ -270,17 +275,18 @@ class SheetMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+    padding: EdgeInsets.fromLTRB(16, icon == null ? 20 : 18, 16, 0),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (icon case final icon?) ...[Align(alignment: Alignment.centerLeft, child: icon), const SizedBox(height: 16)],
         Semantics(header: true, child: Text(title, style: AppType.title)),
-        if (text case final text?) ...[
-          const SizedBox(height: 8),
-          Text(text, style: AppType.body.copyWith(color: context.colors.inkSoft)),
+        for (final paragraph in text?.split('\n') ?? const <String>[]) ...[
+          const SizedBox(height: 10),
+          Text(paragraph, style: AppType.body.copyWith(color: context.colors.inkSoft)),
         ],
         if (child case final child?) ...[const SizedBox(height: 18), child],
-        const SizedBox(height: 22),
+        const SizedBox(height: 20),
         for (final (index, action) in actions.indexed) ...[if (index > 0) const SizedBox(height: 10), action],
       ],
     ),

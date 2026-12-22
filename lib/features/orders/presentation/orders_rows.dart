@@ -262,7 +262,7 @@ class _MarkedPlate extends StatelessWidget {
             height: 22,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: done ? AppColors.markDone : AppColors.markRefused,
+              color: done ? AppColors.done : AppColors.markRefused,
               shape: BoxShape.circle,
               boxShadow: [BoxShadow(color: context.colors.surface, spreadRadius: 3)],
             ),

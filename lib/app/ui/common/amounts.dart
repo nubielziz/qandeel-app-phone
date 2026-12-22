@@ -9,11 +9,13 @@ import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/shop/application/shop_controllers.dart';
 
-/// An amount with as many decimals as the shop gives its currency.
-String moneyText(WidgetRef ref, Money amount) {
+/// An amount with as many decimals as the shop gives its currency, and a minus as wide as a digit. With [signed] a plus stands
+/// before one that came in.
+String moneyText(WidgetRef ref, Money amount, {bool signed = false}) {
   final currencies = ref.watch(shopConfigProvider).value?.currencies ?? const [];
   final known = currencies.where((currency) => currency.code == amount.currency).firstOrNull;
-  return formatMoney(amount, decimals: known?.decimals);
+  final text = formatMoney(amount, decimals: known?.decimals).replaceFirst('-', '\u2212');
+  return signed && amount.isPositive ? '+$text' : text;
 }
 
 /// Whether a hidden balance is shown for the moment. The next time the app comes back, or another account does, it is hidden again.

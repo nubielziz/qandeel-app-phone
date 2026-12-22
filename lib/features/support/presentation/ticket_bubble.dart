@@ -127,11 +127,7 @@ class _Mark extends StatelessWidget {
     width: size,
     height: size,
     alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: context.colors.stage,
-      shape: BoxShape.circle,
-      border: Border.all(color: context.colors.stageLine),
-    ),
+    decoration: BoxDecoration(color: context.colors.logoGround, shape: BoxShape.circle),
     child: Image.asset('assets/images/logo-mark-inverse.webp', width: 22, height: 16.5, excludeFromSemantics: true),
   );
 }

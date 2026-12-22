@@ -8,7 +8,6 @@ import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/state/action_state.dart';
@@ -39,49 +38,46 @@ class TwoFactorOn extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AnnotatedRegion(
-              value: systemBars(context, overDark: true, ground: colors.page),
-              child: Stage(
-                radius: Stage.headCorners,
-                child: Column(
-                  children: [
-                    const TopBar(TwoFactorForm.title, color: AppColors.onStage),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(28, 10, 28, 26),
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 78,
-                            height: 78,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: AppColors.stageQuiet,
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: const AppIcon(LucideIcons.shieldCheck, size: 40, stroke: 1.7),
+            Stage(
+              radius: Stage.headCorners,
+              child: Column(
+                children: [
+                  const TopBar(TwoFactorForm.title, color: AppColors.onStage),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(28, 10, 28, 26),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 78,
+                          height: 78,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: AppColors.stageQuiet,
+                            borderRadius: BorderRadius.circular(24),
                           ),
-                          const SizedBox(height: 16),
-                          // It takes the place of the set-up without a word of its own.
-                          Semantics(
-                            header: true,
-                            liveRegion: true,
-                            child: const Text(
-                              'Two-step verification is on',
-                              textAlign: TextAlign.center,
-                              style: AppType.title,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Your account asks for a code from your authenticator app every time you sign in.',
+                          child: const AppIcon(LucideIcons.shieldCheck, size: 40, stroke: 1.7),
+                        ),
+                        const SizedBox(height: 16),
+                        // It takes the place of the set-up without a word of its own.
+                        Semantics(
+                          header: true,
+                          liveRegion: true,
+                          child: const Text(
+                            'Two-step verification is on',
                             textAlign: TextAlign.center,
-                            style: AppType.body.copyWith(color: colors.stageInkSoft),
+                            style: AppType.title,
                           ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Your account asks for a code from your authenticator app every time you sign in.',
+                          textAlign: TextAlign.center,
+                          style: AppType.body.copyWith(color: colors.stageInkSoft),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             Padding(

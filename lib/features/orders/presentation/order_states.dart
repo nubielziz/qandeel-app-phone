@@ -8,7 +8,6 @@ import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/skeletons.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
@@ -30,72 +29,69 @@ class OrderWaiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppPage(
-    child: AnnotatedRegion(
-      value: systemBars(context, overDark: true, ground: context.colors.page),
-      child: ListView(
-        padding: EdgeInsets.zero,
-        physics: const NeverScrollableScrollPhysics(),
-        children: [
-          Stage(
-            radius: Stage.headCorners,
-            child: Column(
-              children: [
-                TopBar(title, color: AppColors.onStage),
-                Breathing(
-                  label: 'Loading the order',
-                  child: SizedBox(
-                    height: _ring + 60,
-                    child: Column(
-                      children: [
-                        const SizedBox(height: 12),
-                        Container(
-                          width: 150,
-                          height: 150,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColors.stageQuiet, width: 10),
-                          ),
-                          child: _shape(80, 80, radius: 24),
+    child: ListView(
+      padding: EdgeInsets.zero,
+      physics: const NeverScrollableScrollPhysics(),
+      children: [
+        Stage(
+          radius: Stage.headCorners,
+          child: Column(
+            children: [
+              TopBar(title, color: AppColors.onStage),
+              Breathing(
+                label: 'Loading the order',
+                child: SizedBox(
+                  height: _ring + 60,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 12),
+                      Container(
+                        width: 150,
+                        height: 150,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: AppColors.stageQuiet, width: 10),
                         ),
-                        const SizedBox(height: 26),
-                        _shape(200, 18),
-                        const SizedBox(height: 14),
-                        _shape(260, 11),
-                      ],
-                    ),
+                        child: _shape(80, 80, radius: 24),
+                      ),
+                      const SizedBox(height: 26),
+                      _shape(200, 18),
+                      const SizedBox(height: 14),
+                      _shape(260, 11),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 0),
-            child: ExcludeSemantics(
-              child: Surface(
-                padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-                child: Column(
-                  children: [
-                    for (final width in const [130.0, 100.0, 150.0, 110.0])
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 22),
-                        child: Row(
-                          children: [
-                            const Bone(width: 22, height: 22),
-                            const SizedBox(width: 12),
-                            Bone(width: width),
-                            const Spacer(),
-                            const Bone(width: 52),
-                          ],
-                        ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppPage.side, 14, AppPage.side, 0),
+          child: ExcludeSemantics(
+            child: Surface(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+              child: Column(
+                children: [
+                  for (final width in const [130.0, 100.0, 150.0, 110.0])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 22),
+                      child: Row(
+                        children: [
+                          const Bone(width: 22, height: 22),
+                          const SizedBox(width: 12),
+                          Bone(width: width),
+                          const Spacer(),
+                          const Bone(width: 52),
+                        ],
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }

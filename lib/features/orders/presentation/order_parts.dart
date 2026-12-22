@@ -5,7 +5,6 @@ import 'package:imei_hub/app/ui/icons/app_icon.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/pressable.dart';
 import 'package:imei_hub/app/ui/orbit/orbit.dart';
-import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
 import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/parts/steps.dart';
@@ -146,53 +145,11 @@ class OrderCard extends StatelessWidget {
   }
 }
 
-/// A name and its value. Large words stand under each other where they do not fit beside each other, so none is broken.
-class OrderValue extends StatelessWidget {
-  const OrderValue(this.name, this.value, {super.key, this.tone, this.icon});
-
-  final String name;
-  final String value;
-  final Tone? tone;
-  final LucideIcon? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!context.largeText) return ValueRow(name, value, tone: tone, icon: icon);
-    final colors = context.colors;
-    final ink = tone?.of(colors).$2 ?? colors.ink;
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 16,
-          children: [
-            Text(name, style: AppType.body.copyWith(color: colors.inkSoft)),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon case final icon?) ...[
-                  AppIcon(icon, size: 16, stroke: 2.2, color: ink),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(value, style: AppType.bodyStrong.tabular.copyWith(color: ink)),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 final _spaceInTime = RegExp(' (?=[AP]M|UTC)');
 
 /// The rows of the moments of an order, with their exact times. On a narrow phone the time stands whole under its day.
 List<Widget> momentRows(Iterable<OrderMoment> moments) => [
-  for (final moment in moments) OrderValue(moment.title, formatDateTime(moment.at).replaceAll(_spaceInTime, '\u00a0')),
+  for (final moment in moments) ValueRow(moment.title, formatDateTime(moment.at).replaceAll(_spaceInTime, '\u00a0')),
 ];
 
 /// The money of an order came back.

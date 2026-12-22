@@ -71,7 +71,7 @@ class _Chip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     constraints: const BoxConstraints(minHeight: 24),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(color: AppColors.stageQuiet, borderRadius: BorderRadius.circular(12)),
+    decoration: BoxDecoration(color: AppColors.stageMark, borderRadius: BorderRadius.circular(12)),
     child: Text(label, style: AppType.captionStrong.copyWith(color: AppColors.onStage)),
   );
 }

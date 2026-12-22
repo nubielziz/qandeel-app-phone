@@ -68,7 +68,7 @@ class OrderReviewStep extends ConsumerWidget {
             child: AppButton(
               stale ? 'Reload price' : 'Pay $total',
               icon: stale ? LucideIcons.refreshCw : (asksOwner ? LucideIcons.fingerprintPattern : null),
-              height: 56,
+              large: true,
               busy: busy,
               onTap: onPay,
             ),
@@ -303,7 +303,7 @@ class _WalletCard extends ConsumerWidget {
                 const SizedBox(width: 10),
                 const Expanded(child: Text('Paid from your wallet', style: AppType.subheading)),
                 const SizedBox(width: 8),
-                LinkButton('Add funds', color: AppColors.dark.accentInk, onTap: onAddFunds),
+                LinkButton('Add funds', color: AppColors.stageLink, onTap: onAddFunds),
               ],
             ),
             const SizedBox(height: 5),
@@ -355,7 +355,7 @@ class _UnknownBalance extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 12),
-      LinkButton('Try again', color: AppColors.dark.accentInk, onTap: onRetry),
+      LinkButton('Try again', color: AppColors.stageLink, onTap: onRetry),
     ],
   );
 }

@@ -135,6 +135,7 @@ class _CheckoutFormPageState extends ConsumerState<CheckoutFormPage> with Leaves
               problem: form?.problem,
               button: AppButton(
                 'Continue to payment',
+                after: LucideIcons.arrowRight,
                 busy: form != null && (form.sending || state is FormOpened),
                 onTap: form == null ? null : () => unawaited(_submit()),
               ),

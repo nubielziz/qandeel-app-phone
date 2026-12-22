@@ -1,6 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -11,11 +9,6 @@ import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/error/failure_text.dart';
 import 'package:imei_hub/core/format/dates.dart';
-import 'package:imei_hub/core/money/money.dart';
-
-/// An amount with a minus as wide as a digit. With [signed] a plus stands before one that came in.
-String walletAmount(WidgetRef ref, Money amount, {bool signed = false}) =>
-    '${signed && amount.isPositive ? '+' : ''}${moneyText(ref, amount)}'.replaceFirst('-', '\u2212');
 
 /// The title above a part of the wallet, with what can be done with that part.
 class WalletSectionTitle extends StatelessWidget {

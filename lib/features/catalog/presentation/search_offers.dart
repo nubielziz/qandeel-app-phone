@@ -121,7 +121,7 @@ class _ImeiOffer extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          AppButton('Choose a service for it', small: true, onTap: onTap),
+          AppButton('Choose a service for it', small: true, style: AppType.segment, onTap: onTap),
         ],
       ),
     ),

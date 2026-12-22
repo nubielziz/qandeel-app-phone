@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
 import 'package:imei_hub/app/ui/common/service_tile.dart';
+import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
@@ -247,7 +248,7 @@ class OrderFormBones extends StatelessWidget {
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Bone(width: 92), Bone(width: 52)]),
     );
     return OrderStepFrame(
-      button: const AppButton('Continue to payment', onTap: null),
+      button: const AppButton('Continue to payment', after: LucideIcons.arrowRight, onTap: null),
       children: [
         if (known case final known?) ...[
           Surface(padding: const EdgeInsets.all(14), child: ServiceHead.of(known)),

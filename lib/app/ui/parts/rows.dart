@@ -16,21 +16,23 @@ class RowGroup extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final line = ColoredBox(
-      color: context.colors.line,
-      child: const SizedBox(height: 1, width: double.infinity),
-    );
-    return Surface(
-      clips: true,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (index, child) in children.indexed) ...[if (index > 0) line, child],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Surface(
+    clips: true,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (index, child) in children.indexed)
+          // The line lies on the row and takes no height of its own.
+          DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              border: index == children.length - 1 ? null : Border(bottom: BorderSide(color: context.colors.line)),
+            ),
+            child: child,
+          ),
+      ],
+    ),
+  );
 }
 
 /// A row that leads somewhere: an icon, a title with a note, and something short at its end.
@@ -66,7 +68,7 @@ class LinkRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final large = context.largeText;
-    final end = endText == null ? null : Text(endText!, style: AppType.small.tabular.copyWith(color: colors.inkFaint));
+    final end = endText == null ? null : Text(endText!, style: AppType.small.tabular.copyWith(color: colors.inkSoft));
     return Pressable(
       onTap: onTap,
       row: true,
@@ -103,7 +105,8 @@ class LinkRow extends StatelessWidget {
   }
 }
 
-/// A name and its value, as in the result of an order.
+/// A name and its value, as in the result of an order. Large words stand under each other where they do not fit beside each
+/// other, so none is broken.
 class ValueRow extends StatelessWidget {
   const ValueRow(this.name, this.value, {super.key, this.tone, this.icon});
 
@@ -115,43 +118,47 @@ class ValueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final large = context.largeText;
     final ink = tone?.of(colors).$2 ?? colors.ink;
-    return MergeSemantics(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 43),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: LayoutBuilder(
-            builder: (context, room) => Row(
-              children: [
-                Expanded(
-                  child: Text(name, style: AppType.body.copyWith(color: colors.inkSoft)),
-                ),
-                const SizedBox(width: 16),
-                // A short value leaves its room to the name, a long one leaves the name a third.
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: room.maxWidth * 0.62),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (icon case final icon?) ...[
-                        AppIcon(icon, size: 16, stroke: 2.2, color: ink),
-                        const SizedBox(width: 6),
-                      ],
-                      Flexible(
-                        child: Text(
-                          value,
-                          textAlign: TextAlign.end,
-                          style: AppType.bodyStrong.tabular.copyWith(color: ink),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    final name = Text(this.name, style: AppType.body.copyWith(color: colors.inkSoft));
+    final value = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon case final icon?) ...[AppIcon(icon, size: 16, stroke: 2.2, color: ink), const SizedBox(width: 6)],
+        Flexible(
+          child: Text(
+            this.value,
+            textAlign: large ? TextAlign.start : TextAlign.end,
+            style: AppType.bodyStrong.tabular.copyWith(color: ink),
           ),
         ),
+      ],
+    );
+    return MergeSemantics(
+      child: Container(
+        width: double.infinity,
+        constraints: const BoxConstraints(minHeight: 43),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: large
+            ? Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 16,
+                children: [name, value],
+              )
+            : LayoutBuilder(
+                builder: (context, room) => Row(
+                  children: [
+                    Expanded(child: name),
+                    const SizedBox(width: 16),
+                    // A short value leaves its room to the name, a long one leaves the name a third.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: room.maxWidth * 0.62),
+                      child: value,
+                    ),
+                  ],
+                ),
+              ),
       ),
     );
   }
@@ -164,12 +171,13 @@ class SectionTitle extends StatelessWidget {
   final String title;
   final Widget? end;
 
-  /// The small grey title above a group of settings.
+  /// The small grey title above a group of settings or the rows of one day, with its room above and below.
   final bool quiet;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: 44),
+  Widget build(BuildContext context) => Container(
+    constraints: BoxConstraints(minHeight: quiet ? 0 : 44),
+    padding: quiet ? const EdgeInsets.fromLTRB(2, 22, 2, 9) : null,
     child: Row(
       children: [
         Expanded(

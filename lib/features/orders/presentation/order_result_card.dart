@@ -9,6 +9,7 @@ import 'package:imei_hub/app/ui/icons/lucide_icons.dart';
 import 'package:imei_hub/app/ui/motion/motion.dart';
 import 'package:imei_hub/app/ui/parts/badges.dart';
 import 'package:imei_hub/app/ui/parts/buttons.dart';
+import 'package:imei_hub/app/ui/parts/rows.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/features/orders/domain/order_result.dart';
@@ -162,13 +163,13 @@ class _LineRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (line.name) {
-    final name? when saysUnlocked(line) => OrderValue(
+    final name? when saysUnlocked(line) => ValueRow(
       name,
       line.value,
       tone: Tone.success,
       icon: LucideIcons.circleCheck,
     ),
-    final name? => OrderValue(name, line.value),
+    final name? => ValueRow(name, line.value),
     null => _Words(line.value),
   };
 }

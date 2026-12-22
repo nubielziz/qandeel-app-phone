@@ -7,7 +7,6 @@ import 'package:imei_hub/app/ui/orbit/orbit.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,28 +25,25 @@ class TelegramHead extends StatelessWidget {
   final TelegramWords? words;
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion(
-    value: systemBars(context, overDark: true, ground: context.colors.page),
-    child: Stage(
-      radius: Stage.headCorners,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const TopBar(title, color: AppColors.onStage),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(0, 22, 0, 26),
-            child: ExcludeSemantics(child: _Picture(bridge)),
+  Widget build(BuildContext context) => Stage(
+    radius: Stage.headCorners,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const TopBar(title, color: AppColors.onStage),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(0, 22, 0, 26),
+          child: ExcludeSemantics(child: _Picture(bridge)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
+          child: LoadingSwap(
+            ready: words != null,
+            waiting: const _WordBones(),
+            child: words == null ? const SizedBox.shrink() : FadesOver(child: words!),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),
-            child: LoadingSwap(
-              ready: words != null,
-              waiting: const _WordBones(),
-              child: words == null ? const SizedBox.shrink() : FadesOver(child: words!),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }
@@ -223,7 +219,7 @@ class _Joined extends StatelessWidget {
     width: _Picture._mark,
     height: _Picture._mark,
     alignment: Alignment.center,
-    decoration: const BoxDecoration(color: AppColors.markDone, shape: BoxShape.circle),
+    decoration: const BoxDecoration(color: AppColors.done, shape: BoxShape.circle),
     child: const AppIcon(LucideIcons.check, size: 17, stroke: 3),
   );
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:imei_hub/app/ui/common/amounts.dart';
 import 'package:imei_hub/app/ui/common/days_sheet.dart';
 import 'package:imei_hub/app/ui/common/files.dart';
 import 'package:imei_hub/app/ui/common/page_states.dart';
@@ -336,10 +337,10 @@ class _LineState extends ConsumerState<_Line> {
         (_, final order?) => 'Order $order',
         _ => formatDateTime(createdAt),
       },
-      amount: walletAmount(ref, amount, signed: true),
+      amount: moneyText(ref, amount, signed: true),
       received: amount.isPositive,
       // It is the balance too.
-      under: hidesBalance(ref) ? null : _After(walletAmount(ref, balanceAfter)),
+      under: hidesBalance(ref) ? null : _After(moneyText(ref, balanceAfter)),
     );
     // Only a customer's line names its order.
     if (orderId == null || widget.family.isMerchant) return MergeSemantics(child: row);

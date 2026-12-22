@@ -20,10 +20,14 @@ class AppButton extends StatelessWidget {
     required this.onTap,
     super.key,
     this.icon,
+    this.after,
     this.kind = ButtonKind.primary,
     this.busy = false,
     this.small = false,
+    this.large = false,
     this.height,
+    this.corners,
+    this.style,
     this.color,
   });
 
@@ -35,6 +39,9 @@ class AppButton extends StatelessWidget {
   /// Null while the button cannot be used.
   final VoidCallback? onTap;
   final LucideIcon? icon;
+
+  /// An icon behind the text, for a button that leads to the next step.
+  final LucideIcon? after;
   final ButtonKind kind;
 
   /// The request of this button is on its way. The button then takes no second tap.
@@ -42,7 +49,14 @@ class AppButton extends StatelessWidget {
 
   /// Beside a text or inside a card.
   final bool small;
+
+  /// The one that pays.
+  final bool large;
   final double? height;
+
+  /// Other corners and another text, for the lighter buttons on the heads of the home and the account page.
+  final double? corners;
+  final TextStyle? style;
 
   /// Another colour for the words of a text button.
   final Color? color;
@@ -51,6 +65,11 @@ class AppButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final text = kind == ButtonKind.text;
+    final (least, round, words, sign) = switch (this) {
+      _ when large => (56.0, 18.0, AppType.buttonLarge, 20.0),
+      _ when small || text => (48.0, 12.0, AppType.buttonSmall, 17.0),
+      _ => (52.0, 16.0, AppType.button, 20.0),
+    };
     final (ground, ink, line) = switch (kind) {
       ButtonKind.primary => (colors.primary, AppColors.onPrimary, _none),
       ButtonKind.outline => (colors.outline, colors.ink, colors.lineStrong),
@@ -59,7 +78,7 @@ class AppButton extends StatelessWidget {
       ButtonKind.stage => (colors.stageButton, colors.onStageButton, _none),
       ButtonKind.stageQuiet => (AppColors.stageQuiet, AppColors.onStage, _none),
     };
-    final corners = BorderRadius.circular(text ? 12 : 16);
+    final corners = BorderRadius.circular(this.corners ?? round);
     return Pressable(
       onTap: onTap,
       busy: busy,
@@ -70,8 +89,8 @@ class AppButton extends StatelessWidget {
         builder: (context, off, _) {
           final shownInk = Color.lerp(ink, colors.disabledInk, off)!;
           return Container(
-            constraints: BoxConstraints(minHeight: height ?? (text || small ? 48 : 52)),
-            padding: EdgeInsets.symmetric(horizontal: small ? 16 : 18, vertical: 8),
+            constraints: BoxConstraints(minHeight: height ?? least),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
             decoration: BoxDecoration(
               color: text ? null : Color.lerp(ground, colors.disabled, off),
               borderRadius: corners,
@@ -84,22 +103,20 @@ class AppButton extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (icon case final icon?) ...[
-                    AppIcon(icon, size: text || small ? 17 : 20, stroke: 2.2, color: shownInk),
+                    AppIcon(icon, size: sign, stroke: 2.2, color: shownInk),
                     const SizedBox(width: 8),
                   ],
                   Flexible(
                     child: Text(
                       label,
                       textAlign: TextAlign.center,
-                      style:
-                          (small
-                                  ? AppType.segment
-                                  : text
-                                  ? AppType.buttonSmall
-                                  : AppType.button)
-                              .copyWith(color: shownInk),
+                      style: (style ?? words).copyWith(color: shownInk),
                     ),
                   ),
+                  if (after case final after?) ...[
+                    const SizedBox(width: 8),
+                    AppIcon(after, size: 18, stroke: 2.2, color: shownInk),
+                  ],
                 ],
               ),
             ),

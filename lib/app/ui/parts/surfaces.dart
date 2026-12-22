@@ -2,6 +2,7 @@ import 'dart:ui' show Gradient;
 
 import 'package:flutter/widgets.dart' hide Gradient;
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
+import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 
 /// A white card on the page; in the dark theme a grey one with a thin light on its top edge.
@@ -108,14 +109,42 @@ class Stage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: radius,
-    child: CustomPaint(
-      painter: _StagePainter(context.colors, glowHeight, glowStrength, edge: edge, ringLight: ringLight),
-      child: DefaultTextStyle.merge(
-        style: AppType.body.copyWith(color: AppColors.onStage),
-        child: Padding(padding: padding, child: child),
+    // The signs of the system bars are light as long as a stage lies under them.
+    child: AnnotatedRegion(
+      value: systemBars(context, overDark: true, ground: context.colors.stage),
+      child: CustomPaint(
+        painter: _StagePainter(context.colors, glowHeight, glowStrength, edge: edge, ringLight: ringLight),
+        child: DefaultTextStyle.merge(
+          style: AppType.body.copyWith(color: AppColors.onStage),
+          child: Padding(padding: padding, child: child),
+        ),
       ),
     ),
   );
+
+  /// The light in the upper right corner in the light theme: its size for the size of the stage, and where it ends.
+  static const _lightAcross = 0.85;
+  static const _lightDown = 0.9;
+  static const _lightEnd = 0.62;
+}
+
+/// Goes on over the upper edge of a [Stage] with what that edge shows, so that none is seen between the two.
+class StageAbove extends StatelessWidget {
+  const StageAbove({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final AppColors(:stage, :stageLight) = context.colors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [stage, Color.alphaBlend(stageLight, stage)],
+          stops: const [1 - Stage._lightAcross * Stage._lightEnd, 1],
+        ),
+      ),
+      child: const SizedBox.expand(),
+    );
+  }
 }
 
 /// Where the light of a ring lies on its stage, and how strong it is.
@@ -172,10 +201,10 @@ class _StagePainter extends CustomPainter {
       );
       light(
         Offset(size.width, 0),
-        0.85 * size.width,
-        0.9 * size.height,
+        Stage._lightAcross * size.width,
+        Stage._lightDown * size.height,
         [colors.stageLight, colors.stageLight.withValues(alpha: 0)],
-        const [0, 0.62],
+        const [0, Stage._lightEnd],
       );
     }
     if (night > 0) {

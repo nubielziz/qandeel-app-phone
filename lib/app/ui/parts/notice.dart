@@ -37,6 +37,17 @@ class NoticeHostState extends State<NoticeHost> {
   _Notice? _notice;
   Timer? _end;
 
+  /// The bars at the lower edge of the open pages, and the height of the one that is seen.
+  final _floors = <_NoticeFloorState>{};
+  double _floor = 0;
+
+  /// Asks the bars after the layout that changed them.
+  void _measure() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    final floor = _floors.fold<double>(0, (highest, bar) => math.max(highest, bar._height));
+    if (floor != _floor) setState(() => _floor = floor);
+  });
+
   /// Something worked, such as "Profile updated".
   void done(String text, {NoticeAction? action}) => _show(_Notice(text, LucideIcons.circleCheck, action));
 
@@ -71,11 +82,13 @@ class NoticeHostState extends State<NoticeHost> {
       child: Stack(
         children: [
           widget.child,
-          Positioned(
+          AnimatedPositioned(
+            duration: context.motion(Motion.enter),
+            curve: Motion.enterCurve,
             left: 16 + view.viewPadding.left,
             right: 16 + view.viewPadding.right,
-            // Over the navigation of the tabs and the main button of a page.
-            bottom: math.max(view.viewInsets.bottom + 12, view.viewPadding.bottom + 80),
+            // Over the lower bar of a page, and without one over the navigation of the tabs.
+            bottom: math.max(view.viewInsets.bottom + 12, _floor > 0 ? _floor + 16 : view.viewPadding.bottom + 80),
             child: AnimatedSwitcher(
               duration: context.motion(Motion.enter),
               reverseDuration: context.motion(Motion.exit),
@@ -124,6 +137,50 @@ class NoticeHostState extends State<NoticeHost> {
   }
 }
 
+/// The lower bar of a page. A notice stands over it, however high it is.
+class NoticeFloor extends StatefulWidget {
+  const NoticeFloor({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<NoticeFloor> createState() => _NoticeFloorState();
+}
+
+class _NoticeFloorState extends State<NoticeFloor> {
+  NoticeHostState? _host;
+
+  /// Nothing while another page or a sheet lies over it.
+  double get _height => ModalRoute.isCurrentOf(context) ?? true ? context.size!.height : 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Asked for here as well, so that a page that opens over this one is noticed.
+    ModalRoute.isCurrentOf(context);
+    _host = context.getInheritedWidgetOfExactType<_NoticeScope>()?.state
+      ?.._floors.add(this)
+      .._measure();
+  }
+
+  @override
+  void dispose() {
+    _host
+      ?.._floors.remove(this)
+      .._measure();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<SizeChangedLayoutNotification>(
+    onNotification: (_) {
+      _host?._measure();
+      return false;
+    },
+    child: SizeChangedLayoutNotifier(child: widget.child),
+  );
+}
+
 class _NoticeScope extends InheritedWidget {
   const _NoticeScope({required this.state, required super.child});
 
@@ -141,6 +198,9 @@ class Notice extends StatelessWidget {
   final LucideIcon icon;
   final NoticeAction? action;
 
+  /// Enough for every sentence of the app at the usual size. At twice that size a longer one would hide the page.
+  static const _lines = 5;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -153,6 +213,8 @@ class Notice extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Text(
               text,
+              maxLines: _lines,
+              overflow: TextOverflow.ellipsis,
               style: AppType.bodyStrong.copyWith(color: colors.onNotice, decoration: TextDecoration.none),
             ),
           ),

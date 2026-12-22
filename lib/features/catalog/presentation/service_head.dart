@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
 import 'package:imei_hub/app/ui/common/logos.dart';
 import 'package:imei_hub/app/ui/common/pictures.dart';
@@ -64,23 +63,29 @@ class ServiceSheet extends StatelessWidget {
     return Stack(
       children: [
         SizedBox(height: _heightOf(context), width: double.infinity, child: picture),
-        Container(
-          margin: EdgeInsets.only(top: top),
-          decoration: BoxDecoration(
-            color: colors.page,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(_corners)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                constraints: const BoxConstraints(minHeight: _plate - _plateOver),
-                padding: const EdgeInsets.fromLTRB(AppPage.side + _plate + 12, 12, AppPage.side, 6),
-                alignment: Alignment.bottomRight,
-                child: Wrap(alignment: WrapAlignment.end, spacing: 6, runSpacing: 6, children: badges),
+        Padding(
+          padding: EdgeInsets.only(top: top),
+          // The picture goes on under it and can be a stage.
+          child: AnnotatedRegion(
+            value: systemBars(context, ground: colors.page),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colors.page,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(_corners)),
               ),
-              child,
-            ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    constraints: const BoxConstraints(minHeight: _plate - _plateOver),
+                    padding: const EdgeInsets.fromLTRB(AppPage.side + _plate + 12, 12, AppPage.side, 6),
+                    alignment: Alignment.bottomRight,
+                    child: Wrap(alignment: WrapAlignment.end, spacing: 6, runSpacing: 6, children: badges),
+                  ),
+                  child,
+                ],
+              ),
+            ),
           ),
         ),
         Positioned(
@@ -106,22 +111,7 @@ class ServicePicture extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final photo = ServiceArt(type: service.type);
-    if (!hasPhoto(service)) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          const Stage(edge: false, child: SizedBox.expand()),
-          // Light signs in the status bar for as long as the stage is seen behind them, not the part under the sheet.
-          Positioned.fill(
-            bottom: ServiceSheet._over,
-            child: AnnotatedRegion<SystemUiOverlayStyle>(
-              value: systemBars(context, overDark: true, ground: colors.page),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ],
-      );
-    }
+    if (!hasPhoto(service)) return const Stage(edge: false, child: SizedBox.expand());
     final width = MediaQuery.sizeOf(context).width;
     // The picture of the card is already decoded: it stands there until the larger one is.
     final small = ApiPicture(service.picturePath, instead: photo.fills ? photo.picture() : const SizedBox.expand());

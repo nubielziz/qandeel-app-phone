@@ -36,19 +36,8 @@ class AccountSection extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(2, 22, 2, 9),
-        child: Semantics(
-          header: true,
-          child: Text(title, style: AppType.smallStrong.copyWith(color: context.colors.inkFaint)),
-        ),
-      ),
-      child,
-    ],
-  );
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SectionTitle(title, quiet: true), child]);
 }
 
 /// A row that opens another page of the app.

@@ -11,7 +11,6 @@ import 'package:imei_hub/app/ui/parts/notice.dart';
 import 'package:imei_hub/app/ui/parts/page.dart';
 import 'package:imei_hub/app/ui/parts/surfaces.dart';
 import 'package:imei_hub/app/ui/theme/app_colors.dart';
-import 'package:imei_hub/app/ui/theme/app_theme.dart';
 import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/features/support/domain/ticket_forms.dart';
 
@@ -59,50 +58,46 @@ class TicketSent extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AnnotatedRegion(
-              // The status bar has light signs only as long as the stage is under it.
-              value: systemBars(context, overDark: true, ground: colors.stage),
-              child: Stage(
-                radius: Stage.headCorners,
-                ringLight: RingLight(
-                  centre: Offset(phone.width / 2, barEnd + (_ring / 2 - _over) * scale),
-                  radius: 170 * scale,
-                  strength: 0.15,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const TopBar('', color: AppColors.onStage),
-                    SizedBox(
-                      height: (_ring - _over - _under) * scale,
-                      child: OverflowBox(
-                        maxHeight: ring,
-                        alignment: const Alignment(0, 2 * _over / (_over + _under) - 1),
-                        child: Center(
-                          child: OrderOrbit(
-                            size: ring,
-                            stage: OrbitStage.paid,
-                            from: 0,
-                            fills: true,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [colors.outline, colors.surface],
-                                ),
+            Stage(
+              radius: Stage.headCorners,
+              ringLight: RingLight(
+                centre: Offset(phone.width / 2, barEnd + (_ring / 2 - _over) * scale),
+                radius: 170 * scale,
+                strength: 0.15,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const TopBar('', color: AppColors.onStage),
+                  SizedBox(
+                    height: (_ring - _over - _under) * scale,
+                    child: OverflowBox(
+                      maxHeight: ring,
+                      alignment: const Alignment(0, 2 * _over / (_over + _under) - 1),
+                      child: Center(
+                        child: OrderOrbit(
+                          size: ring,
+                          stage: OrbitStage.paid,
+                          from: 0,
+                          fills: true,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [colors.outline, colors.surface],
                               ),
-                              child: Center(
-                                child: AppIcon(LucideIcons.mail, size: ring * 0.178, stroke: 1.8, color: colors.ink),
-                              ),
+                            ),
+                            child: Center(
+                              child: AppIcon(LucideIcons.mail, size: ring * 0.178, stroke: 1.8, color: colors.ink),
                             ),
                           ),
                         ),
                       ),
                     ),
-                    Padding(padding: const EdgeInsets.fromLTRB(28, 0, 28, 28), child: _words(colors)),
-                  ],
-                ),
+                  ),
+                  Padding(padding: const EdgeInsets.fromLTRB(28, 0, 28, 28), child: _words(colors)),
+                ],
               ),
             ),
             Padding(

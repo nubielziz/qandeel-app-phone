@@ -90,7 +90,7 @@ class _Unread extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final large = context.largeText;
-    final retry = AppButton('Try again', kind: ButtonKind.text, small: true, onTap: onRetry);
+    final retry = AppButton('Try again', kind: ButtonKind.text, onTap: onRetry);
     return Surface(
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       child: Row(

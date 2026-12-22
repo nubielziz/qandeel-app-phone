@@ -306,7 +306,7 @@ void main() {
     testScreen('warns about a low balance without closing the way', (screen) async {
       await _showReview(screen, available: '0.1000');
       expect(find.text('Your available balance is lower than this total.'), findsOneWidget);
-      expect(find.text(r'-$0.37'), findsOneWidget);
+      expect(find.text(r'−$0.37'), findsOneWidget);
       await screen.tap(find.text('Add funds'));
       expect(screen.routes.visited, [const AppDestination.addFunds()]);
       screen.api.on('POST', ordersRoute, placedAnswer);
@@ -336,7 +336,7 @@ void main() {
       await screen.pass();
       expect(find.text(r'$3,193.85'), findsNothing);
       expect(find.text(r'$3,193.38'), findsNothing);
-      expect(find.text(r'-$0.47'), findsOneWidget);
+      expect(find.text(r'−$0.47'), findsOneWidget);
     });
   });
 
