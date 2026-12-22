@@ -59,6 +59,10 @@ abstract class ActionNotifier<T> extends Notifier<ActionState<T>> with BuildLife
     } on Failure catch (failure) {
       if (!isOver(ref)) state = failure is CancelledFailure ? const ActionIdle() : ActionFailed(failure);
       return null;
+    } on Object {
+      // A fault of the app itself: it is reported, and the button works again.
+      if (!isOver(ref)) state = const ActionIdle();
+      rethrow;
     }
   }
 
@@ -66,6 +70,7 @@ abstract class ActionNotifier<T> extends Notifier<ActionState<T>> with BuildLife
   /// that is done, although its screen is closed meanwhile.
   @protected
   Future<T?> performToEnd(Future<T> Function() action) async {
+    if (state.isRunning) return null;
     final link = ref.keepAlive();
     try {
       return await perform(action);

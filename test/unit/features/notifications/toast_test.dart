@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:imei_hub/core/core_providers.dart';
+import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/lifecycle/app_activity.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/notifications/application/notification_feed.dart';
@@ -162,6 +166,20 @@ void main() {
       h.controller.screenClosed();
       h.arrive();
       expect(h.words, ['Item 1', 'Item 4']);
+    });
+  });
+
+  test('shows nothing when its window ends in the turn in which the session does', () {
+    _run((h) {
+      // Before the first item, so it runs before the end of the window.
+      Timer(_window, () {
+        const over = ApiFailure(status: 401, code: ApiCodes.unauthorized);
+        h.app.container.read(sessionSignalsProvider).end(over);
+      });
+      h.arrive();
+      h.arrive(title: 'Held');
+      h.wait(_window * 2);
+      expect(h.words, ['Item 1']);
     });
   });
 

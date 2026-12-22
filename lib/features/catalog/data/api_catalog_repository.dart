@@ -272,15 +272,17 @@ final class ApiCatalogRepository implements CatalogRepository {
     final page = await _api.list(
       '/client/services',
       query: listQuery(start: 0, limit: ids.length, filters: {'ids': ids.join(',')}),
-      decodeItem: object(MerchantServiceDto.fromJson),
+      decodeItem: _ownPrice,
       cancellation: cancellation,
     );
-    // A row without a usable price is a service this account cannot buy.
-    return {
-      for (final row in page.items)
-        if (Money.tryParse(row.price, row.currency) case final price? when price.units >= 0 && row.currency.isNotEmpty)
-          row.id: price,
-    };
+    return {for (final (:id, :price) in page.items) id: ?price};
+  }
+
+  /// A row without a usable price is a service this account cannot buy.
+  static ({int id, Money? price}) _ownPrice(Object? json) {
+    final row = object(MerchantServiceDto.fromJson)(json);
+    final price = row.currency.isEmpty ? null : Money.tryParse(row.price, row.currency);
+    return (id: row.id, price: price == null || price.isNegative ? null : price);
   }
 
   @override

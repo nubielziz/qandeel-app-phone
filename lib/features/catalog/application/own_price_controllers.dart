@@ -6,6 +6,7 @@ import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
 import 'package:imei_hub/core/money/money.dart';
 import 'package:imei_hub/core/network/request_cancellation.dart';
+import 'package:imei_hub/core/state/build_life.dart';
 import 'package:imei_hub/features/catalog/application/catalog_controllers.dart';
 import 'package:imei_hub/features/catalog/domain/own_price.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
@@ -14,7 +15,7 @@ import 'package:imei_hub/features/session/domain/session_state.dart';
 
 /// The merchant's own prices of the services on screen, by service id. The ids asked for in one turn are read together;
 /// another account forgets them all.
-final class OwnPricesController extends Notifier<Map<int, OwnPriceState>> {
+final class OwnPricesController extends Notifier<Map<int, OwnPriceState>> with BuildLife<Map<int, OwnPriceState>> {
   static const _batch = 100;
   static const _freshFor = Duration(minutes: 5);
   static const _retryAfter = Duration(seconds: 10);
@@ -76,6 +77,8 @@ final class OwnPricesController extends Notifier<Map<int, OwnPriceState>> {
 
   Future<void> _read() async {
     _queued = null;
+    final ref = this.ref;
+    if (isOver(ref)) return;
     final now = ref.read(clockProvider)();
     final ids = [
       for (final id in _wanted)
@@ -86,7 +89,7 @@ final class OwnPricesController extends Notifier<Map<int, OwnPriceState>> {
     final round = _round;
     await Future.wait([
       for (var from = 0; from < ids.length; from += _batch)
-        _readBatch(ids.sublist(from, min(from + _batch, ids.length)), reads, round),
+        _readBatch(ref, ids.sublist(from, min(from + _batch, ids.length)), reads, round),
     ]);
   }
 
@@ -96,14 +99,14 @@ final class OwnPricesController extends Notifier<Map<int, OwnPriceState>> {
     return read == null || now.difference(read) >= _freshFor;
   }
 
-  Future<void> _readBatch(List<int> ids, RequestCancellation reads, int round) async {
+  Future<void> _readBatch(Ref ref, List<int> ids, RequestCancellation reads, int round) async {
     Map<int, Money>? prices;
     try {
       prices = await ref.read(catalogRepositoryProvider).ownPrices(ids, cancellation: reads);
     } on Failure {
       prices = null;
     }
-    if (reads.isCancelled || round != _round) return;
+    if (isOver(ref) || round != _round) return;
     final now = ref.read(clockProvider)();
     final next = {...state};
     for (final id in ids) {

@@ -10,6 +10,7 @@ import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/state/refreshable_notifier.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/wallet/application/return_check_controller.dart';
 import 'package:imei_hub/features/wallet/application/statement_controllers.dart';
@@ -126,49 +127,47 @@ final class TopUpPaymentNotOpened extends TopUpStart {
 
 /// The Add funds form of a retail account. One instance lives as long as one opening of the form, so it has its own key.
 /// `topUpRefusals` words its failures.
-final class TopUpFormController extends ActionNotifier<TopUpStart> {
+final class TopUpFormController extends AccountActionNotifier<TopUpStart> {
   late IdempotencyKeys _keys;
 
   @override
   ActionState<TopUpStart> build() {
-    ref.watch(accountScopeOrNullProvider);
     _keys = IdempotencyKeys();
     return super.build();
   }
 
   /// Creates a top-up of the typed [amount]. What the API is sure to refuse is not sent.
-  Future<TopUpStart?> send({required RetailWallet wallet, required PaymentMethod? method, required String amount}) {
-    final ref = this.ref;
-    return perform(() async {
-      ref.requireFamily(AccountFamily.store);
-      final typed = Money.tryParseInput(amount, accountCurrency);
-      final problem = topUpAmountProblem(typed, method: method, limits: wallet.limits);
-      final refused = [
-        if (method == null)
-          const FieldFailure(field: 'gatewayId', code: 'required')
-        else if (!method.isUsable(walletOnHold: wallet.frozenAt != null))
-          const FieldFailure(field: 'gatewayId', code: 'unavailable'),
-        if (problem != null) FieldFailure(field: 'amount', code: problem.code),
-      ];
-      if (typed == null || method == null || refused.isNotEmpty) throw ValidationFailure(refused);
-      final views = ref.read(walletViewsProvider);
-      final TopUp topUp;
-      try {
-        topUp = await _keys.guard([
-          typed.amount,
-          method.id,
-        ], (key) => ref.read(topUpRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key));
-      } on ApiFailure catch (failure) {
-        // Such a refusal can mean that the wallet changed since it was read.
-        if (failure.status == 409 || failure.status == 422) views.refresh();
-        rethrow;
-      }
-      views.refresh();
-      // The form was closed or the account signed out on the way: nothing is opened for whoever is here now.
-      if (!ref.mounted) throw const CancelledFailure();
-      return _open(ref, topUp);
-    });
-  }
+  Future<TopUpStart?> send({required RetailWallet wallet, required PaymentMethod? method, required String amount}) =>
+      perform(() async {
+        final ref = this.ref;
+        ref.requireFamily(AccountFamily.store);
+        final typed = Money.tryParseInput(amount, accountCurrency);
+        final problem = topUpAmountProblem(typed, method: method, limits: wallet.limits);
+        final refused = [
+          if (method == null)
+            const FieldFailure(field: 'gatewayId', code: 'required')
+          else if (!method.isUsable(walletOnHold: wallet.frozenAt != null))
+            const FieldFailure(field: 'gatewayId', code: 'unavailable'),
+          if (problem != null) FieldFailure(field: 'amount', code: problem.code),
+        ];
+        if (typed == null || method == null || refused.isNotEmpty) throw ValidationFailure(refused);
+        final views = ref.read(walletViewsProvider);
+        final TopUp topUp;
+        try {
+          topUp = await _keys.guard(
+            [typed.amount, method.id],
+            (key) => ref.read(topUpRepositoryProvider).create(amount: typed, methodId: method.id, idempotencyKey: key),
+          );
+        } on ApiFailure catch (failure) {
+          // Such a refusal can mean that the wallet changed since it was read.
+          if (failure.status == 409 || failure.status == 422) views.refresh();
+          rethrow;
+        }
+        views.refresh();
+        // The form was closed or the account signed out on the way: nothing is opened for whoever is here now.
+        if (isOver(ref)) throw const CancelledFailure();
+        return _open(ref, topUp);
+      });
 
   Future<TopUpStart> _open(Ref ref, TopUp topUp) async {
     if (topUp.method.kind != MethodKind.automatic || topUp.status != TopUpStatus.awaitingPayment) {
@@ -188,56 +187,55 @@ final topUpFormProvider = NotifierProvider.autoDispose<TopUpFormController, Acti
   TopUpFormController.new,
 );
 
-/// Sends one action of the top-up [id]: its answer replaces what is shown, and a top-up that moved on is read again.
-Future<TopUp> _act(Ref ref, int id, Future<TopUp> Function() send) async {
-  ref.requireFamily(AccountFamily.store);
-  final views = ref.read(walletViewsProvider);
-  try {
-    final topUp = await send();
-    if (!ref.mounted) {
-      views.refresh(topUp: id);
-      throw const CancelledFailure();
-    }
-    if (ref.read(topUpProvider(id).exists)) ref.read(topUpProvider(id).notifier).take(topUp);
-    views.refresh();
-    return topUp;
-  } on Failure catch (failure) {
-    if (hasMovedOn(failure)) views.refresh(topUp: id);
-    rethrow;
-  }
-}
-
-/// The transfer receipt of a manual top-up. `topUpRefusals` words its failures.
-final class TopUpReceiptController extends ActionNotifier<TopUp> {
-  TopUpReceiptController(this.id);
+/// One action on the top-up [id].
+abstract class _TopUpActionController extends AccountActionNotifier<TopUp> {
+  _TopUpActionController(this.id);
 
   final int id;
   late IdempotencyKeys _keys;
 
   @override
   ActionState<TopUp> build() {
-    ref.watch(accountScopeOrNullProvider);
     _keys = IdempotencyKeys();
     return super.build();
   }
 
-  /// [fileId] is the uploaded receipt; [reference] is what is printed on the transfer, and may be empty.
-  Future<TopUp?> send({required int? fileId, String reference = ''}) {
+  /// Sends the action; [body] is what it says, and the same one again uses the same key. The answer replaces what is shown,
+  /// and a top-up that moved on is read again.
+  Future<TopUp> _act(Object? body, Future<TopUp> Function(TopUpRepository repository, String key) send) async {
     final ref = this.ref;
-    return perform(() {
-      final note = reference.trim();
-      checkReceipt(fileId: fileId, reference: note);
-      return _act(
-        ref,
-        id,
-        () => _keys.guard(
-          [fileId, note],
-          (key) =>
-              ref.read(topUpRepositoryProvider).sendReceipt(id, fileId: fileId!, reference: note, idempotencyKey: key),
-        ),
-      );
-    });
+    ref.requireFamily(AccountFamily.store);
+    final views = ref.read(walletViewsProvider);
+    final repository = ref.read(topUpRepositoryProvider);
+    try {
+      final topUp = await _keys.guard(body, (key) => send(repository, key));
+      if (isOver(ref)) {
+        views.refresh(topUp: id);
+        throw const CancelledFailure();
+      }
+      if (ref.read(topUpProvider(id).exists)) ref.read(topUpProvider(id).notifier).take(topUp);
+      views.refresh();
+      return topUp;
+    } on Failure catch (failure) {
+      if (hasMovedOn(failure)) views.refresh(topUp: id);
+      rethrow;
+    }
   }
+}
+
+/// The transfer receipt of a manual top-up. `topUpRefusals` words its failures.
+final class TopUpReceiptController extends _TopUpActionController {
+  TopUpReceiptController(super.id);
+
+  /// [fileId] is the uploaded receipt; [reference] is what is printed on the transfer, and may be empty.
+  Future<TopUp?> send({required int? fileId, String reference = ''}) => perform(() {
+    final note = reference.trim();
+    checkReceipt(fileId: fileId, reference: note);
+    return _act([
+      fileId,
+      note,
+    ], (repository, key) => repository.sendReceipt(id, fileId: fileId!, reference: note, idempotencyKey: key));
+  });
 }
 
 final topUpReceiptProvider = NotifierProvider.autoDispose.family<TopUpReceiptController, ActionState<TopUp>, int>(
@@ -245,29 +243,10 @@ final topUpReceiptProvider = NotifierProvider.autoDispose.family<TopUpReceiptCon
 );
 
 /// Cancels a manual top-up that waits for its money. `topUpRefusals` words its failures.
-final class TopUpCancelController extends ActionNotifier<TopUp> {
-  TopUpCancelController(this.id);
+final class TopUpCancelController extends _TopUpActionController {
+  TopUpCancelController(super.id);
 
-  final int id;
-  late IdempotencyKeys _keys;
-
-  @override
-  ActionState<TopUp> build() {
-    ref.watch(accountScopeOrNullProvider);
-    _keys = IdempotencyKeys();
-    return super.build();
-  }
-
-  Future<TopUp?> cancel() {
-    final ref = this.ref;
-    return perform(
-      () => _act(
-        ref,
-        id,
-        () => _keys.guard(null, (key) => ref.read(topUpRepositoryProvider).cancel(id, idempotencyKey: key)),
-      ),
-    );
-  }
+  Future<TopUp?> cancel() => perform(() => _act(null, (repository, key) => repository.cancel(id, idempotencyKey: key)));
 }
 
 final topUpCancelProvider = NotifierProvider.autoDispose.family<TopUpCancelController, ActionState<TopUp>, int>(

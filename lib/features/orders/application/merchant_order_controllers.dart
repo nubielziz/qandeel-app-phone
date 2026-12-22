@@ -11,6 +11,7 @@ import 'package:imei_hub/features/orders/application/orders_scope.dart';
 import 'package:imei_hub/features/orders/domain/merchant_order.dart';
 import 'package:imei_hub/features/orders/domain/order_status.dart';
 import 'package:imei_hub/features/orders/domain/orders_repository.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 
 /// The refusals that say the order is no longer what the screen shows.
@@ -49,35 +50,27 @@ final merchantOrderProvider = NotifierProvider.autoDispose
     .family<MerchantOrderController, AsyncValue<MerchantOrderDetail>, int>(MerchantOrderController.new);
 
 /// Cancel and Verify of one order: one of them at a time, never repeated by itself.
-final class OrderActionController extends ActionNotifier<void> {
+final class OrderActionController extends AccountActionNotifier<void> {
   OrderActionController(this.orderId);
 
   final int orderId;
-
-  @override
-  ActionState<void> build() {
-    ref.watch(accountScopeOrNullProvider);
-    return const ActionIdle();
-  }
 
   Future<void> cancel() => _act((repository) => repository.cancel(orderId));
 
   /// Asks the team to verify the result.
   Future<void> verify() => _act((repository) => repository.verify(orderId));
 
-  Future<void> _act(Future<void> Function(OrdersRepository repository) action) {
+  Future<void> _act(Future<void> Function(OrdersRepository repository) action) => perform(() async {
+    ref.requireFamily(AccountFamily.client);
     final bus = ref.read(liveBusProvider);
-    return perform(() async {
-      ref.requireFamily(AccountFamily.client);
-      try {
-        await action(ref.read(ordersRepositoryProvider));
-      } on ApiFailure catch (failure) {
-        if (_movedOn.contains(failure.code)) bus.add(ordersChanged);
-        rethrow;
-      }
-      bus.add(ordersChanged);
-    });
-  }
+    try {
+      await action(ref.read(ordersRepositoryProvider));
+    } on ApiFailure catch (failure) {
+      if (_movedOn.contains(failure.code)) bus.add(ordersChanged);
+      rethrow;
+    }
+    bus.add(ordersChanged);
+  });
 }
 
 final orderActionProvider = NotifierProvider.autoDispose.family<OrderActionController, ActionState<void>, int>(

@@ -7,6 +7,7 @@ import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/state/action_state.dart';
 import 'package:imei_hub/core/validation/field_issue.dart';
 import 'package:imei_hub/features/notifications/application/live_bus.dart';
+import 'package:imei_hub/features/session/application/account_action.dart';
 import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:imei_hub/features/wallet/application/wallet_controllers.dart';
 import 'package:imei_hub/features/wallet/domain/statement.dart';
@@ -53,13 +54,7 @@ final statementProvider = NotifierProvider.autoDispose<StatementController, Asyn
 );
 
 /// The merchant's whole statement as a CSV file.
-final class StatementExportController extends ActionNotifier<DownloadedFile> {
-  @override
-  ActionState<DownloadedFile> build() {
-    ref.watch(accountScopeOrNullProvider);
-    return super.build();
-  }
-
+final class StatementExportController extends AccountActionNotifier<DownloadedFile> {
   Future<DownloadedFile?> export() => perform(() {
     ref.requireFamily(AccountFamily.client);
     return ref.read(walletRepositoryProvider).statementCsv();

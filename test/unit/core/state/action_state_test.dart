@@ -79,6 +79,12 @@ void main() {
     expect(state(), isA<ActionIdle<String>>());
   });
 
+  test('a fault of the app itself is thrown on, and the button works again', () async {
+    await expectLater(action().send(() async => throw StateError('a fault')), throwsStateError);
+    expect(state(), isA<ActionIdle<String>>());
+    expect(await action().send(() async => 'done'), 'done');
+  });
+
   test('an action with a follow-up ends it although its screen is closed, and is gone afterwards', () async {
     final closing = NotifierProvider.autoDispose<_Send, ActionState<String>>(_Send.new);
     final screen = container.listen(closing, (_, _) {});
@@ -91,6 +97,20 @@ void main() {
     expect(container.read(_toldProvider), 'done');
     await pumpEventQueue();
     expect(container.read(closing), isA<ActionIdle<String>>());
+  });
+
+  test('it also ends when it started while a change was not followed yet', () async {
+    final closing = NotifierProvider.autoDispose<_Send, ActionState<String>>(_Send.new);
+    final screen = container.listen(closing, (_, _) {});
+    final held = container.read(closing.notifier);
+    final answer = Completer<String>();
+    container.read(_accountProvider.notifier).change();
+    final running = held.sendAndTell(() => answer.future);
+    screen.close();
+    await pumpEventQueue();
+    answer.complete('done');
+    expect(await running, 'done');
+    expect(container.read(_toldProvider), 'done');
   });
 
   test('an answer for the account before is not shown to the next one', () async {
