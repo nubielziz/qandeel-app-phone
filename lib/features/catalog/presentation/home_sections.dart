@@ -53,13 +53,16 @@ class _Frame extends StatelessWidget {
   final Widget Function(double side) row;
   final VoidCallback? onAll;
 
+  /// With the pixel above the cards that their outline needs.
+  static const _underTitle = 7.0;
+
   @override
   Widget build(BuildContext context) {
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         HomeTitle(title, subtitle: subtitle, label: label, onAll: onAll),
-        const SizedBox(height: 8),
+        const SizedBox(height: _underTitle),
         row(highlighted ? 14 : AppPage.side),
       ],
     );
@@ -70,14 +73,44 @@ class _Frame extends StatelessWidget {
       );
     }
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppPage.side, homeGap, AppPage.side, 0),
-      child: Surface(
-        radius: 24,
-        clips: true,
-        color: context.colors.accentSoft,
-        shadow: const [],
-        padding: const EdgeInsets.only(top: 6, bottom: 16),
-        child: content,
+      padding: const EdgeInsets.fromLTRB(AppPage.side, _panelGap, AppPage.side, 0),
+      child: _Highlight(child: content),
+    );
+  }
+}
+
+/// The distance above a section that is a panel of its own.
+const _panelGap = 24.0;
+
+/// The soft ground of a section that stands out. In the dark theme it is darker, with a light from above and a thin outline.
+class _Highlight extends StatelessWidget {
+  const _Highlight({required this.child});
+
+  static const _corners = BorderRadius.all(Radius.circular(24));
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final night = nightOf(colors);
+    final ground = Color.lerp(colors.accentSoft, colors.page, night / 2)!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: _corners,
+        gradient: RadialGradient(
+          center: Alignment.topCenter,
+          radius: 1,
+          colors: [
+            Color.alphaBlend(colors.primary.withValues(alpha: 0.2 * night), ground),
+            ground,
+          ],
+        ),
+        border: Border.all(color: colors.accentInk.withValues(alpha: 0.15 * night)),
+      ),
+      child: ClipRRect(
+        borderRadius: _corners,
+        child: Padding(padding: const EdgeInsets.only(top: 14, bottom: 16), child: child),
       ),
     );
   }
@@ -192,7 +225,7 @@ class _Voice extends ConsumerWidget {
     final soft = context.colors.stageInkSoft;
     final example = voice.examples.firstOrNull;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppPage.side, homeGap, AppPage.side, 0),
+      padding: const EdgeInsets.fromLTRB(AppPage.side, _panelGap, AppPage.side, 0),
       child: Stage(
         radius: BorderRadius.circular(24),
         edge: false,
@@ -334,7 +367,7 @@ class HomeSectionBones extends StatelessWidget {
       children: [
         const SizedBox(height: homeGap),
         const HomeTitleBones(),
-        const SizedBox(height: 8),
+        const SizedBox(height: _Frame._underTitle),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           physics: const NeverScrollableScrollPhysics(),

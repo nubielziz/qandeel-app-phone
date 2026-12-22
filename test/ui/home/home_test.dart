@@ -57,7 +57,7 @@ void main() {
         await signInMerchant(screen);
       },
       page: () => homeInShell(runningOrders: 2),
-      after: (screen) => scrollBy(screen, 716),
+      after: (screen) => scrollBy(screen, 701),
     );
 
     screenPictures(
@@ -161,6 +161,40 @@ void main() {
       await scrollBy(screen, -700);
       expect(find.bySemanticsLabel('Account'), findsOneWidget);
       expect(find.bySemanticsLabel('2 live orders'), findsNothing);
+      semantics.dispose();
+    });
+
+    testScreen('its ground keeps to its size on a page shorter than the screen', (screen) async {
+      double groundOf() => screen.tester.getSize(find.byType(HomeBackdrop)).height;
+      double headOf() => screen.tester.getSize(find.byType(HomeHead)).height - HomeStage.overhang;
+      answerNothing(screen.api);
+      await screen.show(homeInShell());
+      final visitor = headOf();
+      expect(groundOf(), visitor);
+
+      await signInMerchant(screen);
+      screen.api.reply('POST', '/client/auth/logout', null);
+      await screen.settle();
+      expect(headOf(), greaterThan(visitor));
+      expect(groundOf(), headOf());
+
+      await screen.tester.runAsync(screen.container.read(sessionControllerProvider.notifier).signOut);
+      await screen.settle();
+      expect(headOf(), visitor);
+      expect(groundOf(), visitor);
+    }, size: const Size(412, 1200));
+
+    testScreen('without a balance the bar changes when the search box reaches it', (screen) async {
+      final semantics = screen.tester.ensureSemantics();
+      answerShop(screen.api);
+      await signInCustomer(screen, wallet: {'enabled': false, 'balance': '0.0000', 'available': '0.0000'});
+      await screen.show(homeInShell());
+
+      await scrollBy(screen, 40);
+      expect(find.bySemanticsLabel('Search'), findsNothing);
+      await scrollBy(screen, 300);
+      expect(find.bySemanticsLabel('Search'), findsOneWidget);
+      expect(find.bySemanticsLabel('1 live order'), findsOneWidget);
       semantics.dispose();
     });
 
@@ -329,6 +363,14 @@ void main() {
       expect(find.bySemanticsLabel('Banner 3 of 3'), findsOneWidget);
       semantics.dispose();
     });
+
+    testScreen('banners that all fit on the screen stay at the first', (screen) async {
+      final semantics = screen.tester.ensureSemantics();
+      answerShop(screen.api, banners: [bannerJson(1, 'SamsTool Online'), bannerJson(2, 'EFT Pro Tool')]);
+      await screen.show(homeInShell());
+      expect(find.bySemanticsLabel('Banner 1 of 2'), findsOneWidget);
+      semantics.dispose();
+    }, size: const Size(1280, 800));
 
     testScreen('a banner without a link takes no tap, and one alone has no dots', (screen) async {
       answerShop(screen.api, banners: [bannerJson(2, 'EFT Pro Tool')]);

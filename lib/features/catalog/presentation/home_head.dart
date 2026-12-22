@@ -49,6 +49,8 @@ final class HomeStage {
   /// Whether the bar shows the small balance, because the large one lies under it.
   final ValueNotifier<bool> isSmall = ValueNotifier(false);
 
+  double _offset = 0;
+
   /// Whether the page lies at its top, also while it is pulled down.
   bool get isAtTop => rest.value != null && height.value >= rest.value!;
 
@@ -57,11 +59,18 @@ final class HomeStage {
 
   /// Follows the page, whose layout is done.
   void follow(ScrollMetrics page, {required double bar}) {
-    final offset = math.max(0.0, page.pixels);
+    _offset = math.max(0, page.pixels);
+    measure(bar: bar);
+  }
+
+  /// Takes over the size of the head, whose layout is done.
+  void measure({required double bar}) {
     final head = _heightAt(this.head);
     final rest = this.rest.value = head == null ? this.rest.value ?? bar : head - overhang;
-    height.value = math.max(bar, rest - offset);
-    isSmall.value = offset > 0 && offset >= (_heightAt(balance) ?? rest - bar - overhang);
+    height.value = math.max(bar, rest - _offset);
+    final balance = _heightAt(this.balance) ?? 0;
+    // Without a balance the bar changes when the search box reaches it.
+    isSmall.value = _offset > 0 && _offset >= (balance > 0 ? balance : rest - bar - overhang);
   }
 
   static double? _heightAt(GlobalKey key) => switch (key.currentContext?.findRenderObject()) {
@@ -332,7 +341,7 @@ class HomeHead extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bar = HomeStage.barOf(context);
     final balance = ref.watch(homeBalanceProvider);
-    return Stack(
+    final head = Stack(
       key: stage.head,
       children: [
         Positioned.fill(
@@ -350,11 +359,12 @@ class HomeHead extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(height: bar),
-              LoadingSwap(
-                ready: balance != null,
-                waiting: const _BalanceBones(),
-                child: KeyedSubtree(
-                  key: stage.balance,
+              // Around the swap: while one content fades into the next, both of them are there.
+              KeyedSubtree(
+                key: stage.balance,
+                child: LoadingSwap(
+                  ready: balance != null,
+                  waiting: const _BalanceBones(),
                   child: switch (balance) {
                     HomeSignedOut() => const _Welcome(),
                     HomeAvailable() => _LargeBalance(balance),
@@ -373,6 +383,7 @@ class HomeHead extends ConsumerWidget {
         ),
       ],
     );
+    return SizeChangedLayoutNotifier(child: head);
   }
 }
 
@@ -573,6 +584,7 @@ class _RunningOrders extends ConsumerWidget {
                     children: [
                       for (final order in orders)
                         SizedBox(
+                          key: ValueKey(order.page),
                           width: math.min(orders.length == 1 ? whole : whole - _peek, _widest),
                           child: RunningOrderCard(
                             large: true,
