@@ -70,11 +70,36 @@ What comes after a successful step is never in the controller: watch the session
 
 | Need | Take |
 |---|---|
-| Settings (service types, contact, legal documents, payment methods, navigation row, categories) | `shopConfigProvider` |
+| Settings (service types on show, legal documents, payment methods) | `shopConfigProvider` |
+| The menu | `shopMenuProvider`: each item has its `destination`, a `label` or null, and `text`; null = the app's own words for this kind |
+| Contact | `ShopConfig.contact`: links with `kind` and `text`, opened with `externalLauncherProvider.openOutside(link.address)`; an empty list = no contact block |
 | Currency of public prices; choose another | `currencyProvider`, `.notifier.choose(code)` |
 | Countries of a form | `offeredCountriesProvider`; search with `searchCountries`, dial codes with `dialCountries` |
 
-`navigation: null` means the shop's own row. A `ServiceType.unknown` or `NavItemKind.unknown` is something newer than the app: leave it out.
+A `ShopLabel` is a small coloured word: `text` on `color`, written in black when `isTextBlack`, else in white. While the help centre is off
+(`helpCenterOnProvider`), a "Need help?" link of your own leads to support.
+
+## Catalog, search and home
+
+**Prices.** Whatever shows the price of one service (card, section, suggestion, service page) watches `ownPriceProvider(service.id)` and shows the service's own price only for `PublicPrice`:
+`PendingPrice` = a placeholder, never the public price; `OwnPrice(price)` = this merchant's price, without tax; `UnavailablePrice` = "not available for your account", and no buy button (`allowsBuying`);
+`FailedPrice` = no price. A price that sums up many services (`lowestPrice` of the overview) shows only while `publicPricesShownProvider` is true.
+
+| Need | Take | Notes |
+|---|---|---|
+| The list and a search | `catalogListProvider(CatalogQuery(…))`, 24 a page | The query is the whole state of the filters: build a new one for every change. With a `search` it is the text search. Orders to offer: `ServiceSort.offered(search:)` |
+| A link to the list | `linkedQueryProvider(destination)` | gives the query of a `ServicesDestination`; it waits for the categories when the link names one |
+| What only a search has | `catalogSearchInfoProvider(query)` | `didYouMean`; `truncated` = "showing the best matches"; `imei` = an IMEI was typed: offer the IMEI services with it. Nothing found: `popularSearchesProvider` |
+| Rows under category titles | `groupByCategory(items)` | only for `ServiceSort.group` |
+| Categories filter | `categoryMenuProvider(query)` | with the number of matches of a search |
+| Every category | `categoriesChosenFirstProvider` for a menu, `topCategoriesProvider` for the card of the home page | `name` and `label` can be staff's; an empty list = no card |
+| A service | `servicePageProvider((slug:, buyerCountry:, region:))` | null = not on sale. Under the price: `priceNotes(unit, rule)`. The order starts in the checkout (customers) or in the order form (merchants) |
+| Search box | `suggestionsProvider.notifier`: `open(text)` when it opens, `type(text)` on every change, `submit(text)` when a search or an option is chosen; what to draw: `searchOptionsProvider` | an option says what to do: a text searches, a service opens its page, a filter opens `queryForFilter(value, filter)`. `completionParts` and `titleParts` say which part is typed or marked |
+| Recent searches | `recentSearchesProvider.notifier.add / clear` | kept on the device; an IMEI, an email or a number is never kept |
+| Home page | `homeBannersProvider`, `homeSectionsProvider`, `catalogOverviewProvider` | a picture or a section leads to its `destination` / `viewAll`; null = it does not react to a tap. The three kinds of sections are the cases of `HomeSection`, already in order |
+
+**Merchants** have their own price list: `merchantPriceListProvider(MerchantPriceQuery(…))` (50 a page) and `priceExportProvider.notifier.export(query)`, which gives the file and takes only the type and the
+category of the query.
 
 ## Content and help
 
@@ -110,6 +135,89 @@ What comes after a successful step is never in the controller: watch the session
 | A merchant's emails | `notificationPreferencesProvider`, `saveNotificationPreferencesProvider.notifier.save(threshold:, email:)` | only with `account.canSetNotificationPreferences`. A refused switch: `eventFailures` of the notifier; a wrong amount: the field `lowBalanceThreshold` |
 
 The names of categories and events are words of the screens; the API sends only `category` and `event`.
+
+## Wallet, adding funds and invoices
+
+Every amount here is in US dollars. The website may add an estimate in the shop's currency next to a balance: `approximateIn(amount, currency)`, null when there is none to show.
+
+| Need | Take | Notes |
+|---|---|---|
+| Balance on the home screen | `homeBalanceProvider` | null = not known yet; else `HomeSignedOut`, `HomeNoWallet` or `HomeAvailable(available, canAddFunds)` |
+| The balance | `walletProvider` | `RetailWallet` or `MerchantWallet`; it follows live events. What a retail one allows: `walletCapabilitiesProvider` (null for a merchant): `show`, `canAddFunds`, `canPay`, and the notices `frozenAt` (say only since when), `isNegative`, `isSwitchedOff` |
+| Statement | `statementProvider` (`PagedState`) | the name of a line: `statementKindName(family, line.kind)`; `line.orderName` names its order. Customers only: `statementRangeProvider.notifier.choose(from:, to:)` with `YYYY-MM-DD`; it returns the problem of a range it does not take. Merchants only: `statementExportProvider.notifier.export()` |
+| Payment methods | `paymentMethodsProvider` | for both families; `preselectedMethod(methods, walletOnHold:)`; picture `logoPath`, else an icon by `iconKind` |
+
+**Customers** add funds with a top-up:
+
+| Need | Take | Notes |
+|---|---|---|
+| The form | `topUpFormProvider.notifier.send(wallet:, method:, amount:)` | fee and what arrives while typing: `topUpEstimate`. Result: `TopUpCreated` (go to the top-up, which shows the transfer details), `TopUpPaymentOpened` (the payment page is open), `TopUpPaymentNotOpened` (go to the top-up and offer the page again) |
+| Sentences of a refusal | `topUpRefusals(failure, TopUpAction.…, method:, limits:)` | each has a `field`, or null for the whole form. Show them after the first try to send, not while typing |
+| Lists and one top-up | `latestTopUpsProvider` (ten), `topUpsProvider` (`PagedState`), `topUpProvider(id)` | `awaitsReceipt` = offer receipt and cancel; `instructionsToShow`; `paymentPage` = offer to continue the payment (`externalLauncherProvider.openInBrowserTab`); `rejectionReason` is plain text |
+| Receipt, cancel | `topUpReceiptProvider(id)`, `topUpCancelProvider(id)` | the file first goes up with `fileUploadProvider`, which gives the `fileId` |
+| Back from the payment page | `returnCheckProvider(id)` | watch it when `AppDestination.wallet` names a `returnedTopUp`, and after `TopUpPaymentOpened`. It asks by itself and stops at an answer or after two minutes in front (`CheckTimedOut`) |
+
+**Merchants** add funds by paying an invoice:
+
+| Need | Take | Notes |
+|---|---|---|
+| List and filter | `invoicesProvider` (`PagedState`), `invoiceFilterProvider.notifier.choose(InvoiceFilter(…))` | wait for a pause in typing before you choose a new `search`. Numbers for the tabs: `invoiceCountsProvider`; null = could not be read |
+| One invoice | `invoiceProvider(id)` | `paymentPage`, `canSendReceipt`, `receiptNeedsMethod`, `isAwaitingReview`, `instructionsToShow`; `pdfFileId` and a payment's `receiptFileId` open with `fileDownloadProvider` |
+| The form | `invoiceFormProvider.notifier.send(method:, amount:)` | `InvoiceCreated`, `InvoicePaymentOpened`, `InvoicePaymentNotOpened`; sentences: `invoiceCreateRefusals(failure, method:)` |
+| Receipt | `invoiceReceiptProvider(id).notifier.send(invoice, fileId:, reference:, methodId:)` | `methodId` only with `receiptNeedsMethod`, from `receiptMethods(methods)`; sentences: `invoiceReceiptRefusals(failure)` |
+
+The providers of one family answer the other with `RANK_NOT_ALLOWED` and send nothing: choose the screen by `accountProvider`.
+
+## Orders
+
+**Merchants** order from their price list. The amounts are in US dollars.
+
+| Need | Take | Notes |
+|---|---|---|
+| Dashboard | `orderDashboardProvider` | follows live events |
+| List, filter, CSV | `merchantOrdersProvider` (`PagedState`), `merchantOrderFilterProvider.notifier.apply(MerchantOrderFilter(…))`, `orderExportProvider.notifier.export()` | days are `YYYY-MM-DD`. The file has the same filters as the list; `EXPORT_TOO_LARGE` has its sentence |
+| One order | `merchantOrderProvider(id)`: `order`, `answers`, `events` | It is read every 30 s while it is open and on live events. While a dialog is up, call `hold()` of its notifier and the function it returns when the dialog closes, so nothing moves under the person. `OrderResult.codes` = a list of codes to copy, else plain text |
+| Cancel, ask for verification | `orderActionProvider(id).notifier.cancel() / verify()` | show the buttons by `order.canCancel` and `order.canVerify`; ask first. `orderActionNotes(order)` gives the sentence under each |
+| The order form | `orderFormProvider(serviceId)` | see below |
+
+The order form is `OrderFormLoading`, `OrderFormUnavailable` (not for sale to this account), `OrderFormFailed(failure)` or `OrderFormOpen`. Two steps, `step`: the details, then the review.
+- `setQuantity`, `setField`, `setFile` while typing; `proceed()` checks and returns the first box with a message, to focus it; `editDetails()` goes back; `place()` orders.
+- `messages` holds the sentence of each box under `quantityBox`, `inputBox(key)` and `fileBox`. `draft` holds the fields, `draft.reviewValues` what the review lists, `available` and `afterOrder` the balance, `isLowBalance` a warning.
+- `refusal` says why an order was not placed: `PriceChanged(listed, current)` (say both prices; the service is read again by itself), `DuplicateOrder(orderId)` (link to it), `InsufficientFunds` (lead to adding funds), `BoxesRefused` (the messages say it), `OrderFailed(message)`.
+- "Place the order" is off while `isSending`, `isWaiting` or `isReloading`. `reloadFailure` = the service could not be read again: word it with `failureText`, "try again" is `reload()`.
+- `placedOrderId` = placed: open the order. The same tap never orders twice, also after a lost connection.
+
+**Customers and visitors** order through the checkout and follow an order by its tracking token, which is a password (see "Tokens" above).
+
+| Need | Take | Notes |
+|---|---|---|
+| A customer's orders | `retailOrdersProvider` (`PagedState`), `retailOrderStatusProvider.notifier.choose(status)` | `number` = `SF-…`; `totalPrice` is in US dollars, `paidIn` names the currency the buyer saw when it was another. A row opens with its `trackingToken`; null = nothing to open |
+| One order | `trackedOrderProvider(token)` | also for visitors; the value null = no such order |
+| Orders of a visitor on this device | `guestOrderListProvider` | empty while someone is signed in |
+| Tax receipt | `receiptProvider(token).notifier.download()` | `NOT_FOUND` = this order has none; `UNAVAILABLE` = try again |
+
+An `OrderDestination` can hold either: `merchantOrderId(segment)` gives the id of a merchant's order, or null for a tracking token.
+
+## Support tickets
+
+| Need | Take | Notes |
+|---|---|---|
+| List | `ticketListProvider` (`PagedState`), `ticketStatusFilterProvider.notifier.show({…})` | an empty set = all. A row opens `conversationProvider(row.access)`; `activityAt` is its time, `hasUnread` its dot |
+| Tickets of a visitor on this device | `guestTicketListProvider` | empty while someone is signed in |
+| The dot on "Support" | `unreadTicketsProvider` | the shell watches it always and calls `onNavigation()` of its notifier when the person goes to another page |
+| New ticket without an account | `guestTicketProvider.notifier.send(GuestTicketForm(…))` | `order` takes a pasted order link or the token itself; the email may be empty then |
+| New ticket of an account | `newTicketProvider.notifier.send(AccountTicketForm(…))`, `newTicketFilesProvider` | give `orderChoices` the ids of the orders on offer: an order chosen in advance counts only when it is one of them |
+| Open or save a file | `ticketFileProvider((access: …, file: …)).notifier.download()` | |
+
+`SentTicket.page` is where the new ticket is read. It is null for a visitor who named no order: show the number, and that the link was sent to `email`, or to the address of the order when that is empty.
+
+**A conversation** is `conversationProvider(access)`, with `TicketByToken(token)` for a link (visitors and customers) and `TicketById(id)` for a merchant's ticket:
+- `ConversationReady(chat)`: `chat.ticket` (number, subject, category), `chat.conversation` (messages, status, `receipt` = what stands under the person's last message), `chat.link` (say something only for `live` and `lost`), `chat.order`, `chat.newTicket` (where "Open a new ticket" of a closed one goes).
+- `ConversationFailed(failure)`: `refresh()` tries again. 401 on a merchant's ticket = ask for the sign-in, the ticket opens by itself after it.
+- `ConversationEnded`: the link has ended, or there is no such ticket. `ConversationClosed`: somebody signed in or out while a link was open; offer to open it again.
+- `chat.reply` is the bottom of the page: a box with `draft` (`write(text)`), or once it is `closed` a notice, which says `discarded` (what was being written is gone) or shows `unsentText` to copy.
+- `pick(files)`, `removeFile(key)` and `chat.attachments`: `chips` with their status, `note` when files were left out. `send()` is true when the message arrived; `chat.sendFailure` says why not, and the text stays.
+- Messages count as seen only when they were on screen: call `seeEnd(onScreen: …, lastMessageId: chat.conversation.messages.last.id)` when the end of the list comes into view or leaves it, and again after a new last message is drawn.
 
 ## Seeing a screen without a phone
 

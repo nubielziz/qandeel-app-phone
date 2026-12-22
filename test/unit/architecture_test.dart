@@ -113,13 +113,14 @@ void main() {
   // Riverpod keeps the value of an asynchronous provider when it builds again, so the data of an account would outlive a
   // sign-out. `RefreshableNotifier` and `PagedNotifier` start empty.
   test('nothing of an account is kept in an asynchronous provider', () {
-    final asynchronous = RegExp('(Async|Stream|Cached)Notifier<|(Future|Stream)Provider');
+    final ofAnAccount = RegExp(r'\.(watchAccountScope|watchFamily)\(');
+    final asynchronous = RegExp(r'(Async|Stream|Cached)Notifier<|\b(Future|Stream)Provider');
     final found = [
       for (final file in files)
         for (final declaration in file.readAsStringSync().split(
           RegExp(r'\n(?=(?:final|abstract|class|extension|sealed) )'),
         ))
-          if (declaration.contains('watchAccountScope()') && asynchronous.hasMatch(declaration))
+          if (ofAnAccount.hasMatch(declaration) && asynchronous.hasMatch(declaration))
             '${file.path}: ${declaration.split('\n').first}',
     ];
     expect(found, isEmpty);

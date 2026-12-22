@@ -32,7 +32,7 @@ There is no token: the session is an HttpOnly cookie, kept in the secure store b
 `signed in`, `unreachable`. The network layer reports the end of a session through `SessionSignals`, and only when the answer belongs to the session that is still
 in use: a late 401 must not end a newer sign-in.
 
-Every private controller calls `ref.watchAccountScope()`. When the account or its family changes, all of them start again and nothing of the last account stays.
+Every private controller calls `ref.watchAccountScope()` (or `ref.watchFamily(family)`, which refuses the other family without a request). When the account or its family changes, all of them start again and nothing of the last account stays.
 A sign-out keeps the cookie `__Host-gsm_store_link` (it proves that this app asked for an emailed link) and the access tokens of guests (`AccessTokens`), which are only kept while
 nobody is signed in.
 

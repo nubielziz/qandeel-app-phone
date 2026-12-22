@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/error/failure.dart';
+import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/core/session/account_scope.dart';
 import 'package:imei_hub/features/session/data/api_session_repository.dart';
 import 'package:imei_hub/features/session/domain/account_profile.dart';
@@ -137,9 +138,26 @@ final accountProvider = Provider<AccountProfile?>(
 /// Whose private data may be on screen, or null. It changes only when the account or its family does.
 final accountScopeOrNullProvider = Provider<AccountScope?>((ref) => ref.watch(accountProvider)?.scope);
 
+/// Whether nobody is signed in for sure: false while the stored session is being looked for and in the middle of a sign-in.
+final signedOutProvider = Provider<bool>((ref) => ref.watch(sessionControllerProvider) is SignedOut);
+
 extension AccountScopeRef on Ref {
   /// The scope of a private controller: call it first in `build`, so the controller starts again when the account or its family
   /// changes. Throws `UNAUTHORIZED` while nobody is signed in.
-  AccountScope watchAccountScope() =>
-      watch(accountScopeOrNullProvider) ?? (throw const ApiFailure(status: 401, code: ApiCodes.unauthorized));
+  AccountScope watchAccountScope() => watch(accountScopeOrNullProvider) ?? (throw _signedOut);
+
+  /// [watchAccountScope] for what only one [family] has: the other one gets a refusal, and no request is sent.
+  AccountScope watchFamily(AccountFamily family) {
+    final scope = watchAccountScope();
+    return scope.family == family ? scope : throw _otherFamily;
+  }
+
+  /// The check of [watchFamily] for an action that starts now.
+  void requireFamily(AccountFamily family) {
+    final scope = read(accountScopeOrNullProvider) ?? (throw _signedOut);
+    if (scope.family != family) throw _otherFamily;
+  }
+
+  static const _signedOut = ApiFailure(status: 401, code: ApiCodes.unauthorized);
+  static const _otherFamily = ApiFailure(status: 403, code: ApiCodes.rankNotAllowed);
 }
