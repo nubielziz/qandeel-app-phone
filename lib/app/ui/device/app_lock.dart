@@ -46,7 +46,8 @@ final class AppLock extends Notifier<LockState> {
         final now = ref.read(clockProvider)();
         if (!active) {
           _awaySince = now;
-        } else if (_awaySince case final since? when now.difference(since) >= patience) {
+        } else if (_awaySince case final since? when now.difference(since).abs() >= patience) {
+          // Also when the clock of the phone was set back meanwhile, which hides how long it was.
           _passed = false;
         }
         _decide();
@@ -119,14 +120,17 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
             child: NotificationListener(onNotification: _hold, child: widget.child),
           ),
         ),
-        // It covers at once and leaves softly.
-        AnimatedSwitcher(
-          duration: Duration.zero,
-          reverseDuration: context.motion(Motion.change),
-          // Without a key Flutter takes both for the same child, and the page would not fade.
-          child: covered
-              ? LockPage(key: const ValueKey('lock'), asks: lock == LockState.locked)
-              : const SizedBox.shrink(),
+        // It covers at once and leaves softly. On its way out a tap is meant for the page below, not for "Sign out".
+        IgnorePointer(
+          ignoring: !covered,
+          child: AnimatedSwitcher(
+            duration: Duration.zero,
+            reverseDuration: context.motion(Motion.change),
+            // Without a key Flutter takes both for the same child, and the page would not fade.
+            child: covered
+                ? LockPage(key: const ValueKey('lock'), asks: lock == LockState.locked)
+                : const SizedBox.shrink(),
+          ),
         ),
       ],
     );
@@ -305,6 +309,7 @@ String? ownerProblem(OwnerAnswer answer) => switch (answer) {
   OwnerAnswer.confirmed || OwnerAnswer.dismissed => null,
   OwnerAnswer.unavailable => 'This phone has no screen lock. Set one in its settings first.',
   OwnerAnswer.locked => 'Too many tries. Wait a moment, then try again.',
+  OwnerAnswer.failed => 'Your phone could not check that it is you. Try again.',
 };
 
 /// Asks for the fingerprint before money is spent, when the person set it so. False when it was not confirmed.

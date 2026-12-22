@@ -175,19 +175,33 @@ void main() {
       expect(find.byType(ImeiBoxes), findsNothing);
     });
 
-    testScreen('a refused one says why in place of "valid"', (screen) async {
+    testScreen('a refused one says why in place of "valid", and shakes for every try', (screen) async {
+      const why = 'This IMEI was ordered already.';
+      final felt = recordHaptics(screen.tester);
+      final attempt = ValueNotifier(0);
       await screen.show(
         partsPage([
-          OrderFieldBox(
-            field: _field(OrderFieldType.imei),
-            value: _imei,
-            error: 'This IMEI was ordered already.',
-            onChanged: (_) {},
+          changing(
+            attempt,
+            (tries) => OrderFieldBox(
+              field: _field(OrderFieldType.imei),
+              value: _imei,
+              error: tries == 0 ? null : why,
+              attempt: tries,
+              onChanged: (_) {},
+            ),
           ),
         ]),
       );
-      expect(find.text('This IMEI was ordered already.'), findsOneWidget);
+      expect(find.text('This IMEI is valid.'), findsOneWidget);
+      attempt.value = 1;
+      await screen.pass();
+      expect(find.text(why), findsOneWidget);
       expect(find.text('This IMEI is valid.'), findsNothing);
+      expect(felt, [refused]);
+      attempt.value = 2;
+      await screen.pass();
+      expect(felt, hasLength(2));
     });
   });
 
@@ -222,6 +236,15 @@ void main() {
       await screen.pass(1000);
       expect(find.byType(RadioRow), findsNothing);
       expect(required.sent, isEmpty);
+    });
+
+    testScreen('comes into view when the form moves the focus to it', (screen) async {
+      final form = _Form(_field(OrderFieldType.select, options: ['Black', 'Gold']))..above = 1100;
+      await screen.show(form.page);
+      expect(screen.tester.getRect(find.byType(ChoiceField)).top, greaterThan(designPhone.height));
+      form.focus.requestFocus();
+      await screen.pass();
+      expect(screen.tester.getRect(find.byType(ChoiceField)).bottom, lessThan(designPhone.height));
     });
 
     testScreen('tells nobody when its form is gone by then', (screen) async {

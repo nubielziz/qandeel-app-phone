@@ -14,6 +14,9 @@ enum OwnerAnswer {
 
   /// Too many wrong tries: the phone refuses for a while.
   locked,
+
+  /// The phone could not ask at all.
+  failed,
 }
 
 /// Asks the person in front of the phone for the fingerprint, the face or the screen lock.
@@ -25,9 +28,9 @@ abstract interface class OwnerCheck {
 }
 
 final class DeviceOwnerCheck implements OwnerCheck {
-  DeviceOwnerCheck();
+  DeviceOwnerCheck([LocalAuthentication? device]) : _device = device ?? LocalAuthentication();
 
-  final _device = LocalAuthentication();
+  final LocalAuthentication _device;
 
   @override
   Future<bool> isAvailable() async {
@@ -50,8 +53,14 @@ final class DeviceOwnerCheck implements OwnerCheck {
         LocalAuthExceptionCode.noBiometricsEnrolled ||
         LocalAuthExceptionCode.noBiometricHardware => OwnerAnswer.unavailable,
         LocalAuthExceptionCode.temporaryLockout || LocalAuthExceptionCode.biometricLockout => OwnerAnswer.locked,
-        _ => OwnerAnswer.dismissed,
+        LocalAuthExceptionCode.userCanceled ||
+        LocalAuthExceptionCode.systemCanceled ||
+        LocalAuthExceptionCode.timeout ||
+        LocalAuthExceptionCode.authInProgress => OwnerAnswer.dismissed,
+        _ => OwnerAnswer.failed,
       };
+    } on PlatformException {
+      return OwnerAnswer.failed;
     }
   }
 }

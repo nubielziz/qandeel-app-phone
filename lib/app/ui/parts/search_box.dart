@@ -29,9 +29,9 @@ class SearchBox extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.only(left: 14),
       decoration: BoxDecoration(
-        color: colors.over,
+        color: colors.outline,
         borderRadius: BorderRadius.circular(14),
-        boxShadow: [BoxShadow(color: colors.lineStrong, spreadRadius: 1)],
+        boxShadow: [BoxShadow(color: colors.navigationLine, spreadRadius: 1)],
       ),
       child: Row(
         children: [

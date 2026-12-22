@@ -138,6 +138,8 @@ class Notice extends StatelessWidget {
   const Notice(this.text, {super.key, this.icon = LucideIcons.circleCheck, this.action});
 
   final String text;
+
+  /// The check of something that worked is green, any other one has the ink of the text.
   final LucideIcon icon;
   final NoticeAction? action;
 
@@ -146,7 +148,7 @@ class Notice extends StatelessWidget {
     final colors = context.colors;
     final row = Row(
       children: [
-        AppIcon(icon, size: 20, color: colors.noticeIcon),
+        AppIcon(icon, size: 20, color: icon == LucideIcons.circleCheck ? colors.noticeIcon : colors.onNotice),
         const SizedBox(width: 10),
         Expanded(
           child: Padding(
@@ -176,7 +178,10 @@ class Notice extends StatelessWidget {
           final action? when context.largeText => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
-            children: [row, _button(colors, action)],
+            children: [
+              Padding(padding: const EdgeInsets.only(right: 12), child: row),
+              _button(colors, action),
+            ],
           ),
           _ => row,
         },

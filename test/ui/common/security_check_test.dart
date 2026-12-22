@@ -106,7 +106,7 @@ void main() {
     screen.security.state.value = TurnstileState.failed;
     await screen.show(partsPage(const [SecurityCheckCard()]));
     final before = screen.security.prepared;
-    expect(spoken(screen.tester), ['Security check', 'Try again']);
+    expect(spoken(screen.tester), ['The security check failed', 'Try again']);
     await screen.tap(find.text('Try again'));
     expect(screen.security.prepared, before + 1);
     semantics.dispose();
