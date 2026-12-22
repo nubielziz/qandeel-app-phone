@@ -5,6 +5,7 @@ import 'package:imei_hub/app/ui/parts/choices.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/core/session/account_family.dart';
 import 'package:imei_hub/features/notifications/presentation/notification_preferences_page.dart';
+import 'package:imei_hub/features/session/application/session_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/fake_api.dart';
@@ -13,6 +14,7 @@ import '../support/pump.dart';
 import 'preferences_answers.dart';
 
 const _shape = 'Enter an amount';
+const _note = 'Leave empty to turn the alert off.';
 final _field = find.byType(TextField);
 
 Widget _page() => const NotificationPreferencesPage();
@@ -168,6 +170,114 @@ void main() {
     expect(refusal, findsNothing);
   });
 
+  testScreen('a refused switch that is moved back sends nothing and still says why', (screen) async {
+    await _prepare(screen);
+    await screen.show(_page());
+    final answer = Completer<FakeReply>();
+    screen.api.on('PUT', preferences, (_) => answer.future);
+    await screen.tap(find.text('Order failed'));
+    await screen.tap(find.text('Order failed'));
+    answer.complete(problemReply(422, 'VALIDATION_FAILED', errors: [(field: 'events.0.event', code: 'unknown_event')]));
+    await screen.pass();
+    expect(savesOf(screen), hasLength(1));
+    expect(find.text('This event is not available.'), findsOneWidget);
+    expect(_isOn(screen, 'Order failed'), isTrue);
+  });
+
+  testScreen('what is refused stays told while something else is saved', (screen) async {
+    await _prepare(screen);
+    await screen.show(_page());
+    final amount = Completer<FakeReply>();
+    final off = Completer<FakeReply>();
+    screen.api
+      ..on('PUT', preferences, (_) => amount.future)
+      ..on('PUT', preferences, (_) => off.future)
+      ..reply('PUT', preferences, preferencesJson(threshold: '50.0000'));
+    await screen.type(_field, '7');
+    await screen.tap(find.text('Save'));
+    await screen.tap(find.text('Order failed'));
+    amount.complete(problemReply(422, 'VALIDATION_FAILED', errors: [(field: 'lowBalanceThreshold', code: 'invalid')]));
+    await screen.pass();
+    expect(savesOf(screen), hasLength(2));
+    expect(find.text(_note), findsNothing);
+    await screen.type(_field, '50');
+    await screen.tap(find.text('Save'));
+    off.complete(problemReply(422, 'VALIDATION_FAILED', errors: [(field: 'events.0.event', code: 'unknown_event')]));
+    await screen.pass();
+    expect(savesOf(screen), hasLength(3));
+    expect(find.text(_note), findsOneWidget);
+    expect(find.text('This event is not available.'), findsOneWidget);
+    expect((_amount(screen), _isOn(screen, 'Order failed')), ('50.00', true));
+  });
+
+  testScreen('what moved last is saved although the page is closed, and a failure is told', (screen) async {
+    await _prepare(screen);
+    await screen.show(_page());
+    final first = Completer<FakeReply>();
+    screen.api
+      ..on('PUT', preferences, (_) => first.future)
+      ..on('PUT', preferences, (_) => FakeReply.unreachable());
+    await screen.tap(find.text('Order completed'));
+    await screen.tap(find.text('Order failed'));
+    await screen.show(const SizedBox());
+    first.complete(FakeReply(200, preferencesJson(email: {'order.completed': false})));
+    await screen.pass();
+    expect(savesOf(screen).last, {
+      'events': [
+        {'event': 'order.failed', 'email': false},
+      ],
+    });
+    expect(find.text('The last change to your notification settings was not saved.'), findsOneWidget);
+  });
+
+  testScreen('a page that is opened again sends after what the closed one still sends', (screen) async {
+    await _prepare(screen);
+    await screen.show(_page());
+    final first = Completer<FakeReply>();
+    screen.api
+      ..on('PUT', preferences, (_) => first.future)
+      ..reply('PUT', preferences, preferencesJson(email: {'order.completed': false, 'order.failed': false}))
+      ..reply(
+        'PUT',
+        preferences,
+        preferencesJson(email: {'order.completed': false, 'order.failed': false, 'service.price_changed': false}),
+      );
+    await screen.tap(find.text('Order completed'));
+    await screen.tap(find.text('Order failed'));
+    await screen.show(const SizedBox());
+    await screen.show(_page());
+    await screen.tap(find.text('Price changes'));
+    first.complete(FakeReply(200, preferencesJson(email: {'order.completed': false})));
+    await screen.pass();
+    expect(
+      [for (final body in savesOf(screen)) (body! as Map<String, Object?>)['events']],
+      [
+        for (final event in ['order.completed', 'order.failed', 'service.price_changed'])
+          [
+            {'event': event, 'email': false},
+          ],
+      ],
+    );
+    expect(_isOn(screen, 'Price changes'), isFalse);
+  });
+
+  testScreen('nothing more is saved after the account is signed out', (screen) async {
+    await _prepare(screen);
+    await screen.show(_page());
+    final first = Completer<FakeReply>();
+    screen.api
+      ..on('PUT', preferences, (_) => first.future)
+      ..on('POST', '/client/auth/logout', (_) => FakeReply(204, null));
+    await screen.tap(find.text('Order completed'));
+    await screen.tap(find.text('Order failed'));
+    unawaited(screen.container.read(sessionControllerProvider.notifier).signOut());
+    await screen.pass();
+    first.complete(FakeReply(200, preferencesJson(email: {'order.completed': false})));
+    await screen.settle();
+    expect(savesOf(screen), hasLength(1));
+    expect(find.byType(SwitchRow), findsNothing);
+  });
+
   testScreen('the amount is saved with its button, once', (screen) async {
     await _prepare(screen);
     await screen.show(_page());
@@ -242,6 +352,12 @@ void main() {
       },
     ]);
     expect((_amount(screen), _isOn(screen, 'Order failed')), ('12.34567', false));
+    expect(find.textContaining(_shape), findsOneWidget);
+    // Back at what is saved there is nothing left to refuse.
+    await screen.type(_field, '100');
+    await screen.settle();
+    expect(find.textContaining(_shape), findsNothing);
+    expect(find.text('Save'), findsNothing);
   });
 
   testScreen('an amount the API refuses says why under the field', (screen) async {
@@ -256,7 +372,7 @@ void main() {
     );
     await screen.type(_field, '7');
     await screen.tap(find.text('Save'));
-    expect(find.text('Leave empty to turn the alert off.'), findsNothing);
+    expect(find.text(_note), findsNothing);
     expect((_amount(screen), _hasFocus(screen)), ('7', true));
     expect(find.text('Save'), findsOneWidget);
   });

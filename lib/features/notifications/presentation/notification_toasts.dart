@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:imei_hub/app/ui/device/app_lock.dart';
 import 'package:imei_hub/app/ui/navigation/go.dart';
 import 'package:imei_hub/app/ui/parts/notice.dart';
+import 'package:imei_hub/app/ui/theme/app_type.dart';
 import 'package:imei_hub/core/core_providers.dart';
 import 'package:imei_hub/core/links/app_destination.dart';
 import 'package:imei_hub/features/notifications/application/toast_controller.dart';
@@ -22,7 +23,11 @@ class NotificationToasts extends ConsumerWidget {
     ref.listen(notificationToastProvider, (_, toast) {
       if (toast == null || !open) return;
       final (words, link) = switch (toast) {
-        ItemToast(:final title, :final text, :final link) => (text.isEmpty ? title : '$title\n$text', link),
+        // In large letters both would fill a small screen.
+        ItemToast(:final title, :final text, :final link) => (
+          text.isEmpty || context.largeText ? title : '$title\n$text',
+          link,
+        ),
         SummaryToast(:final count) => ('$count new notifications', null),
       };
       final destination = ref.read(appLinksProvider).fromPath(link) ?? const AppDestination.notifications();

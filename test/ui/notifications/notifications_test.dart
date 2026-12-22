@@ -182,6 +182,17 @@ void main() {
     semantics.dispose();
   });
 
+  testScreen('a link to this very page opens no second one', (screen) async {
+    await open(
+      screen,
+      items: [itemJson(3, title: 'Look here', link: '/account/notifications', event: null)],
+    );
+    screen.api.on('POST', '$clientInbox/{id}/read', (_) => FakeReply(204, null));
+    await screen.tap(find.text('Look here'));
+    expect(screen.api.sent('POST', '$clientInbox/{id}/read'), hasLength(1));
+    expect(screen.routes.visited, isEmpty);
+  });
+
   testScreen('one price leads to its service, several each to their own', (screen) async {
     await open(screen, items: [_prices(50), ...boardItems]);
     screen.api.on('POST', '$clientInbox/{id}/read', (_) => FakeReply(204, null));
@@ -200,11 +211,31 @@ void main() {
     expect(find.text('And 2 more on the services page'), findsOneWidget);
   });
 
+  testScreen('opened prices stay open while the person reads further down', (screen) async {
+    await open(screen, items: [_prices(50), ..._many(20)]);
+    await screen.tap(find.text('Show 2 more'));
+    await screen.tester.drag(find.byType(ListView), const Offset(0, -1600));
+    await screen.pass();
+    await screen.tester.drag(find.byType(ListView), const Offset(0, 1600));
+    await screen.pass();
+    expect(find.text('Motorola unlock code'), findsOneWidget);
+  });
+
   testScreen('prices are read out in words', (screen) async {
     final semantics = screen.tester.ensureSemantics();
     await open(screen, items: [_prices(50)]);
     expect(find.bySemanticsLabel(RegExp(r'Was \$36\.50, now \$33\.70, 8% lower')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'Was \$12\.00, now \$13\.50, 13% higher')), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testScreen('prices are buttons of their own in a notice that leads nowhere itself', (screen) async {
+    final semantics = screen.tester.ensureSemantics();
+    final notice = {..._prices(50), 'link': null, 'readAt': '2026-11-09T13:00:00.000Z'};
+    await open(screen, items: [notice]);
+    final price = screen.tester.getSemantics(find.text('Samsung USA unlock'));
+    expect(price.label, isNot(contains('Prices of services you buy changed')));
+    expect(price.flagsCollection.isButton, isTrue);
     semantics.dispose();
   });
 
@@ -224,6 +255,19 @@ void main() {
     expect(screen.tester.widget<AppIconButton>(_button('Mark all as read')).onTap, isNull);
   });
 
+  testScreen('one that waits above the rows on screen is not marked read with them', (screen) async {
+    final streams = await open(screen, items: _many(20));
+    await screen.tester.drag(find.byType(ListView), const Offset(0, -600));
+    await screen.pass();
+    streams.created(itemJson(21, title: 'Item 21.', createdAt: '2026-11-09T17:44:00.000Z'), unread: 21);
+    await screen.pass();
+    screen.api
+      ..reply('POST', '$clientInbox/read-all', {'updated': 20})
+      ..reply('GET', '$clientInbox/unread-count', {'unread': 1});
+    await screen.tap(_button('Mark all as read'));
+    expect(screen.api.sent('POST', '$clientInbox/read-all').single.body, {'upToId': 20});
+  });
+
   testScreen('marking all says when it failed, and can be tried again', (screen) async {
     await open(screen, items: boardItems);
     screen.api.on('POST', '$clientInbox/read-all', (_) => FakeReply.unreachable());
@@ -233,7 +277,7 @@ void main() {
     expect(screen.tester.widget<AppIconButton>(_button('Mark all as read')).onTap, isNotNull);
   });
 
-  testScreen('one that arrives slides in on top and counts', (screen) async {
+  testScreen('one that arrives slides in on top, counts and is read out', (screen) async {
     final streams = await open(screen, items: boardItems);
     final before = screen.tester.getTopLeft(find.text('Order #2479 is completed')).dy;
     streams.created(
@@ -249,6 +293,7 @@ void main() {
     expect(during, inExclusiveRange(before, after));
     expect(screen.tester.getTopLeft(find.text('Invoice 91 is paid')).dy, closeTo(before, 0.5));
     expect(find.text('4'), findsOneWidget);
+    expect(screen.tester.takeAnnouncements().single.message, 'New notification: Invoice 91 is paid');
   });
 
   testScreen('without motion one that arrives is simply on top', (screen) async {
@@ -334,7 +379,18 @@ void main() {
     expect(find.text('Yesterday'), findsNothing);
   });
 
-  testScreen('a pull reads again, and keeps the list when that fails', (screen) async {
+  testScreen('a pull reads the list and the count again', (screen) async {
+    await open(screen, items: boardItems);
+    screen.api
+      ..on('GET', clientInbox, (request) => pageReply(request, [itemJson(46, title: 'Welcome back'), ...boardItems]))
+      ..reply('GET', '$clientInbox/unread-count', {'unread': 4});
+    await screen.tester.drag(find.byType(ListView), const Offset(0, 400));
+    await screen.settle();
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+  });
+
+  testScreen('a pull that fails keeps the list', (screen) async {
     await open(screen, items: boardItems);
     screen.api.on('GET', clientInbox, (_) => FakeReply.unreachable());
     await screen.tester.drag(find.byType(ListView), const Offset(0, 400));

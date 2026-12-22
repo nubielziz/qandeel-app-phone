@@ -128,7 +128,8 @@ class NotificationRow extends StatelessWidget {
     return Surface(
       clips: true,
       child: onTap == null
-          ? MergeSemantics(child: card)
+          // One part for a screen reader, in which the prices stay buttons of their own.
+          ? Semantics(container: true, child: card)
           : Pressable(onTap: onTap, row: true, radius: BorderRadius.circular(20), child: card),
     );
   }
@@ -161,8 +162,17 @@ class _Prices extends StatefulWidget {
   State<_Prices> createState() => _PricesState();
 }
 
-class _PricesState extends State<_Prices> {
+class _PricesState extends State<_Prices> with AutomaticKeepAliveClientMixin {
   bool _open = false;
+
+  /// What was opened stays open while the person scrolls on.
+  @override
+  bool get wantKeepAlive => _open;
+
+  void _show() {
+    setState(() => _open = true);
+    updateKeepAlive();
+  }
 
   Widget _cards(Iterable<PriceLine> lines) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -172,6 +182,7 @@ class _PricesState extends State<_Prices> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final prices = widget.item.prices;
     final more = widget.item.moreServices;
     // One hidden price would take no more room than the button that shows it.
@@ -186,7 +197,7 @@ class _PricesState extends State<_Prices> {
             child: _open ? Padding(padding: const EdgeInsets.only(top: 8), child: _cards(prices.skip(first))) : null,
           ),
         if (folds && !_open)
-          LinkButton('Show ${prices.length - first} more', onTap: () => setState(() => _open = true))
+          LinkButton('Show ${prices.length - first} more', onTap: _show)
         else if (more > 0)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -247,7 +258,7 @@ class _Price extends ConsumerWidget {
                         decoration: TextDecoration.lineThrough,
                       ),
                     ),
-                    Text(now, style: AppType.price.tabular),
+                    Text(now, style: AppType.price.tabular.copyWith(fontSize: 18, height: 22 / 18)),
                   ],
                 ),
                 if (change != null)

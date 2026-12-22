@@ -44,7 +44,7 @@ class NotificationPreferencesPage extends ConsumerWidget {
         true => Loaded(
           ref.watch(notificationPreferencesProvider),
           waiting: const _Bones(),
-          onRetry: () => unawaited(ref.read(notificationPreferencesProvider.notifier).refresh()),
+          onRetry: () => ref.read(notificationPreferencesProvider.notifier).refresh(),
           builder: _Form.new,
         ),
         // A link can lead a customer here, who has no such settings.
@@ -97,29 +97,42 @@ class NotificationPreferencesPage extends ConsumerWidget {
 /// "100.00" for the field: at least two decimals, and more only where the amount has them.
 String _textOf(Money? amount) => amount?.amount.replaceFirst(RegExp(r'0{1,2}$'), '') ?? '';
 
-class _Form extends ConsumerStatefulWidget {
+class _Form extends StatefulWidget {
   const _Form(this.saved);
 
   /// What the API keeps now.
   final NotificationPreferences saved;
 
   @override
-  ConsumerState<_Form> createState() => _FormState();
+  State<_Form> createState() => _FormState();
 }
 
-class _FormState extends ConsumerState<_Form> {
-  static const _amountField = 'lowBalanceThreshold';
-
+class _FormState extends State<_Form> {
   late final _amount = TextEditingController(text: _textOf(widget.saved.lowBalanceThreshold));
   final _focus = FocusNode();
+
+  // Taken from the app at the start: a save goes on when this page is closed.
+  late final ProviderContainer _container;
+  late final NoticeHostState _notices;
 
   /// The switches that moved and whose save is not over. Each one falls back to what is saved when its save fails.
   final Map<String, bool> _moved = {};
 
-  /// Whether the amount waits to be sent or is on its way.
-  bool _sendsAmount = false;
-  int _attempt = 0;
+  /// The amount that waits to be sent or is on its way.
+  String? _amountToSave;
   bool _sending = false;
+
+  /// What was refused, each until its own next try: a save of something else does not take it away.
+  Map<String, FieldFailure> _refusedEvents = const {};
+  FieldFailure? _refusedAmount;
+  int _attempt = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _container = ProviderScope.containerOf(context, listen: false);
+    _notices = NoticeHost.of(context);
+  }
 
   @override
   void didUpdateWidget(_Form old) {
@@ -136,9 +149,6 @@ class _FormState extends ConsumerState<_Form> {
     super.dispose();
   }
 
-  /// What the API keeps, also between its answer and the next frame.
-  NotificationPreferences get _saved => ref.read(notificationPreferencesProvider).value ?? widget.saved;
-
   bool get _amountDiffers =>
       checkThreshold(_amount.text) != null || thresholdOf(_amount.text) != widget.saved.lowBalanceThreshold;
 
@@ -149,62 +159,98 @@ class _FormState extends ConsumerState<_Form> {
 
   void _saveAmount() {
     if (_amountDiffers) {
-      setState(() => _sendsAmount = true);
+      setState(() => _amountToSave = _amount.text);
       unawaited(_send());
     } else {
       _focus.unfocus();
     }
   }
 
-  /// One request at a time, because a second one is not taken: what changes while one is on its way goes with the next.
+  /// One request at a time, because a second one is not taken: what changes while one is on its way goes with the next. It goes on
+  /// after the page is closed, or what moved last would be lost.
   Future<void> _send() async {
     if (_sending) return;
     _sending = true;
-    while (mounted && (_moved.isNotEmpty || _sendsAmount)) {
-      _moved.isNotEmpty ? await _sendSwitches() : await _sendAmount();
+    final account = _container.read(accountScopeOrNullProvider);
+    // They keep the two controllers until everything is sent.
+    final held = [
+      _container.listen(notificationPreferencesProvider, (_, _) {}),
+      _container.listen(saveNotificationPreferencesProvider, (_, _) {}),
+    ];
+    while ((_moved.isNotEmpty || _amountToSave != null) && _container.read(accountScopeOrNullProvider) == account) {
+      if (_container.read(saveNotificationPreferencesProvider).isRunning) {
+        await _othersDone();
+      } else {
+        await (_moved.isNotEmpty ? _sendSwitches() : _sendAmount());
+      }
+    }
+    for (final hold in held) {
+      hold.close();
     }
     _sending = false;
   }
 
-  Future<ActionState<NotificationPreferences>?> _save({
-    required String threshold,
-    Map<String, bool> email = const {},
-  }) async {
-    final saver = ref.read(saveNotificationPreferencesProvider.notifier)
+  /// Waits for a save from before the page was closed and opened again.
+  Future<void> _othersDone() async {
+    final done = Completer<void>();
+    final wait = _container.listen(saveNotificationPreferencesProvider, (_, state) {
+      if (!state.isRunning && !done.isCompleted) done.complete();
+    });
+    await done.future;
+    wait.close();
+    // Whoever sent it reads the answer, and sends what it still has, first.
+    await Future<void>.delayed(Duration.zero);
+  }
+
+  /// What is not given stays as it is saved, whatever is typed.
+  Future<ActionState<NotificationPreferences>> _save({String? threshold, Map<String, bool> email = const {}}) async {
+    final saved = _container.read(notificationPreferencesProvider).value;
+    final saver = _container.read(saveNotificationPreferencesProvider.notifier)
       // With nothing to send the state stays, and must not tell of the save before.
       ..reset();
-    await saver.save(threshold: threshold, email: email);
-    return mounted ? ref.read(saveNotificationPreferencesProvider) : null;
+    await saver.save(threshold: threshold ?? _textOf(saved?.lowBalanceThreshold), email: email);
+    return _container.read(saveNotificationPreferencesProvider);
   }
 
   Future<void> _sendSwitches() async {
     final sent = Map.of(_moved);
-    final state = await _save(threshold: _textOf(_saved.lowBalanceThreshold), email: sent);
-    if (state == null || !mounted) return;
-    final saved = {for (final event in _saved.events) event.event: event.email};
-    setState(() => _moved.removeWhere((event, on) => sent[event] == on || saved[event] == on));
-    final failure = state.failure;
-    // A refused switch says it itself.
-    if (failure != null && ref.read(saveNotificationPreferencesProvider.notifier).eventFailures.isEmpty) {
-      _tellProblem(failure);
-    }
+    final failure = (await _save(email: sent)).failure;
+    final refused = _container.read(saveNotificationPreferencesProvider.notifier).eventFailures;
+    final saved = {
+      for (final event in _container.read(notificationPreferencesProvider).value?.events ?? const <PreferenceEvent>[])
+        event.event: event.email,
+    };
+    _update(() {
+      _moved.removeWhere((event, on) => sent[event] == on || saved[event] == on);
+      _refusedEvents = refused;
+    });
+    if (failure == null) return;
+    // A refused switch says why in its row.
+    refused.isNotEmpty && mounted ? Haptics.refusal() : _tellProblem(failure);
   }
 
   Future<void> _sendAmount() async {
-    final sent = _amount.text;
+    final sent = _amountToSave;
     final state = await _save(threshold: sent);
-    if (state == null || !mounted) return;
-    setState(() => _sendsAmount = false);
+    final refused = switch (state.failure) {
+      ApiFailure(:final fields) ||
+      ValidationFailure(:final fields) => fields.where((field) => field.field == 'lowBalanceThreshold').firstOrNull,
+      _ => null,
+    };
+    _update(() {
+      if (_amountToSave == sent) _amountToSave = null;
+      _refusedAmount = refused;
+      if (refused != null) _attempt++;
+    });
     switch (state) {
       case ActionDone(:final value):
         // What was typed meanwhile is not saved, and stays.
-        if (_amount.text == sent) {
+        if (mounted && _amount.text == sent) {
           _amount.text = _textOf(value.lowBalanceThreshold);
           _focus.unfocus();
         }
-        NoticeHost.of(context).done('Notification settings saved');
-      case ActionFailed(:final failure) when _amountFailureOf(failure) != null:
-        setState(() => _attempt++);
+        _notices.done('Notification settings saved');
+      case ActionFailed() when refused != null && mounted:
         _focus.requestFocus();
       case ActionFailed(:final failure):
         _tellProblem(failure);
@@ -212,22 +258,16 @@ class _FormState extends ConsumerState<_Form> {
     }
   }
 
+  void _update(VoidCallback change) => mounted ? setState(change) : change();
+
   void _tellProblem(Failure failure) {
-    NoticeHost.of(context).problem(failureText(failure));
+    _notices.problem(mounted ? failureText(failure) : 'The last change to your notification settings was not saved.');
     Haptics.refusal();
   }
-
-  static FieldFailure? _amountFailureOf(Failure? failure) => switch (failure) {
-    ApiFailure(:final fields) ||
-    ValidationFailure(:final fields) => fields.where((field) => field.field == _amountField).firstOrNull,
-    _ => null,
-  };
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final amountFailure = _amountFailureOf(ref.watch(saveNotificationPreferencesProvider).failure);
-    final eventFailures = ref.read(saveNotificationPreferencesProvider.notifier).eventFailures;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -264,11 +304,12 @@ class _FormState extends ConsumerState<_Form> {
                 builder: (context, _) => _AmountField(
                   controller: _amount,
                   focus: _focus,
-                  error: amountFailure == null ? null : fieldText(amountFailure),
+                  // Back at what is saved, nothing is refused.
+                  failure: _amountDiffers ? _refusedAmount : null,
                   attempt: _attempt,
                   onSave: _saveAmount,
                   differs: _amountDiffers,
-                  busy: _sendsAmount,
+                  busy: _amountToSave != null,
                 ),
               ),
             ],
@@ -282,7 +323,7 @@ class _FormState extends ConsumerState<_Form> {
               _EventRow(
                 event,
                 on: _moved[event.event] ?? event.email,
-                failure: eventFailures[event.event],
+                failure: _refusedEvents[event.event],
                 onChanged: (on) => _move(event.event, on),
               ),
           ],
@@ -314,9 +355,9 @@ class _Address extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: AppIcon(LucideIcons.mail, size: 18, color: colors.inkFaint),
+          SizedBox(
+            height: context.lineOf(AppType.body),
+            child: Center(child: AppIcon(LucideIcons.mail, size: 18, color: colors.inkFaint)),
           ),
           const SizedBox(width: 9),
           Expanded(
@@ -368,7 +409,7 @@ class _AmountField extends StatelessWidget {
   const _AmountField({
     required this.controller,
     required this.focus,
-    required this.error,
+    required this.failure,
     required this.attempt,
     required this.onSave,
     required this.differs,
@@ -377,7 +418,9 @@ class _AmountField extends StatelessWidget {
 
   final TextEditingController controller;
   final FocusNode focus;
-  final String? error;
+
+  /// Why the amount was not taken.
+  final FieldFailure? failure;
   final int attempt;
   final VoidCallback onSave;
   final bool differs;
@@ -388,67 +431,77 @@ class _AmountField extends StatelessWidget {
     final colors = context.colors;
     final style = AppType.heading.tabular;
     final corners = BorderRadius.circular(14);
-    final save = differs || busy;
+    final error = failure == null ? null : fieldText(failure!);
+    final button = differs || busy ? AppButton('Save', kind: ButtonKind.text, busy: busy, onTap: onSave) : null;
+    // A large amount needs the whole width for itself.
+    final under = context.largeText;
     return Shake(
       signal: error == null ? null : (error, attempt),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListenableBuilder(
-            listenable: focus,
-            builder: (context, child) => Between(
-              on: focus.hasFocus,
-              duration: Motion.touch,
-              builder: (context, focused, child) => Container(
-                constraints: const BoxConstraints(minHeight: 54),
-                padding: EdgeInsets.fromLTRB(16, 3, save ? 3 : 16, 3),
-                decoration: BoxDecoration(color: colors.over, borderRadius: corners),
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: corners,
-                  border: Border.all(
-                    color: error == null ? Color.lerp(colors.control, colors.primary, focused)! : colors.danger,
-                    width: error == null ? 1 + focused : 2,
+          GestureDetector(
+            // The sign and the margins belong to the field.
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: focus.requestFocus,
+            child: ListenableBuilder(
+              listenable: focus,
+              builder: (context, child) => Between(
+                on: focus.hasFocus,
+                duration: Motion.touch,
+                builder: (context, focused, child) => Container(
+                  constraints: const BoxConstraints(minHeight: 54),
+                  padding: EdgeInsets.fromLTRB(16, 3, button == null || under ? 16 : 3, 3),
+                  decoration: BoxDecoration(color: colors.over, borderRadius: corners),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: corners,
+                    border: Border.all(
+                      color: error == null ? Color.lerp(colors.control, colors.primary, focused)! : colors.danger,
+                      width: error == null ? 1 + focused : 2,
+                    ),
                   ),
+                  child: child,
                 ),
                 child: child,
               ),
-              child: child,
-            ),
-            child: Row(
-              children: [
-                ExcludeSemantics(
-                  child: Text(r'$', style: style.copyWith(color: colors.inkFaint)),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: Semantics(
-                      label: ['Alert me when my available balance falls below, in US dollars', ?error].join(', '),
-                      child: TextField(
-                        controller: controller,
-                        focusNode: focus,
-                        style: style.copyWith(color: colors.ink),
-                        autocorrect: false,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        textInputAction: TextInputAction.done,
-                        // A wrong amount keeps the keyboard; a saved one closes it.
-                        onEditingComplete: onSave,
-                        decoration: InputDecoration(
-                          isDense: true,
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 11),
-                          hintText: 'Off',
-                          hintStyle: style.copyWith(color: colors.inkFaint),
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Text(r'$', style: style.copyWith(color: colors.inkFaint)),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Semantics(
+                        label: ['Alert me when my available balance falls below, in US dollars', ?error].join(', '),
+                        child: TextField(
+                          controller: controller,
+                          focusNode: focus,
+                          style: style.copyWith(color: colors.ink),
+                          autocorrect: false,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          textInputAction: TextInputAction.done,
+                          // A wrong amount keeps the keyboard; a saved one closes it.
+                          onEditingComplete: onSave,
+                          decoration: InputDecoration(
+                            isDense: true,
+                            border: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(vertical: 11),
+                            hintText: 'Off',
+                            hintStyle: style.copyWith(color: colors.inkFaint),
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                if (save) AppButton('Save', kind: ButtonKind.text, busy: busy, onTap: onSave),
-              ],
+                  if (!under) ?button,
+                ],
+              ),
             ),
           ),
+          if (under) ?button,
           Remark(error: error, note: 'Leave empty to turn the alert off.', padding: const EdgeInsets.only(top: 8)),
         ],
       ),
@@ -466,7 +519,8 @@ class _Bones extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(padding: EdgeInsets.fromLTRB(29, 5, 0, 5), child: Bone(width: 230, height: 12)),
+        Padding(padding: EdgeInsets.fromLTRB(29, 5, 0, 5), child: Bone(width: 170, height: 12)),
+        Padding(padding: EdgeInsets.fromLTRB(29, 5, 0, 5), child: Bone(width: 210, height: 12)),
         SizedBox(height: 14),
         Surface(
           padding: EdgeInsets.all(16),
